@@ -1,0 +1,121 @@
+const { DatabaseSync } = require('node:sqlite');
+const { randomUUID } = require('node:crypto');
+
+class Store {
+  constructor(path, { seed = true } = {}) {
+    this.db = new DatabaseSync(path);
+    this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
+      CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, name TEXT NOT NULL, color TEXT NOT NULL, createdAt INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, projectId TEXT NOT NULL REFERENCES projects(id), title TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '[]', dueDate TEXT NOT NULL DEFAULT '', completed INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0, reminderId TEXT, reminderListId TEXT, remoteModified TEXT, dirty INTEGER NOT NULL DEFAULT 0, updatedAt INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, taskId TEXT NOT NULL REFERENCES tasks(id), mode TEXT NOT NULL, targetSeconds INTEGER NOT NULL, startedAt INTEGER NOT NULL, endedAt INTEGER NOT NULL, seconds REAL NOT NULL, segments TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS ignored_reminders (id TEXT PRIMARY KEY);`);
+    if(!this.db.prepare('PRAGMA table_info(projects)').all().some(column=>column.name==='archived'))this.db.exec('ALTER TABLE projects ADD COLUMN archived INTEGER NOT NULL DEFAULT 0');
+    const taskColumns=this.db.prepare('PRAGMA table_info(tasks)').all().map(c=>c.name);
+    for(const [name,type] of [['createdDate',"TEXT NOT NULL DEFAULT ''"],['reminderPrefix',"TEXT NOT NULL DEFAULT ''"],['managedReminder','INTEGER NOT NULL DEFAULT 0'],['completedAt','REAL']])if(!taskColumns.includes(name))this.db.exec(`ALTER TABLE tasks ADD COLUMN ${name} ${type}`);
+    this.db.exec('PRAGMA user_version=4');
+    if(!this.getSetting('sampleNotesCleared:v1')){
+      this.db.prepare("UPDATE tasks SET notes='' WHERE notes IN (?,?)").run('처음 시작할 때 제공되는 예시 업무입니다. 수정하거나 보관할 수 있어요.','예시 업무 · 실제 미리알림과는 아직 연결되지 않았어요.');
+      this.setSetting('sampleNotesCleared:v1',true);
+    }
+    if(!this.getSetting('preferences'))this.setSetting('preferences',{notifications:true,reminderListId:'',eventCalendarId:'',appleEnabled:false});
+    if(seed && !this.getSetting('initialized', false)) {
+      const a=this.addProject({name:'[Coursework] CS371',color:'#ac9ae6'});
+      const b=this.addProject({name:'[Coursework] CS320',color:'#84b1d6'});
+      this.addProject({name:'Paper Review',color:'#dbb17e'});
+      this.addTask({projectId:a.id,title:'HW4',tags:['과제'],dueDate:'2026-11-07',notes:''});
+      this.addTask({projectId:b.id,title:'Proj2',tags:['과제','코딩'],dueDate:'2026-11-14',notes:''});
+      this.setSetting('initialized',true);
+    }
+  }
+  close(){this.db.close();}
+  getSetting(key,fallback=null){const row=this.db.prepare('SELECT value FROM settings WHERE key=?').get(key);return row?JSON.parse(row.value):fallback;}
+  setSetting(key,value){this.db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key,JSON.stringify(value));}
+  projects(){return this.db.prepare('SELECT * FROM projects ORDER BY createdAt,id').all().map(p=>({...p,archived:!!p.archived,isInbox:p.id===this.getSetting('reminderProjectId')}));}
+  addProject({name,color='#ac9ae6'}){const project={id:randomUUID(),name:name.trim(),color,createdAt:Date.now(),archived:false};this.db.prepare('INSERT INTO projects(id,name,color,createdAt) VALUES(?,?,?,?)').run(project.id,project.name,project.color,project.createdAt);return project;}
+  updateProject(id,{name,color}){
+    const old=this.projects().find(p=>p.id===id);
+    this.db.prepare('UPDATE projects SET name=?, color=? WHERE id=?').run(name.trim(),color,id);
+    if(old&&old.name!==name.trim())for(const task of this.tasks().filter(t=>t.projectId===id&&t.managedReminder))this.updateTask(task.id,{dirty:true});
+  }
+  archiveProject(id,archived){
+    if(!this.projects().some(p=>p.id===id))throw new Error('프로젝트를 찾을 수 없어요.');
+    this.db.prepare('UPDATE projects SET archived=? WHERE id=?').run(+archived,id);
+  }
+  ignoreReminder(id){if(id)this.db.prepare('INSERT OR IGNORE INTO ignored_reminders(id) VALUES(?)').run(id);}
+  isReminderIgnored(id){return !!this.db.prepare('SELECT id FROM ignored_reminders WHERE id=?').get(id);}
+  deleteProject(id){
+    if(!this.projects().some(p=>p.id===id))throw new Error('프로젝트를 찾을 수 없어요.');
+    this.db.exec('BEGIN');
+    try{
+      for(const task of this.tasks().filter(t=>t.projectId===id))this.ignoreReminder(task.reminderId);
+      this.db.prepare('DELETE FROM sessions WHERE taskId IN (SELECT id FROM tasks WHERE projectId=?)').run(id);
+      this.db.prepare('DELETE FROM tasks WHERE projectId=?').run(id);
+      this.db.prepare('DELETE FROM projects WHERE id=?').run(id);
+      const prefs=this.getSetting('preferences',{});if(prefs.reminderLinks?.some(link=>link.projectId===id))this.setSetting('preferences',{...prefs,reminderLinks:prefs.reminderLinks.filter(link=>link.projectId!==id)});
+      if(this.getSetting('reminderProjectId')===id)this.setSetting('reminderProjectId',null);
+      this.db.exec('COMMIT');
+    }catch(error){this.db.exec('ROLLBACK');throw error;}
+  }
+  updatePreferences(input){
+    const old=this.getSetting('preferences',{}),next={...old};
+    for(const key of ['notifications','appleEnabled'])if(typeof input[key]==='boolean')next[key]=input[key];
+    for(const key of ['reminderListId','eventCalendarId'])if(typeof input[key]==='string')next[key]=input[key];
+    const drafts=input.reminderLinks===undefined?(old.reminderLinks||[]):input.reminderLinks;
+    if(!Array.isArray(drafts)||drafts.length>20)throw new Error('프로젝트별 연동 목록을 확인해 주세요.');
+    const lists=new Set(),projects=new Set();
+    for(const link of drafts){
+      if(!link||typeof link.listId!=='string'||!link.listId.trim())throw new Error('연동할 미리알림 목록을 선택해 주세요.');
+      if(link.listId===next.reminderListId||lists.has(link.listId))throw new Error('미리알림 목록은 한 번만 지정해 주세요. 기본 목록과 별도 목록도 달라야 해요.');
+      lists.add(link.listId);
+      const project=link.projectId&&this.projects().find(p=>p.id===link.projectId&&!p.isInbox);
+      if(!project&&(!link.newProjectName||typeof link.newProjectName!=='string'||!link.newProjectName.trim()||link.newProjectName.trim().length>100))throw new Error('연결할 프로젝트를 선택하거나 새 프로젝트 이름을 입력해 주세요.');
+      if(link.projectId&&!project)throw new Error('연결할 프로젝트를 찾을 수 없어요.');
+      const key=project?project.id:`new:${link.newProjectName.trim()}`;
+      if(projects.has(key))throw new Error('한 프로젝트에는 하나의 미리알림 목록을 연결할 수 있어요.');projects.add(key);
+    }
+    this.db.exec('BEGIN');
+    try{
+      next.reminderLinks=drafts.map(link=>({listId:link.listId,projectId:link.projectId||this.addProject({name:link.newProjectName.trim(),color:'#d6ab79'}).id}));
+      for(const link of next.reminderLinks){
+        const previous=(old.reminderLinks||[]).find(x=>x.listId===link.listId)?.projectId;
+        for(const task of this.tasks().filter(t=>t.reminderListId===link.listId&&(t.projectId===previous||(!t.managedReminder&&t.projectId===this.getSetting('reminderProjectId')))))if(task.projectId!==link.projectId)this.updateTask(task.id,{projectId:link.projectId});
+      }
+      this.setSetting('preferences',next);this.db.exec('COMMIT');return next;
+    }catch(error){this.db.exec('ROLLBACK');throw error;}
+  }
+  reminderListForProject(projectId){const prefs=this.getSetting('preferences',{});return (prefs.reminderLinks||[]).find(link=>link.projectId===projectId)?.listId||prefs.reminderListId||null;}
+  decodeTask(row){return row?{...row,tags:JSON.parse(row.tags),completed:!!row.completed,archived:!!row.archived,dirty:!!row.dirty,managedReminder:!!row.managedReminder}:null;}
+  tasks(){return this.db.prepare('SELECT * FROM tasks ORDER BY updatedAt DESC').all().map(r=>this.decodeTask(r));}
+  task(id){return this.decodeTask(this.db.prepare('SELECT * FROM tasks WHERE id=?').get(id));}
+  addLocalTask(input){
+    const date=new Date(),createdDate=[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+    return this.addTask({...input,createdDate,managedReminder:true,reminderListId:this.reminderListForProject(input.projectId)});
+  }
+  prepareNewReminders(){
+    for(const task of this.tasks().filter(t=>t.managedReminder&&!t.reminderId&&!t.archived&&!this.projects().find(p=>p.id===t.projectId)?.archived)){
+      const listId=this.reminderListForProject(task.projectId);if(!listId)continue;
+      if(task.reminderListId!==listId||!task.dirty)this.updateTask(task.id,{reminderListId:listId,dirty:true});
+    }
+  }
+  addTask(input){
+    const t={id:randomUUID(),projectId:input.projectId,title:input.title.trim(),notes:input.notes||'',tags:input.tags||[],dueDate:input.dueDate||'',completed:!!input.completed,archived:false,reminderId:input.reminderId||null,reminderListId:input.reminderListId||null,remoteModified:input.remoteModified||null,dirty:!!input.reminderListId&&!input.reminderId,updatedAt:Date.now(),createdDate:input.createdDate||'',reminderPrefix:input.reminderPrefix||'',managedReminder:!!input.managedReminder,completedAt:input.completed&&Number.isFinite(input.completedAt)?input.completedAt:null};
+    this.db.prepare('INSERT INTO tasks(id,projectId,title,notes,tags,dueDate,completed,archived,reminderId,reminderListId,remoteModified,dirty,updatedAt,createdDate,reminderPrefix,managedReminder,completedAt) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(t.id,t.projectId,t.title,t.notes,JSON.stringify(t.tags),t.dueDate,+t.completed,+t.archived,t.reminderId,t.reminderListId,t.remoteModified,+t.dirty,t.updatedAt,t.createdDate,t.reminderPrefix,+t.managedReminder,t.completedAt);return t;
+  }
+  updateTask(id,patch,{remote=false}={}){
+    const old=this.task(id);if(!old)throw new Error('업무를 찾을 수 없어요.');
+    const t={...old,...patch,id,updatedAt:Math.max(Date.now(),old.updatedAt+1)};
+    t.completedAt=!t.completed?null:Number.isFinite(patch.completedAt)?patch.completedAt:old.completedAt||(!old.completed&&!remote?Date.now():null);
+    const changedRemote=['title','notes','dueDate','completed',...(old.managedReminder?['projectId']:[])].some(k=>patch[k]!==undefined&&patch[k]!==old[k]);
+    t.dirty=remote?false:(!!patch.dirty||old.dirty||(changedRemote&&!!t.reminderListId));
+    this.db.prepare('UPDATE tasks SET projectId=?, title=?, notes=?, tags=?, dueDate=?, completed=?, archived=?, reminderId=?, reminderListId=?, remoteModified=?, dirty=?, updatedAt=?, reminderPrefix=?, completedAt=? WHERE id=?').run(t.projectId,t.title,t.notes,JSON.stringify(t.tags),t.dueDate,+t.completed,+t.archived,t.reminderId,t.reminderListId,t.remoteModified,+t.dirty,t.updatedAt,t.reminderPrefix,t.completedAt,id);return t;
+  }
+  addSession(s){this.db.prepare('INSERT INTO sessions VALUES(?,?,?,?,?,?,?,?)').run(s.id,s.taskId,s.mode,s.targetSeconds,s.startedAt,s.endedAt,s.seconds,JSON.stringify(s.segments));}
+  sessions(){return this.db.prepare('SELECT * FROM sessions ORDER BY startedAt DESC').all().map(s=>({...s,segments:JSON.parse(s.segments)}));}
+  deleteSession(id){this.db.prepare('DELETE FROM sessions WHERE id=?').run(id);}
+  saveSessionAndClearTimer(s){
+    this.db.exec('BEGIN');try {if(s.seconds>=0.1)this.addSession(s);this.setSetting('activeTimer',null);this.db.exec('COMMIT');}catch(error){this.db.exec('ROLLBACK');throw error;}
+  }
+  snapshot(){return {projects:this.projects(),tasks:this.tasks(),sessions:this.sessions(),settings:this.getSetting('preferences',{notifications:true,reminderListId:'',eventCalendarId:'',appleEnabled:false}),onboarded:this.getSetting('onboarded',false)};}
+}
+module.exports={Store};

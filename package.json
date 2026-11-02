@@ -1,0 +1,38 @@
+{
+  "name": "focusdesk",
+  "productName": "hjxarchive",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A local-first macOS workspace for projects, focus sessions, and Apple reminders.",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "tsc --noEmit && vite build",
+    "build:native": "node scripts/native.mjs",
+    "start": "electron .",
+    "test": "node --test tests/*.test.cjs",
+    "test:desktop": "playwright test",
+    "package": "npm run build && npm run build:native && node scripts/package.mjs",
+    "predev": "node scripts/ensure-electron.mjs",
+    "prestart": "node scripts/ensure-electron.mjs",
+    "pretest:desktop": "node scripts/ensure-electron.mjs",
+    "prepackage": "node scripts/ensure-electron.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "1.66.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.0",
+    "@playwright/test": "1.64.1",
+    "@types/node": "26.6.6",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.2.1",
+    "electron": "45.2.1",
+    "typescript": "7.0.2",
+    "vite": "8.3.5"
+  },
+  "type": "module"
+}

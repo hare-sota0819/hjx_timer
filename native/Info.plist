@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.hjx.focusdesk.bridge</string>
+<key>CFBundleName</key><string>Focusdesk</string>
+<key>NSRemindersFullAccessUsageDescription</key><string>선택한 미리알림 목록과 업무를 양방향으로 동기화합니다.</string>
+<key>NSCalendarsFullAccessUsageDescription</key><string>캘린더 일정을 보여주고 업무 시간을 예약합니다.</string>
+<key>NSRemindersUsageDescription</key><string>업무와 미리알림을 연결합니다.</string>
+<key>NSCalendarsUsageDescription</key><string>업무 시간을 캘린더에 연결합니다.</string>
+</dict></plist>
