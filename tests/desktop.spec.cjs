@@ -84,7 +84,7 @@ test('right timer uses a second-stepped solid circle/manual minutes; projects ar
  await page.screenshot({path:'test-results/focusdesk-solid-circle.png'});
  expect(await page.locator('.focus-circle').getAttribute('style')).toBe(frozen);
  await page.getByRole('button',{name:'세션 종료',exact:true}).click();
- await expect(page.locator('.selected-detail .task-notes')).toHaveCount(0);
+ await expect(page.locator('.timer-panel .task-notes')).toHaveCount(0);
  await page.getByRole('button',{name:'Desktop test 수정',exact:true}).click();
  await page.getByRole('button',{name:'프로젝트 보관',exact:true}).click();
  await expect(page.locator('.project-tree')).not.toContainText('Desktop test');
