@@ -2,7 +2,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { randomUUID } = require('node:crypto');
 
 class Store {
-  constructor(path, { seed = true } = {}) {
+  constructor(path) {
     this.db = new DatabaseSync(path);
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
       CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, name TEXT NOT NULL, color TEXT NOT NULL, createdAt INTEGER NOT NULL);
@@ -21,18 +21,29 @@ class Store {
       this.setSetting('sampleNotesCleared:v1',true);
     }
     if(!this.getSetting('preferences'))this.setSetting('preferences',{notifications:true,reminderListId:'',eventCalendarId:'',appleEnabled:false});
-    if(seed && !this.getSetting('initialized', false)) {
-      const a=this.addProject({name:'[Coursework] CS371',color:'#ac9ae6'});
-      const b=this.addProject({name:'[Coursework] CS320',color:'#84b1d6'});
-      this.addProject({name:'Paper Review',color:'#dbb17e'});
-      this.addTask({projectId:a.id,title:'HW4',tags:['과제'],dueDate:'2026-11-07',notes:''});
-      this.addTask({projectId:b.id,title:'Proj2',tags:['과제','코딩'],dueDate:'2026-11-14',notes:''});
-      this.setSetting('initialized',true);
-    }
+    // A new workspace is intentionally empty. No example projects or tasks.
   }
   close(){this.db.close();}
   getSetting(key,fallback=null){const row=this.db.prepare('SELECT value FROM settings WHERE key=?').get(key);return row?JSON.parse(row.value):fallback;}
   setSetting(key,value){this.db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key,JSON.stringify(value));}
+  updateProfile(input,{completeOnboarding=false}={}){
+    const username=typeof input?.username==='string'?input.username.trim().replace(/^@+/,'').trim():'';
+    if(!username||username.length>40||/[\x00-\x1f\x7f]/.test(username))throw new Error('사용자 명을 1–40자로 입력해 주세요.');
+    const preferences={...this.getSetting('preferences',{}),username};
+    if(completeOnboarding){
+      const name=input.goalName??'',date=input.goalDate??'';
+      const goal=this.validateGoal(name,date);Object.assign(preferences,{goalName:goal.name,goalDate:goal.date});
+    }
+    this.db.exec('BEGIN');
+    try{this.setSetting('preferences',preferences);if(completeOnboarding)this.setSetting('onboarded',true);this.db.exec('COMMIT');return preferences;}
+    catch(error){this.db.exec('ROLLBACK');throw error;}
+  }
+  validateGoal(name,date){
+    if(typeof name!=='string'||typeof date!=='string')throw new Error('목표명과 목표 날짜를 확인해 주세요.');
+    name=name.trim();
+    if(name||date){if(!name||name.length>60||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)throw new Error('목표명과 올바른 목표 날짜를 입력해 주세요.');}
+    return {name,date};
+  }
   projects(){return this.db.prepare('SELECT * FROM projects ORDER BY createdAt,id').all().map(p=>({...p,archived:!!p.archived,isInbox:p.id===this.getSetting('reminderProjectId')}));}
   addProject({name,color='#ac9ae6'}){const project={id:randomUUID(),name:name.trim(),color,createdAt:Date.now(),archived:false};this.db.prepare('INSERT INTO projects(id,name,color,createdAt) VALUES(?,?,?,?)').run(project.id,project.name,project.color,project.createdAt);return project;}
   updateProject(id,{name,color}){

@@ -29,8 +29,8 @@ static NSDictionary *reminderData(EKReminder *r) {
 static void run(NSString *command) {
     if([command isEqualToString:@"connect"]){
         [store requestFullAccessToRemindersWithCompletion:^(BOOL granted,NSError *error){
-            if(!granted){fail(error.localizedDescription ?: @"시스템 설정에서 hjxarchive의 미리알림 접근을 허용해 주세요.");return;}
-            [store requestFullAccessToEventsWithCompletion:^(BOOL events,NSError *e){if(!events)fail(e.localizedDescription ?: @"시스템 설정에서 hjxarchive의 캘린더 접근을 허용해 주세요.");else output(metadata());}];
+            if(!granted){fail(error.localizedDescription ?: @"시스템 설정에서 archive의 미리알림 접근을 허용해 주세요.");return;}
+            [store requestFullAccessToEventsWithCompletion:^(BOOL events,NSError *e){if(!events)fail(e.localizedDescription ?: @"시스템 설정에서 archive의 캘린더 접근을 허용해 주세요.");else output(metadata());}];
         }];return;
     }
     if([EKEventStore authorizationStatusForEntityType:EKEntityTypeReminder]!=EKAuthorizationStatusFullAccess||[EKEventStore authorizationStatusForEntityType:EKEntityTypeEvent]!=EKAuthorizationStatusFullAccess){fail(@"설정에서 Apple 접근 권한을 연결해 주세요.");return;}

@@ -1,7 +1,7 @@
 {
-  "name": "focusdesk",
-  "productName": "hjxarchive",
-  "version": "0.1.0",
+  "name": "archive",
+  "productName": "archive",
+  "version": "0.4.0",
   "private": true,
   "description": "A local-first macOS workspace for projects, focus sessions, and Apple reminders.",
   "main": "electron/main.cjs",

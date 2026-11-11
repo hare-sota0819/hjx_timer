@@ -6,9 +6,9 @@ const {Store}=require('./store.cjs');
 const {Timer}=require('./timer.cjs');
 const {AppleBridge}=require('./apple.cjs');
 const {exportRecords,previewRecords,importRecords,validateRecords,MAX_BYTES}=require('./records.cjs');
-app.setName('hjxarchive');
-// Keep the original data directory across the display-name change.
-app.setPath('userData',path.join(app.getPath('appData'),'Focusdesk'));
+app.setName('archive');
+// The public app uses a separate data directory from the personal build.
+app.setPath('userData',path.join(app.getPath('appData'),'archive'));
 if(process.env.FOCUSDESK_DATA_DIR)app.setPath('userData',process.env.FOCUSDESK_DATA_DIR);
 const testing=!!process.env.FOCUSDESK_TEST;
 let store,timer,apple,mainWindow,widget,tray,quitting=false,tickHandle,syncHandle;
@@ -37,7 +37,7 @@ function notice(message){for(const win of BrowserWindow.getAllWindows())if(!win.
 function notify(title,body){if(testing||!store.getSetting('preferences',{notifications:true}).notifications)return;if(Notification.isSupported())new Notification({title,body,silent:false}).show();}
 function load(win,isWidget=false){const dev=process.env.FOCUSDESK_DEV_URL;if(dev)win.loadURL(dev+(isWidget?'?widget=1':''));else win.loadFile(path.join(__dirname,'..','dist','index.html'),{query:isWidget?{widget:'1'}:{}});}
 function secure(win){win.webContents.setWindowOpenHandler(()=>({action:'deny'}));win.webContents.on('will-navigate',event=>event.preventDefault());win.webContents.on('did-finish-load',()=>{broadcast();});}
-function createMain(){mainWindow=new BrowserWindow({width:1440,height:960,minWidth:1000,minHeight:720,show:false,title:'hjxarchive',backgroundColor:'#18181d',titleBarStyle:'hiddenInset',trafficLightPosition:{x:20,y:20},webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});secure(mainWindow);load(mainWindow);mainWindow.once('ready-to-show',()=>mainWindow.show());mainWindow.on('close',event=>{if(!quitting){event.preventDefault();mainWindow.hide();if(timer.state)showWidget();}});}
+function createMain(){mainWindow=new BrowserWindow({width:1440,height:960,minWidth:1000,minHeight:720,show:false,title:'archive',backgroundColor:'#18181d',titleBarStyle:'hiddenInset',trafficLightPosition:{x:20,y:20},webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});secure(mainWindow);load(mainWindow);mainWindow.once('ready-to-show',()=>mainWindow.show());mainWindow.on('close',event=>{if(!quitting){event.preventDefault();mainWindow.hide();if(timer.state)showWidget();}});}
 function showMain(){if(!mainWindow||mainWindow.isDestroyed())createMain();mainWindow.show();mainWindow.focus();}
 function showWidget(){if(widget&&!widget.isDestroyed()){widget.show();broadcast();return;}
   const area=screen.getPrimaryDisplay().workArea;const saved=store.getSetting('widgetPosition');const candidate=saved&&screen.getAllDisplays().some(d=>saved.x>=d.workArea.x&&saved.y>=d.workArea.y&&saved.x+320<=d.workArea.x+d.workArea.width&&saved.y+40<=d.workArea.y+d.workArea.height)?saved:{x:area.x+area.width-336,y:area.y+12};
@@ -45,8 +45,8 @@ function showWidget(){if(widget&&!widget.isDestroyed()){widget.show();broadcast(
   widget.setAlwaysOnTop(true,'floating');widget.setVisibleOnAllWorkspaces(true,{visibleOnFullScreen:true});secure(widget);load(widget,true);widget.once('ready-to-show',()=>{widget.showInactive();broadcast();});widget.on('moved',()=>{if(widget&&!widget.isDestroyed()){const [x,y]=widget.getPosition();store.setSetting('widgetPosition',{x,y});}});widget.on('closed',()=>{widget=null;broadcast();});}
 function createTray(){
   const image=nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAKElEQVQ4T2NkoBAwUqifYdQAhsEwYMTE/////2NgYGAAsdEACjQgBgAAdFEEH2mQ9b0AAAAASUVORK5CYII=');
-  image.setTemplateImage(true);tray=new Tray(image);tray.setToolTip('hjxarchive');tray.on('click',showMain);updateTray();}
-function updateTray(){if(!tray||!timer)return;const t=timer.snapshot();if(process.platform==='darwin'){const sec=t?(t.mode==='pomo'?Math.max(0,t.targetSeconds-t.elapsedSeconds):t.elapsedSeconds):0;tray.setTitle(t?`${t.status==='paused'?'Ⅱ ':''}${Math.floor(sec/60)}:${String(Math.floor(sec%60)).padStart(2,'0')}`:'◷');}tray.setContextMenu(Menu.buildFromTemplate([{label:'hjxarchive 열기',click:showMain},{label:'플로팅 위젯',click:showWidget},{type:'separator'},{label:t?.status==='running'?'일시정지':'계속하기',enabled:!!t,click:()=>t.status==='running'?timer.pause():timer.resume()},{label:'세션 종료',enabled:!!t,click:()=>timer.stop()},{type:'separator'},{label:'hjxarchive 종료',click:()=>app.quit()}]));}
+  image.setTemplateImage(true);tray=new Tray(image);tray.setToolTip('archive');tray.on('click',showMain);updateTray();}
+function updateTray(){if(!tray||!timer)return;const t=timer.snapshot();if(process.platform==='darwin'){const sec=t?(t.mode==='pomo'?Math.max(0,t.targetSeconds-t.elapsedSeconds):t.elapsedSeconds):0;tray.setTitle(t?`${t.status==='paused'?'Ⅱ ':''}${Math.floor(sec/60)}:${String(Math.floor(sec%60)).padStart(2,'0')}`:'◷');}tray.setContextMenu(Menu.buildFromTemplate([{label:'archive 열기',click:showMain},{label:'플로팅 위젯',click:showWidget},{type:'separator'},{label:t?.status==='running'?'일시정지':'계속하기',enabled:!!t,click:()=>t.status==='running'?timer.pause():timer.resume()},{label:'세션 종료',enabled:!!t,click:()=>timer.stop()},{type:'separator'},{label:'archive 종료',click:()=>app.quit()}]));}
 function checkDue(){const now=new Date();if(now.getSeconds()!==0)return;const day=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');for(const task of store.tasks().filter(t=>!t.archived&&!store.projects().find(p=>p.id===t.projectId)?.archived&&!t.completed&&t.dueDate&&t.dueDate<=day)){const key=`due:${day}:${task.id}`;if(!store.getSetting(key)){notify(task.dueDate<day?'마감이 지난 업무':'오늘 마감',task.title);store.setSetting(key,true);}}}
 function text(value,max=500){if(typeof value!=='string'||!value.trim()||value.length>max)throw new Error('입력 내용을 확인해 주세요.');return value.trim();}
 function taskInput(p){if(!p||typeof p!=='object')throw new Error('업무 정보를 확인해 주세요.');const title=text(p.title);if(!store.projects().some(x=>x.id===p.projectId&&!x.archived))throw new Error('프로젝트를 선택해 주세요.');const date=p.dueDate||'';if(date&&!/^\d{4}-\d{2}-\d{2}$/.test(date))throw new Error('마감일을 확인해 주세요.');if(typeof p.notes!=='string'||p.notes.length>20000||!Array.isArray(p.tags)||p.tags.length>20||p.tags.some(x=>typeof x!=='string'||x.length>50))throw new Error('메모와 태그를 확인해 주세요.');return {title,projectId:p.projectId,notes:p.notes,tags:[...new Set(p.tags.map(x=>x.trim()).filter(Boolean))],dueDate:date};}
@@ -92,12 +92,12 @@ function setupIPC(){ipcMain.handle('focusdesk:command',async(event,command,p={})
         break;
       }
       case 'main:show':showMain();break;
-      case 'onboarding:done':store.setSetting('onboarded',true);break;
+      case 'onboarding:done':case 'profile:update': {
+        if(event.sender.id!==mainWindow?.webContents.id)throw new Error('메인 앱에서 사용자 정보를 설정해 주세요.');
+        result=store.updateProfile(p,{completeOnboarding:command==='onboarding:done'});break;
+      }
       case 'goal:update': {
-        const name=typeof p.name==='string'?p.name.trim():'',date=typeof p.date==='string'?p.date:'';
-        if(name||date){
-          if(!name||name.length>60||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)throw new Error('목표명과 올바른 목표 날짜를 입력해 주세요.');
-        }
+        const {name,date}=store.validateGoal(p.name,p.date);
         store.setSetting('preferences',{...store.getSetting('preferences',{}),goalName:name,goalDate:date});break;
       }
       case 'settings:update':result=store.updatePreferences(p);break;
@@ -108,7 +108,7 @@ function setupIPC(){ipcMain.handle('focusdesk:command',async(event,command,p={})
       case 'records:export': {
         if(event.sender.id!==mainWindow?.webContents.id)throw new Error('메인 앱에서 기록을 내보내 주세요.');
         const stamp=new Date().toLocaleDateString('sv-SE');
-        const chosen=await dialog.showSaveDialog(mainWindow,{title:'집중 기록 내보내기',defaultPath:path.join(app.getPath('documents'),`hjxarchive-focus-${stamp}.json`),filters:[{name:'집중 기록',extensions:['json']}]});
+        const chosen=await dialog.showSaveDialog(mainWindow,{title:'집중 기록 내보내기',defaultPath:path.join(app.getPath('documents'),`archive-focus-${stamp}.json`),filters:[{name:'집중 기록',extensions:['json']}]});
         if(chosen.canceled||!chosen.filePath)return null;
         const records=exportRecords(store),temporary=chosen.filePath+'.'+randomUUID()+'.tmp';
         try{fs.writeFileSync(temporary,JSON.stringify(records),{flag:'wx',mode:0o600});fs.renameSync(temporary,chosen.filePath);}

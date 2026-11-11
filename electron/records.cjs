@@ -1,8 +1,9 @@
 // Portable completed sessions. Apple identifiers, preferences and active timers
 // are deliberately excluded: they belong to the Mac where they were created.
-const FORMAT='hjxarchive-focus-records';
+const FORMAT='archive-focus-records';
+const ACCEPTED_FORMATS=new Set([FORMAT,'hjxarchive-focus-records']);
 const MAX_BYTES=20*1024*1024;
-const fail=()=>{throw new Error('올바른 hjxarchive 집중 기록 파일이 아니에요. 원래 앱에서 다시 내보내 주세요.');};
+const fail=()=>{throw new Error('올바른 archive 집중 기록 파일이 아니에요. 원래 앱에서 다시 내보내 주세요.');};
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const string=(v,max,empty=false)=>typeof v==='string'&&v.length<=max&&(empty||v.trim().length>0);
 const timestamp=v=>Number.isFinite(v)&&v>=0&&v<=8640000000000000;
@@ -14,7 +15,7 @@ function indexed(rows,max){
   return map;
 }
 function validateRecords(doc){
-  if(!object(doc)||doc.format!==FORMAT||doc.version!==1||!timestamp(doc.exportedAt))fail();
+  if(!object(doc)||!ACCEPTED_FORMATS.has(doc.format)||doc.version!==1||!timestamp(doc.exportedAt))fail();
   const projects=indexed(doc.projects,10000),tasks=indexed(doc.tasks,50000);
   indexed(doc.sessions,100000);
   for(const p of projects.values())if(!string(p.name,100)||!/^#[0-9a-f]{6}$/i.test(p.color)||!timestamp(p.createdAt)||typeof p.archived!=='boolean')fail();

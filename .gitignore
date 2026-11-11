@@ -7,3 +7,13 @@ test-results/
 playwright-report/
 *.sqlite*
 .DS_Store
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.pfx
+*.key
+credentials.json
+archive-focus-*.json
+hjxarchive-focus-*.json
