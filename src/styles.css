@@ -78,6 +78,15 @@ html:has(.mini-timer-window),body:has(.mini-timer-window){background:transparent
 .session-open{display:flex;align-items:center;gap:10px;flex:1;min-width:0;text-align:left;padding:0}
 .session-delete{color:#8c8297;margin-left:4px}
 .session-delete:hover:not(:disabled){color:#dfa7af;background:#ce718b12}
+.session-history-actions{display:flex;align-items:center;gap:14px}
+.session-history-actions>span{font-size:10px;color:var(--muted)}
+.session-add-button{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:6px;padding:6px 9px;color:var(--mint);font-size:11px}
+.session-add-button:hover{background:#aac5b411;border-color:#aac5b455}
+.session-time-fields{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.session-time-fields input{min-width:0;padding:11px 8px;font-size:11px;color-scheme:dark}
+.manual-session-duration{display:flex;align-items:center;justify-content:space-between;border:1px solid var(--line);background:#aac5b409;border-radius:8px;padding:15px}
+.manual-session-duration>span{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--muted)}
+.manual-session-duration strong{font-size:21px;font-weight:500;letter-spacing:-.5px;color:var(--mint)}
 
 .day-task-history{border:1px solid var(--line);border-radius:9px;padding:15px 16px;margin-bottom:22px;background:#202026}
 .day-task-history .section-header{margin-bottom:8px}
@@ -118,3 +127,8 @@ html:has(.mini-timer-window),body:has(.mini-timer-window){background:transparent
 .date-heading h1{white-space:nowrap}
 .header-focus-time{color:var(--text);white-space:nowrap}
 .page-header:has(.date-heading){flex-wrap:wrap}
+
+.record-import-preview{margin-top:16px;padding:14px;background:#1d1b23;border:1px solid var(--line);border-radius:8px}
+.record-import-tasks{max-height:240px;overflow:auto;margin:16px 0}
+.record-import-tasks .field>span{display:flex;flex-wrap:wrap;gap:4px 8px;overflow-wrap:anywhere}
+.record-import-tasks .field small{color:var(--muted)}

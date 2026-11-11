@@ -1,15 +1,18 @@
-const {app,BrowserWindow,ipcMain,Tray,Menu,nativeImage,Notification,powerMonitor,screen,shell}=require('electron');
+const {app,BrowserWindow,ipcMain,Tray,Menu,nativeImage,Notification,powerMonitor,screen,shell,dialog}=require('electron');
 const path=require('node:path');
 const fs=require('node:fs');
+const {randomUUID}=require('node:crypto');
 const {Store}=require('./store.cjs');
 const {Timer}=require('./timer.cjs');
 const {AppleBridge}=require('./apple.cjs');
+const {exportRecords,previewRecords,importRecords,validateRecords,MAX_BYTES}=require('./records.cjs');
 app.setName('hjxarchive');
 // Keep the original data directory across the display-name change.
 app.setPath('userData',path.join(app.getPath('appData'),'Focusdesk'));
 if(process.env.FOCUSDESK_DATA_DIR)app.setPath('userData',process.env.FOCUSDESK_DATA_DIR);
 const testing=!!process.env.FOCUSDESK_TEST;
 let store,timer,apple,mainWindow,widget,tray,quitting=false,tickHandle,syncHandle;
+let pendingRecordImport=null;
 if(!app.requestSingleInstanceLock())app.quit();
 else {
 app.on('second-instance',(_event,argv)=>{showMain();if(argv.includes('--show-widget'))showWidget();});
@@ -64,6 +67,10 @@ function setupIPC(){ipcMain.handle('focusdesk:command',async(event,command,p={})
       case 'task:update':result=store.updateTask(text(p.id),taskInput(p));break;
       case 'task:complete': {const id=text(p.id);if(timer.state?.taskId===id)timer.stop();result=store.updateTask(id,{completed:!!p.completed});break;}
       case 'task:archive':{const id=text(p.id);if(timer.state?.taskId===id)timer.stop();result=store.updateTask(id,{archived:!!p.archived});break;}
+      case 'session:add': {
+        if(event.sender.id!==mainWindow?.webContents.id)throw new Error('메인 앱에서 집중 기록을 추가해 주세요.');
+        result=store.addManualSession(p);break;
+      }
       case 'session:delete':store.deleteSession(text(p.id));break;
       case 'timer:start':result=timer.start(text(p.taskId),p.mode,p.minutes);break;
       case 'timer:pause':timer.pause();break;
@@ -98,6 +105,35 @@ function setupIPC(){ipcMain.handle('focusdesk:command',async(event,command,p={})
       case 'apple:sync':result=await apple.sync();break;
       case 'apple:schedule':{if(!Number.isFinite(Date.parse(p.start))||!Number.isFinite(Date.parse(p.end))||Date.parse(p.end)<=Date.parse(p.start))throw new Error('예약 시간을 확인해 주세요.');result=await apple.schedule(p);await apple.sync();break;}
       case 'data:show':await shell.openPath(app.getPath('userData'));break;
+      case 'records:export': {
+        if(event.sender.id!==mainWindow?.webContents.id)throw new Error('메인 앱에서 기록을 내보내 주세요.');
+        const stamp=new Date().toLocaleDateString('sv-SE');
+        const chosen=await dialog.showSaveDialog(mainWindow,{title:'집중 기록 내보내기',defaultPath:path.join(app.getPath('documents'),`hjxarchive-focus-${stamp}.json`),filters:[{name:'집중 기록',extensions:['json']}]});
+        if(chosen.canceled||!chosen.filePath)return null;
+        const records=exportRecords(store),temporary=chosen.filePath+'.'+randomUUID()+'.tmp';
+        try{fs.writeFileSync(temporary,JSON.stringify(records),{flag:'wx',mode:0o600});fs.renameSync(temporary,chosen.filePath);}
+        finally{if(fs.existsSync(temporary))fs.unlinkSync(temporary);}
+        return {count:records.sessions.length};
+      }
+      case 'records:preview': {
+        if(event.sender.id!==mainWindow?.webContents.id)throw new Error('메인 앱에서 기록을 가져와 주세요.');
+        pendingRecordImport=null;
+        const chosen=await dialog.showOpenDialog(mainWindow,{title:'집중 기록 가져오기',properties:['openFile'],filters:[{name:'집중 기록',extensions:['json']}]});
+        if(chosen.canceled||!chosen.filePaths.length)return null;
+        const file=chosen.filePaths[0],stat=fs.statSync(file);
+        if(!stat.isFile()||stat.size>MAX_BYTES)throw new Error('20MB 이하의 집중 기록 파일을 선택해 주세요.');
+        let records;
+        try{records=JSON.parse(fs.readFileSync(file,'utf8'));}catch{throw new Error('기록 파일을 읽을 수 없어요. 원래 앱에서 다시 내보내 주세요.');}
+        validateRecords(records);
+        const preview=previewRecords(store,records),token=randomUUID();
+        pendingRecordImport={token,records};return {...preview,token};
+      }
+      case 'records:import': {
+        if(event.sender.id!==mainWindow?.webContents.id||!pendingRecordImport||p.token!==pendingRecordImport.token)throw new Error('가져올 기록 파일을 다시 선택해 주세요.');
+        result=importRecords(store,pendingRecordImport.records,p.mappings);
+        pendingRecordImport=null;break;
+      }
+      case 'records:cancel':pendingRecordImport=null;return null;
       default:throw new Error('지원하지 않는 요청이에요.');
     }
     broadcast();

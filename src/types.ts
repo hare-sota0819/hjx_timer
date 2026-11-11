@@ -1,7 +1,7 @@
 export type Project={id:string;name:string;color:string;createdAt:number;archived:boolean;isInbox:boolean};
 export type Task={id:string;projectId:string;title:string;notes:string;tags:string[];dueDate:string;completed:boolean;completedAt:number|null;archived:boolean;reminderId:string|null;reminderListId:string|null;dirty:boolean};
 export type Segment={start:number;end:number};
-export type Session={id:string;taskId:string;mode:'pomo'|'free';targetSeconds:number;startedAt:number;endedAt:number;seconds:number;segments:Segment[]};
+export type Session={id:string;taskId:string;mode:'pomo'|'free'|'manual';targetSeconds:number;startedAt:number;endedAt:number;seconds:number;segments:Segment[]};
 export type TimerState={id:string;taskId:string;mode:'pomo'|'free';targetSeconds:number;startedAt:number;status:'running'|'paused';segments:Segment[];segmentStart:number|null;elapsedSeconds:number;serverNow:number;recovered:boolean};
 export type CalendarEvent={id:string;title:string;start:number;end:number;allDay:boolean;calendar:string};
 export type ReminderLink={listId:string;projectId:string};

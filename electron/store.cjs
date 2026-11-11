@@ -9,11 +9,13 @@ class Store {
       CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, projectId TEXT NOT NULL REFERENCES projects(id), title TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '[]', dueDate TEXT NOT NULL DEFAULT '', completed INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0, reminderId TEXT, reminderListId TEXT, remoteModified TEXT, dirty INTEGER NOT NULL DEFAULT 0, updatedAt INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, taskId TEXT NOT NULL REFERENCES tasks(id), mode TEXT NOT NULL, targetSeconds INTEGER NOT NULL, startedAt INTEGER NOT NULL, endedAt INTEGER NOT NULL, seconds REAL NOT NULL, segments TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS ignored_reminders (id TEXT PRIMARY KEY);`);
+      CREATE TABLE IF NOT EXISTS ignored_reminders (id TEXT PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS deleted_sessions (id TEXT PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS record_import_links (kind TEXT NOT NULL, sourceId TEXT NOT NULL, targetId TEXT NOT NULL, PRIMARY KEY(kind,sourceId));`);
     if(!this.db.prepare('PRAGMA table_info(projects)').all().some(column=>column.name==='archived'))this.db.exec('ALTER TABLE projects ADD COLUMN archived INTEGER NOT NULL DEFAULT 0');
     const taskColumns=this.db.prepare('PRAGMA table_info(tasks)').all().map(c=>c.name);
     for(const [name,type] of [['createdDate',"TEXT NOT NULL DEFAULT ''"],['reminderPrefix',"TEXT NOT NULL DEFAULT ''"],['managedReminder','INTEGER NOT NULL DEFAULT 0'],['completedAt','REAL']])if(!taskColumns.includes(name))this.db.exec(`ALTER TABLE tasks ADD COLUMN ${name} ${type}`);
-    this.db.exec('PRAGMA user_version=4');
+    this.db.exec('PRAGMA user_version=5');
     if(!this.getSetting('sampleNotesCleared:v1')){
       this.db.prepare("UPDATE tasks SET notes='' WHERE notes IN (?,?)").run('처음 시작할 때 제공되는 예시 업무입니다. 수정하거나 보관할 수 있어요.','예시 업무 · 실제 미리알림과는 아직 연결되지 않았어요.');
       this.setSetting('sampleNotesCleared:v1',true);
@@ -49,6 +51,7 @@ class Store {
     this.db.exec('BEGIN');
     try{
       for(const task of this.tasks().filter(t=>t.projectId===id))this.ignoreReminder(task.reminderId);
+      this.db.prepare('INSERT OR IGNORE INTO deleted_sessions SELECT id FROM sessions WHERE taskId IN (SELECT id FROM tasks WHERE projectId=?)').run(id);
       this.db.prepare('DELETE FROM sessions WHERE taskId IN (SELECT id FROM tasks WHERE projectId=?)').run(id);
       this.db.prepare('DELETE FROM tasks WHERE projectId=?').run(id);
       this.db.prepare('DELETE FROM projects WHERE id=?').run(id);
@@ -111,8 +114,36 @@ class Store {
     this.db.prepare('UPDATE tasks SET projectId=?, title=?, notes=?, tags=?, dueDate=?, completed=?, archived=?, reminderId=?, reminderListId=?, remoteModified=?, dirty=?, updatedAt=?, reminderPrefix=?, completedAt=? WHERE id=?').run(t.projectId,t.title,t.notes,JSON.stringify(t.tags),t.dueDate,+t.completed,+t.archived,t.reminderId,t.reminderListId,t.remoteModified,+t.dirty,t.updatedAt,t.reminderPrefix,t.completedAt,id);return t;
   }
   addSession(s){this.db.prepare('INSERT INTO sessions VALUES(?,?,?,?,?,?,?,?)').run(s.id,s.taskId,s.mode,s.targetSeconds,s.startedAt,s.endedAt,s.seconds,JSON.stringify(s.segments));}
+  addManualSession(input,{now=Date.now()}={}){
+    const {taskId,startedAt,endedAt}=input||{};
+    if(typeof taskId!=='string'||!this.task(taskId))throw new Error('기록을 연결할 업무를 선택해 주세요.');
+    if(![startedAt,endedAt].every(value=>Number.isFinite(value)&&value>=0&&value<=8640000000000000))throw new Error('시작과 종료 일시를 확인해 주세요.');
+    if(endedAt-startedAt<1000)throw new Error('종료 일시는 시작보다 최소 1초 뒤여야 해요.');
+    if(endedAt>now)throw new Error('아직 지나지 않은 시간은 집중 기록으로 추가할 수 없어요.');
+    const overlaps=part=>part.start<endedAt&&part.end>startedAt;
+    const saved=this.db.prepare('SELECT segments FROM sessions WHERE startedAt < ? AND endedAt > ?').all(endedAt,startedAt);
+    if(saved.some(session=>JSON.parse(session.segments).some(overlaps)))throw new Error('기존 집중 기록과 시간이 겹쳐요. 시작과 종료 일시를 조정해 주세요.');
+    const active=this.getSetting('activeTimer');
+    if(active){
+      const parts=[...active.segments];
+      if(active.status==='running'&&active.segmentStart!==null){
+        const past=parts.reduce((sum,part)=>sum+(part.end-part.start)/1000,0);
+        const end=active.mode==='pomo'?Math.min(now,active.segmentStart+Math.max(0,active.targetSeconds-past)*1000):now;
+        if(end>active.segmentStart)parts.push({start:active.segmentStart,end});
+      }
+      if(parts.some(overlaps))throw new Error('현재 타이머의 집중 시간과 겹쳐요. 다른 시간대로 기록해 주세요.');
+    }
+    const session={id:randomUUID(),taskId,mode:'manual',targetSeconds:0,startedAt,endedAt,seconds:(endedAt-startedAt)/1000,segments:[{start:startedAt,end:endedAt}]};
+    this.addSession(session);return session;
+  }
   sessions(){return this.db.prepare('SELECT * FROM sessions ORDER BY startedAt DESC').all().map(s=>({...s,segments:JSON.parse(s.segments)}));}
-  deleteSession(id){this.db.prepare('DELETE FROM sessions WHERE id=?').run(id);}
+  deleteSession(id){
+    this.db.exec('BEGIN');try{
+      this.db.prepare('INSERT OR IGNORE INTO deleted_sessions SELECT id FROM sessions WHERE id=?').run(id);
+      this.db.prepare('DELETE FROM sessions WHERE id=?').run(id);
+      this.db.exec('COMMIT');
+    }catch(error){this.db.exec('ROLLBACK');throw error;}
+  }
   saveSessionAndClearTimer(s){
     this.db.exec('BEGIN');try {if(s.seconds>=0.1)this.addSession(s);this.setSetting('activeTimer',null);this.db.exec('COMMIT');}catch(error){this.db.exec('ROLLBACK');throw error;}
   }

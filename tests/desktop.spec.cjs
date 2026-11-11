@@ -234,9 +234,138 @@ test('settings can create and bind a project to a separate reminder list',async(
  }
 });
 
-test('packaged macOS app launches with its native bridge',async()=>{
- const executable=path.resolve('release/hjxarchive-darwin-arm64/hjxarchive.app/Contents/MacOS/hjxarchive');
- test.skip(!fs.existsSync(executable),'Package first to verify the bundled application');
+test('settings imports portable focus records into an existing task and exports without Apple identifiers',async()=>{
+ const {Store}=require('../electron/store.cjs'),{exportRecords}=require('../electron/records.cjs');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'focusdesk-transfer-ui-'));
+ const input=path.join(dir,'source.json'),output=path.join(dir,'exported.json');
+ const source=new Store(':memory:',{seed:false});
+ const project=source.addProject({name:'[Coursework] CS371'}),task=source.addLocalTask({projectId:project.id,title:'HW4'});
+ const start=Date.now()-3600000;
+ source.addSession({id:'portable-ui-session',taskId:task.id,mode:'free',targetSeconds:0,startedAt:start,endedAt:start+600000,seconds:600,segments:[{start,end:start+600000}]});
+ fs.writeFileSync(input,JSON.stringify(exportRecords(source)));source.close();
+ const transfer=await electron.launch({args:[path.resolve('.')],env:{...process.env,FOCUSDESK_TEST:'1',FOCUSDESK_DATA_DIR:path.join(dir,'target-data')}});
+ try{
+  await transfer.evaluate(({dialog},paths)=>{
+   dialog.showOpenDialog=async()=>({canceled:false,filePaths:[paths.input]});
+   dialog.showSaveDialog=async()=>({canceled:false,filePath:paths.output});
+  },{input,output});
+  const win=await transfer.firstWindow();await win.waitForLoadState('domcontentloaded');
+  const before=await win.evaluate(()=>window.focusdesk.command('snapshot'));
+  const existing=before.tasks.find(t=>t.title==='HW4');
+  await win.getByRole('button',{name:'설정 및 연동',exact:true}).click();
+  await win.getByRole('button',{name:'기록 가져오기',exact:true}).click();
+  await expect(win.locator('.record-import-preview')).toContainText('추가할 기록 1개');
+  await expect(win.getByLabel('HW4 기록을 연결할 업무',{exact:true})).toHaveValue(existing.id);
+  await win.screenshot({path:'test-results/focusdesk-record-import.png'});
+  await win.getByRole('button',{name:'기록 합치기',exact:true}).click();
+  await expect(win.locator('.record-transfer [role=status]')).toContainText('집중 기록 1개를 추가했어요');
+  const after=await win.evaluate(()=>window.focusdesk.command('snapshot'));
+  expect(after.sessions).toHaveLength(1);expect(after.sessions[0].taskId).toBe(existing.id);expect(after.tasks).toEqual(before.tasks);expect(after.settings).toEqual(before.settings);
+  await win.getByRole('button',{name:'기록 내보내기',exact:true}).click();
+  await expect(win.locator('.record-transfer [role=status]')).toContainText('집중 기록 1개를 내보냈어요');
+  const exported=JSON.parse(fs.readFileSync(output,'utf8'));
+  expect(exported.sessions[0].id).toBe('portable-ui-session');expect(exported.tasks[0].reminderId).toBeUndefined();expect(exported.settings).toBeUndefined();
+  await win.getByRole('button',{name:'기록 가져오기',exact:true}).click();
+  await expect(win.locator('.record-import-preview')).toContainText('추가할 기록 0개');
+  await expect(win.getByRole('button',{name:'기록 합치기',exact:true})).toBeDisabled();
+  await win.locator('.record-transfer').getByRole('button',{name:'취소',exact:true}).click();
+  fs.writeFileSync(input,'not JSON');
+  await win.getByRole('button',{name:'기록 가져오기',exact:true}).click();
+  await expect(win.locator('.record-transfer [role=status]')).toContainText('기록 파일을 읽을 수 없어요');
+  expect((await win.evaluate(()=>window.focusdesk.command('snapshot'))).sessions).toHaveLength(1);
+ }finally{await transfer.close();}
+});
+
+test('manual focus records update daily totals, validate overlaps, cross midnight and persist after restart',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'focusdesk-manual-'));
+ const launch=()=>electron.launch({args:[path.resolve('.')],env:{...process.env,FOCUSDESK_TEST:'1',FOCUSDESK_DATA_DIR:dir}});
+ let manual=await launch();
+ try{
+  let win=await manual.firstWindow();await win.waitForLoadState('domcontentloaded');
+  const initial=await win.evaluate(()=>window.focusdesk.command('snapshot'));
+  const task=initial.tasks.find(task=>task.title==='HW4'),other=initial.tasks.find(task=>task.title==='Proj2');
+  await win.locator('.task-tree-row',{hasText:'HW4'}).click();
+  await win.evaluate(async ids=>{
+   await window.focusdesk.command('task:complete',{id:ids.task,completed:true});
+   await window.focusdesk.command('timer:start',{taskId:ids.other,mode:'free'});
+   await window.focusdesk.command('timer:pause');
+  },{task:task.id,other:other.id});
+  const before=await win.evaluate(()=>window.focusdesk.command('snapshot'));
+  const past=new Date();past.setDate(past.getDate()-2);
+  const key=date=>`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+  const date=key(past);past.setDate(past.getDate()+1);const next=key(past);
+  await win.getByLabel('기록 날짜',{exact:true}).fill(date);
+  await win.getByRole('button',{name:'기록 추가',exact:true}).click();
+  let form=win.getByRole('dialog',{name:'집중 세션 추가'});
+  await expect(form.getByLabel('업무',{exact:true})).toHaveValue(task.id);
+  await expect(form.getByLabel('시작 일시')).toHaveValue(`${date}T09:00`);
+  await form.getByLabel('종료 일시').fill(`${date}T08:00`);
+  await expect(form.getByRole('button',{name:'기록 저장'})).toBeDisabled();
+  await expect(form.getByRole('alert')).toContainText('종료 일시는 시작보다 뒤');
+  await form.getByLabel('종료 일시').fill(`${date}T10:30`);
+  await expect(form.locator('.manual-session-duration')).toContainText('1시간 30분');
+  await win.screenshot({path:'test-results/focusdesk-manual-session-form.png'});
+  await form.getByRole('button',{name:'기록 저장'}).click();
+  await expect(form).toHaveCount(0);
+  await expect(win.locator('.header-focus-time')).toHaveText('1시간 30분');
+  await expect(win.locator('.session-row')).toHaveCount(1);
+  await expect(win.locator('.session-row')).toContainText('직접 추가');
+  await expect(win.locator('.day-task-history')).toContainText('HW4');
+  await expect(win.locator('.timeline-block.actual:not(.running)')).toHaveCount(1);
+  await expect(win.locator('.project-stat').filter({hasText:'CS371'})).toContainText('1h 30m');
+  const saved=await win.evaluate(()=>window.focusdesk.command('snapshot'));
+  expect(saved.sessions[0].seconds).toBe(5400);expect(saved.tasks).toEqual(before.tasks);expect(saved.timer.id).toBe(before.timer.id);expect(saved.timer.status).toBe('paused');
+  await win.getByRole('button',{name:'기록 추가',exact:true}).click();
+  form=win.getByRole('dialog',{name:'집중 세션 추가'});
+  await form.getByLabel('시작 일시').fill(`${date}T10:00`);await form.getByLabel('종료 일시').fill(`${date}T10:15`);
+  await form.getByRole('button',{name:'기록 저장'}).click();
+  await expect(form.getByRole('alert')).toContainText('기존 집중 기록과 시간이 겹쳐요');
+  expect((await win.evaluate(()=>window.focusdesk.command('snapshot'))).sessions).toHaveLength(1);
+  await form.getByLabel('시작 일시').fill(`${date}T23:50`);await form.getByLabel('종료 일시').fill(`${next}T00:20`);
+  await form.getByRole('button',{name:'기록 저장'}).click();
+  await expect(win.locator('.header-focus-time')).toHaveText('1시간 40분');
+  await win.getByLabel('기록 날짜',{exact:true}).fill(next);
+  await expect(win.locator('.header-focus-time')).toHaveText('0시간 20분');
+  await expect(win.locator('.session-row')).toHaveCount(1);
+  await win.getByRole('button',{name:'기록 추가',exact:true}).click();
+  form=win.getByRole('dialog',{name:'집중 세션 추가'});
+  await form.getByLabel('종료 일시').fill('2099-01-01T12:00');
+  await expect(form.getByRole('button',{name:'기록 저장'})).toBeDisabled();
+  await form.getByRole('button',{name:'취소',exact:true}).click();
+  await manual.close();manual=await launch();win=await manual.firstWindow();await win.waitForLoadState('domcontentloaded');
+  await win.getByLabel('기록 날짜',{exact:true}).fill(next);
+  await expect(win.locator('.header-focus-time')).toHaveText('0시간 20분');
+  expect((await win.evaluate(()=>window.focusdesk.command('snapshot'))).sessions).toHaveLength(2);
+  await win.locator('.session-delete').click();await win.getByRole('button',{name:'삭제 확인',exact:true}).click();
+  await expect(win.locator('.header-focus-time')).toHaveText('0시간 0분');
+  await win.getByLabel('기록 날짜',{exact:true}).fill(date);
+  await expect(win.locator('.header-focus-time')).toHaveText('1시간 30분');
+  await win.locator('.session-history').scrollIntoViewIfNeeded();
+  await win.screenshot({path:'test-results/focusdesk-manual-session-history.png'});
+ }finally{await manual.close();}
+});
+
+test('packaged macOS ZIP preserves signatures and Calendar entitlements and launches its native bridge',async()=>{
+ const {execFileSync}=require('node:child_process');
+ const archive=path.resolve('release/hjxarchive-mac-arm64.zip');
+ test.skip(!fs.existsSync(archive),'Package first to verify the transfer archive');
+ const extracted=fs.mkdtempSync(path.join(os.tmpdir(),'focusdesk-extracted-'));
+ execFileSync('/usr/bin/ditto',['-x','-k',archive,extracted]);
+ const bundle=path.join(extracted,'hjxarchive.app');
+ execFileSync('/usr/bin/codesign',['--verify','--deep','--strict',bundle]);
+ const bridge=path.join(bundle,'Contents/Resources/app/native/build/FocusdeskBridge');
+ execFileSync('/usr/bin/codesign',['--verify','--strict',bridge]);
+ for(const target of [bundle,bridge]){
+  const entitlements=execFileSync('/usr/bin/codesign',['--display','--entitlements','-','--xml',target],{encoding:'utf8',stdio:['ignore','pipe','pipe']});
+  expect(entitlements).toMatch(/<key>com\.apple\.security\.personal-information\.calendars<\/key>\s*<true\s*\/>/);
+ }
+ const info=JSON.parse(execFileSync('/usr/bin/plutil',['-convert','json','-o','-',path.join(bundle,'Contents/Info.plist')],{encoding:'utf8'}));
+ expect(info.NSCalendarsFullAccessUsageDescription).toBeTruthy();
+ expect(info.NSRemindersFullAccessUsageDescription).toBeTruthy();
+ // An unsupported command returns an error without requesting permissions or reading records.
+ const response=JSON.parse(execFileSync(bridge,['test-unsupported-command'],{input:'{}',encoding:'utf8',timeout:10000}));
+ expect(typeof response.error).toBe('string');
+ const executable=path.join(bundle,'Contents/MacOS/hjxarchive');
  const packed=await electron.launch({executablePath:executable,args:[],env:{...process.env,FOCUSDESK_TEST:'1',FOCUSDESK_DATA_DIR:fs.mkdtempSync(path.join(os.tmpdir(),'focusdesk-packaged-'))}});
  try{expect(await packed.evaluate(({app})=>app.getName())).toBe('hjxarchive');const win=await packed.firstWindow();await win.waitForLoadState('domcontentloaded');await expect(win.getByRole('heading',{name:/^@\d{6}$/})).toBeVisible();const state=await win.evaluate(()=>window.focusdesk.command('snapshot'));expect(state.apple.available).toBe(true);expect(state.sessions).toEqual([]);await win.locator('.task-tree-row',{hasText:'HW4'}).click();await expect(win.getByRole('button',{name:'시작',exact:true})).toBeVisible();await win.screenshot({path:'test-results/focusdesk-packaged.png'});}finally{await packed.close();}
 });
