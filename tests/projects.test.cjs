@@ -40,7 +40,7 @@ test('existing database migration clears only exact demo notes and preserves rec
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'focusdesk-migrate-')),file=path.join(dir,'test.db');
  let store=new Store(file,{seed:false});const project=store.addProject({name:'Existing'});
  const demo=store.addTask({projectId:project.id,title:'Renamed',notes:'예시 업무 · 실제 미리알림과는 아직 연결되지 않았어요.'});
- const custom=store.addTask({projectId:project.id,title:'HW4',notes:'My edited notes'});
+ const custom=store.addTask({projectId:project.id,title:'Sample task',notes:'My edited notes'});
  store.db.prepare('DELETE FROM settings WHERE key=?').run('sampleNotesCleared:v1');store.close();
  const old=new DatabaseSync(file);old.exec('ALTER TABLE projects DROP COLUMN archived; ALTER TABLE tasks DROP COLUMN createdDate; ALTER TABLE tasks DROP COLUMN reminderPrefix; ALTER TABLE tasks DROP COLUMN managedReminder; PRAGMA user_version=1');old.close();
  store=new Store(file,{seed:false});assert.equal(store.task(demo.id).notes,'');assert.equal(store.task(custom.id).notes,'My edited notes');assert.equal(store.projects()[0].archived,false);store.close();

@@ -1,6 +1,6 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const {Store}=require('../electron/store.cjs');const {AppleBridge}=require('../electron/apple.cjs');
 function setup(){const store=new Store(':memory:',{seed:false});const project=store.addProject({name:'Test'});store.setSetting('preferences',{appleEnabled:true,reminderListId:'list',eventCalendarId:''});const bridge=new AppleBridge(store,process.cwd());return{store,project,bridge};}
-test('import and outbound update keep local project and tags',async()=>{const {store,project,bridge}=setup();let remote={id:'r',title:'From iPhone',notes:'',dueDate:'2026-11-07',completed:false,modified:'v1'};bridge.call=async(command,p)=>{if(command==='metadata')return{lists:[],calendars:[]};if(command==='reminders')return{reminders:[remote]};if(command==='events')return{events:[]};if(command==='saveReminder'){remote={...remote,title:p.title,modified:'v2'};return{id:'r',modified:'v2'};}};await bridge.sync();const t=store.tasks()[0];store.updateTask(t.id,{projectId:project.id,tags:['local'],title:'From desktop'});await bridge.sync();const synced=store.task(t.id);assert.equal(synced.title,'From desktop');assert.equal(synced.projectId,project.id);assert.deepEqual(synced.tags,['local']);assert.equal(synced.dirty,false);store.close();});
+test('import and outbound update keep local project and tags',async()=>{const {store,project,bridge}=setup();let remote={id:'r',title:'From iPhone',notes:'',dueDate:'2030-06-15',completed:false,modified:'v1'};bridge.call=async(command,p)=>{if(command==='metadata')return{lists:[],calendars:[]};if(command==='reminders')return{reminders:[remote]};if(command==='events')return{events:[]};if(command==='saveReminder'){remote={...remote,title:p.title,modified:'v2'};return{id:'r',modified:'v2'};}};await bridge.sync();const t=store.tasks()[0];store.updateTask(t.id,{projectId:project.id,tags:['local'],title:'From desktop'});await bridge.sync();const synced=store.task(t.id);assert.equal(synced.title,'From desktop');assert.equal(synced.projectId,project.id);assert.deepEqual(synced.tags,['local']);assert.equal(synced.dirty,false);store.close();});
 test('sync conflict preserves unsent local edits',async()=>{const {store,project,bridge}=setup();const t=store.addTask({projectId:project.id,title:'Pending',reminderListId:'list'});bridge.call=async command=>{if(command==='metadata')return{};throw new Error('Conflict');};await assert.rejects(bridge.sync(),/Conflict/);assert.equal(store.task(t.id).dirty,true);assert.equal(bridge.busy,false);assert.equal(bridge.state.error,'Conflict');store.close();});
 test('deleted project reminders stay deleted locally; archived edits are not sent',async()=>{
  const {store,project,bridge}=setup();let saves=0;
@@ -49,9 +49,9 @@ test('project rename, task move and deadline edits refresh prefix without changi
  const id=store.task(t.id).reminderId;
  store.updateProject(project.id,{name:'Renamed',color:project.color});assert.equal(store.task(t.id).dirty,true);await bridge.sync();
  assert.equal(fake.records.get(id).title,`[${createdLabel(t)}] [Renamed] Work`);
- const next=store.addProject({name:'[Coursework] CS371'});
+ const next=store.addProject({name:'Project Alpha'});
  store.updateTask(t.id,{projectId:next.id,dueDate:'2027-12-31'});await bridge.sync();
- assert.equal(fake.records.get(id).title,`[${createdLabel(t)}-1231] [[Coursework] CS371] Work`);
+ assert.equal(fake.records.get(id).title,`[${createdLabel(t)}-1231] [Project Alpha] Work`);
  assert.equal(store.task(t.id).title,'Work');assert.equal(store.task(t.id).createdDate,t.createdDate);
  assert.equal(fake.records.size,1);store.close();
 });
@@ -88,7 +88,7 @@ test('Apple completion dates are imported and remain stable across refreshes',as
 test('separate reminder list imports into its selected project and new tasks route by project',async()=>{
  const {store,project,bridge}=setup(),fake=fakeReminders(bridge);
  const saved=store.updatePreferences({reminderLinks:[{listId:'homework',newProjectName:'과제'}]});const homework=saved.reminderLinks[0].projectId;
- fake.records.set('imported-homework',{id:'imported-homework',listId:'homework',title:'HW4',dueDate:'2026-11-07',completed:false,modified:'v1'});
+ fake.records.set('imported-homework',{id:'imported-homework',listId:'homework',title:'Sample task',dueDate:'2030-06-15',completed:false,modified:'v1'});
  fake.records.set('imported-daily',{id:'imported-daily',listId:'list',title:'Daily',completed:false,modified:'v1'});
  const local=store.addLocalTask({projectId:homework,title:'New assignment'}),daily=store.addLocalTask({projectId:project.id,title:'Default task'});
  await bridge.sync();
