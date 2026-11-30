@@ -1,7 +1,7 @@
 {
   "name": "archive",
   "productName": "archive",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "A local-first desktop workspace for projects and focus sessions, with Apple reminders on macOS.",
   "main": "electron/main.cjs",
@@ -12,6 +12,8 @@
     "start": "electron .",
     "test": "node --test tests/*.test.cjs",
     "test:desktop": "playwright test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "package": "npm run build && npm run build:native && node scripts/package.mjs",
     "package:win": "npm run build && node scripts/ensure-electron.mjs --target=win32-x64 && node scripts/package.mjs --target=win32-x64",
     "icon:win": "node scripts/icon-win.mjs",
@@ -33,6 +35,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.2.1",
     "electron": "45.2.1",
+    "prettier": "3.10.1",
     "typescript": "7.0.2",
     "vite": "8.3.5"
   },

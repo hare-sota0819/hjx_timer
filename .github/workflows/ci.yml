@@ -1,0 +1,71 @@
+name: CI
+
+# Runs on every pull request and on the default branch. The Windows job is the
+# one that exercises the real target: it packages the app and launches it.
+on:
+  pull_request:
+  push:
+    branches: [windows]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Check formatting
+        if: runner.os == 'Linux'
+        run: npm run format:check
+
+      - name: Unit tests
+        run: npm test
+
+      # Packaging runs the type check and the production build. Doing it before
+      # the desktop tests lets them inspect the packaged app as well.
+      - name: Package the Windows app
+        run: npm run package:win
+
+      # Hosted Windows runners start at 1024x768, smaller than the windows the tests open.
+      - name: Use a desktop-sized display
+        if: runner.os == 'Windows'
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+
+      - name: Desktop tests (Windows)
+        if: runner.os == 'Windows'
+        run: npm run test:desktop
+
+      # Linux has no display and no usable Chromium sandbox on hosted runners.
+      - name: Desktop tests (Linux, non-macOS code path)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1600x1100x24" npm run test:desktop
+        env:
+          ELECTRON_DISABLE_SANDBOX: 1
+
+      - name: Keep traces and screenshots of failed desktop tests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-${{ matrix.os }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7

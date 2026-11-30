@@ -1,0 +1,13 @@
+# Generated or downloaded
+node_modules/
+dist/
+release/
+.cache/
+native/build/
+test-results/
+playwright-report/
+package-lock.json
+
+# Binary assets and prose are left as written
+assets/
+*.md

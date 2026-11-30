@@ -1,26 +1,137 @@
-import type {Task,Segment,Session,TimerState} from './types';
-export function dayKey(date:Date){return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;}
-export function fromDay(key:string){const [y,m,d]=key.split('-').map(Number);return new Date(y,m-1,d);}
-export function dayRange(key:string){const date=fromDay(key),end=new Date(date);end.setDate(end.getDate()+1);return{start:date.getTime(),end:end.getTime()};}
-export function clock(seconds:number){const s=Math.max(0,Math.floor(seconds)),h=Math.floor(s/3600),m=Math.floor(s/60)%60;return (h?`${String(h).padStart(2,'0')}:`:'')+String(h?m:Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
-export function duration(seconds:number){const s=Math.max(0,Math.floor(seconds));if(s<60)return `${s}초`;return(s>=3600?`${Math.floor(s/3600)}시간 `:'')+`${Math.floor((s%3600)/60)}분`;}
-export function shortDuration(seconds:number){const m=Math.floor(seconds/60);return m>=60?`${Math.floor(m/60)}h ${m%60}m`:`${m}m`;}
-export function elapsed(timer:TimerState|null,now:number){if(!timer)return 0;const s=timer.elapsedSeconds+(timer.status==='running'?Math.max(0,now-timer.serverNow)/1000:0);return timer.mode==='pomo'?Math.min(timer.targetSeconds,s):s;}
-export function segments(timer:TimerState|null,now:number):Segment[]{if(!timer)return [];const result=[...timer.segments];if(timer.status==='running'&&timer.segmentStart!==null){const remaining=timer.mode==='pomo'?timer.targetSeconds-timer.segments.reduce((s,x)=>s+(x.end-x.start)/1000,0):Infinity;result.push({start:timer.segmentStart,end:Math.min(now,timer.segmentStart+remaining*1000)});}return result;}
-export function secondsInDay(session:Pick<Session,'segments'>,key:string){const {start,end}=dayRange(key);return session.segments.reduce((sum,s)=>sum+Math.max(0,Math.min(end,s.end)-Math.max(start,s.start))/1000,0);}
-export function timeOf(timestamp:number){return new Date(timestamp).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hour12:false});}
-export function dueLabel(date:string){const days=Math.round((fromDay(date).getTime()-fromDay(dayKey(new Date())).getTime())/86400000);return days===0?'오늘 마감':days<0?`${-days}일 지남`:`D-${days}`;}
-export function errors(error:unknown){return String(error instanceof Error?error.message:error).replace(/^Error invoking remote method '[^']+': (Error: )?/,'');}
+import type { Task, Segment, Session, TimerState } from './types';
+export function dayKey(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+export function fromDay(key: string) {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+// "하루 시작 시각": records before this hour belong to the previous day. Due dates stay on the calendar.
+let dayStartHour = 0;
+export function setDayStartHour(hour: number) {
+  dayStartHour = Number.isInteger(hour) && hour >= 0 && hour <= 12 ? hour : 0;
+}
+export function getDayStartHour() {
+  return dayStartHour;
+}
+/** The day a recorded moment is counted toward. */
+export function recordDay(timestamp: number) {
+  return dayKey(new Date(timestamp - dayStartHour * 3600000));
+}
+export function dayRange(key: string) {
+  const date = fromDay(key),
+    end = new Date(date);
+  end.setDate(end.getDate() + 1);
+  return {
+    start: date.getTime() + dayStartHour * 3600000,
+    end: end.getTime() + dayStartHour * 3600000,
+  };
+}
+export function clock(seconds: number) {
+  const s = Math.max(0, Math.floor(seconds)),
+    h = Math.floor(s / 3600),
+    m = Math.floor(s / 60) % 60;
+  return (
+    (h ? `${String(h).padStart(2, '0')}:` : '') +
+    String(h ? m : Math.floor(s / 60)).padStart(2, '0') +
+    ':' +
+    String(s % 60).padStart(2, '0')
+  );
+}
+export function duration(seconds: number) {
+  const s = Math.max(0, Math.floor(seconds));
+  if (s < 60) return `${s}초`;
+  return (s >= 3600 ? `${Math.floor(s / 3600)}시간 ` : '') + `${Math.floor((s % 3600) / 60)}분`;
+}
+export function shortDuration(seconds: number) {
+  const m = Math.floor(seconds / 60);
+  return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
+}
+export function elapsed(timer: TimerState | null, now: number) {
+  if (!timer) return 0;
+  const s =
+    timer.elapsedSeconds +
+    (timer.status === 'running' ? Math.max(0, now - timer.serverNow) / 1000 : 0);
+  return timer.mode === 'pomo' ? Math.min(timer.targetSeconds, s) : s;
+}
+export function segments(timer: TimerState | null, now: number): Segment[] {
+  if (!timer) return [];
+  const result = [...timer.segments];
+  if (timer.status === 'running' && timer.segmentStart !== null) {
+    const remaining =
+      timer.mode === 'pomo'
+        ? timer.targetSeconds - timer.segments.reduce((s, x) => s + (x.end - x.start) / 1000, 0)
+        : Infinity;
+    result.push({
+      start: timer.segmentStart,
+      end: Math.min(now, timer.segmentStart + remaining * 1000),
+    });
+  }
+  return result;
+}
+export function secondsInDay(session: Pick<Session, 'segments'>, key: string) {
+  const { start, end } = dayRange(key);
+  return session.segments.reduce(
+    (sum, s) => sum + Math.max(0, Math.min(end, s.end) - Math.max(start, s.start)) / 1000,
+    0,
+  );
+}
+export function timeOf(timestamp: number) {
+  return new Date(timestamp).toLocaleTimeString('ko-KR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+}
+export function dueLabel(date: string) {
+  const days = Math.round(
+    (fromDay(date).getTime() - fromDay(dayKey(new Date())).getTime()) / 86400000,
+  );
+  return days === 0 ? '오늘 마감' : days < 0 ? `${-days}일 지남` : `D-${days}`;
+}
+export function errors(error: unknown) {
+  return String(error instanceof Error ? error.message : error).replace(
+    /^Error invoking remote method '[^']+': (Error: )?/,
+    '',
+  );
+}
 
 // A filled circle loses one whole radial slice per elapsed second.
-export function countdownStep(seconds:number,total:number){const remaining=Math.max(0,Math.min(total,Math.ceil(seconds)));return {remaining,fraction:total>0?remaining/total:0};}
+export function countdownStep(seconds: number, total: number) {
+  const remaining = Math.max(0, Math.min(total, Math.ceil(seconds)));
+  return { remaining, fraction: total > 0 ? remaining / total : 0 };
+}
 
 // Legacy records without a completion timestamp can still be found by their due date.
-export function completionDay(task:Task){return task.completed?(task.completedAt?dayKey(new Date(task.completedAt)):task.dueDate):'';}
-export function taskVisibleOnDay(task:Task,day:string,today:string,worked:boolean){return worked||completionDay(task)===day||(day===today&&!task.completed);}
+export function completionDay(task: Task) {
+  return task.completed ? (task.completedAt ? recordDay(task.completedAt) : task.dueDate) : '';
+}
+export function taskVisibleOnDay(task: Task, day: string, today: string, worked: boolean) {
+  return worked || completionDay(task) === day || (day === today && !task.completed);
+}
 
-export function goalCountdown(date:string,today:string){
- const asUTC=(key:string)=>{const [y,m,d]=key.split('-').map(Number);return Date.UTC(y,m-1,d);};
- const days=Math.round((asUTC(date)-asUTC(today))/86400000);
- return days===0?'D-day':days>0?`D-${days}`:`D+${-days}`;
+export function goalCountdown(date: string, today: string) {
+  const asUTC = (key: string) => {
+    const [y, m, d] = key.split('-').map(Number);
+    return Date.UTC(y, m - 1, d);
+  };
+  const days = Math.round((asUTC(date) - asUTC(today)) / 86400000);
+  return days === 0 ? 'D-day' : days > 0 ? `D-${days}` : `D+${-days}`;
+}
+
+// Must-do tasks first, then the earliest deadline; ties keep the order they came in.
+export function compareDue(a: Pick<Task, 'dueDate'>, b: Pick<Task, 'dueDate'>) {
+  if (a.dueDate === b.dueDate) return 0;
+  if (!a.dueDate) return 1;
+  if (!b.dueDate) return -1;
+  return a.dueDate < b.dueDate ? -1 : 1;
+}
+export function sortTasks<T extends Pick<Task, 'priority' | 'dueDate'>>(
+  tasks: T[],
+  order: 'recent' | 'priority' | 'due',
+) {
+  if (order === 'recent') return tasks;
+  return [...tasks].sort(
+    (a, b) => (order === 'priority' ? b.priority - a.priority : 0) || compareDue(a, b),
+  );
 }
