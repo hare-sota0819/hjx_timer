@@ -618,6 +618,13 @@ test('new users set their own name and goal, read the guide, and start with an e
     await expect(win.locator('.welcome-name-preview')).toHaveText('@새 사용자');
     await win.screenshot({ path: 'test-results/archive-onboarding-name.png' });
     await win.getByRole('button', { name: '다음', exact: true }).click();
+    await expect(win.getByRole('heading', { name: '어떤 용도로 쓰시나요?' })).toBeVisible();
+    await expect(win.getByRole('button', { name: '다음', exact: true })).toBeDisabled();
+    await win
+      .getByRole('group', { name: '사용 방식' })
+      .getByRole('button', { name: /^업무/ })
+      .click();
+    await win.getByRole('button', { name: '다음', exact: true }).click();
     await expect(win.getByRole('heading', { name: '원하시는 목표가 있나요?' })).toBeVisible();
     await win.getByLabel('목표명').fill('책 한 권 읽기');
     await expect(win.getByRole('button', { name: '다음', exact: true })).toBeDisabled();
@@ -646,6 +653,11 @@ test('new users set their own name and goal, read the guide, and start with an e
     const after = await win.evaluate(() => window.focusdesk.command('snapshot'));
     expect(after.onboarded).toBe(true);
     expect(after.settings.username).toBe('새 사용자');
+    expect(after.settings).toMatchObject({
+      useMode: 'work',
+      taskSort: 'due',
+      queueSort: 'priority',
+    });
     expect(after.projects).toEqual([]);
     expect(after.tasks).toEqual([]);
     expect(after.settings.appleEnabled).toBe(false);
@@ -694,6 +706,11 @@ test('goal setup can be skipped and unfinished onboarding can be resumed without
     await expect(win.getByRole('heading', { name: '사용자 명을 입력해주세요' })).toBeVisible();
     await win.getByLabel('사용자 명', { exact: true }).fill('Reader');
     await win.getByRole('button', { name: '다음', exact: true }).click();
+    await win
+      .getByRole('group', { name: '사용 방식' })
+      .getByRole('button', { name: /^공부/ })
+      .click();
+    await win.getByRole('button', { name: '다음', exact: true }).click();
     await win.getByLabel('목표명').fill('Discard this draft');
     await win.getByRole('button', { name: '나중에 설정', exact: true }).click();
     await win.getByRole('button', { name: '이전', exact: true }).click();
@@ -705,6 +722,11 @@ test('goal setup can be skipped and unfinished onboarding can be resumed without
     await expect(win.locator('.goal-button')).toHaveText('목표 설정');
     const state = await win.evaluate(() => window.focusdesk.command('snapshot'));
     expect(state.settings.username).toBe('Reader');
+    expect(state.settings).toMatchObject({
+      useMode: 'study',
+      taskSort: 'recent',
+      queueSort: 'added',
+    });
     expect(state.settings.goalName).toBe('');
     expect(state.settings.goalDate).toBe('');
     expect(state.projects).toEqual([]);
@@ -1019,6 +1041,70 @@ test('study options, timer extras, the day queue, session edits, statistics and 
       win.locator('.task-card', { hasText: 'Sample task' }).locator('.priority'),
     ).toHaveText('꼭');
     await expect.poll(async () => (await snapshot()).settings.taskSort).toBe('priority');
+
+    // Work mode drops the study-only counters, and importance can be set while writing a task.
+    await expect(panel.getByRole('button', { name: '회독 하나 늘리기' })).toBeVisible();
+    await win.getByRole('button', { name: settingsName, exact: true }).click();
+    await expect(settings.getByRole('heading', { name: '공부 방식' })).toBeVisible();
+    await settings
+      .getByRole('group', { name: '사용 방식' })
+      .getByRole('button', { name: '업무', exact: true })
+      .click();
+    await expect(settings.getByRole('heading', { name: '작업 방식' })).toBeVisible();
+    await expect
+      .poll(async () => (await snapshot()).settings)
+      .toMatchObject({ useMode: 'work', taskSort: 'due', queueSort: 'priority' });
+    await settings.getByRole('button', { name: '닫기' }).click();
+    await expect(panel.getByRole('button', { name: '회독 하나 늘리기' })).toHaveCount(0);
+    await expect(panel.getByLabel('전체 분량')).toHaveCount(0);
+    await expect(panel.getByRole('group', { name: '중요도' })).toBeVisible();
+    await win.getByRole('button', { name: '새 업무', exact: true }).click();
+    const writing = win.getByRole('dialog', { name: '새로운 업무' });
+    await writing.getByLabel('업무 이름').fill('Urgent report');
+    await writing
+      .getByRole('group', { name: '중요도' })
+      .getByRole('button', { name: '꼭', exact: true })
+      .click();
+    await writing.getByRole('button', { name: '저장', exact: true }).click();
+    await expect
+      .poll(
+        async () =>
+          (await snapshot()).tasks.find((task) => task.title === 'Urgent report')?.priority,
+      )
+      .toBe(2);
+    await expect(
+      win.locator('.task-card', { hasText: 'Urgent report' }).locator('.priority'),
+    ).toHaveText('꼭');
+
+    // A time plan reserves a slot on the timeline without counting as focus time.
+    if (!isMac) {
+      await win.locator('.main-nav button').first().click();
+      await win.getByRole('button', { name: '오늘', exact: true }).click();
+      await expect(win.locator('.timeline-shell')).toHaveClass(/single-lane/);
+      await panel.getByRole('button', { name: '시간 계획' }).click();
+      const planning = win.getByRole('dialog', { name: '시간 계획 추가' });
+      await expect(planning.getByLabel('계획할 업무').locator('option:checked')).toHaveText(
+        'Urgent report',
+      );
+      await planning.getByLabel('계획 길이').selectOption('90');
+      await planning.getByRole('button', { name: '계획 저장' }).click();
+      await expect(win.locator('.toast')).toContainText('시간 계획을 추가했어요.');
+      await expect(win.locator('.timeline-shell')).not.toHaveClass(/single-lane/);
+      const slot = win.locator('.timeline-block.planned');
+      await expect(slot).toHaveCount(1);
+      await expect(slot).toContainText('Urgent report');
+      state = await snapshot();
+      expect(state.plans).toHaveLength(1);
+      expect(state.plans[0].endAt - state.plans[0].startAt).toBe(90 * 60000);
+      expect(state.sessions).toHaveLength(2);
+      await slot.click();
+      const detail = win.getByRole('dialog', { name: '시간 계획', exact: true });
+      await expect(detail).toContainText('Urgent report');
+      await detail.getByRole('button', { name: '계획 삭제' }).click();
+      await expect(win.locator('.timeline-block.planned')).toHaveCount(0);
+      await expect(win.locator('.timeline-shell')).toHaveClass(/single-lane/);
+      expect((await snapshot()).plans).toEqual([]);
+    }
     expect(errors).toEqual([]);
   } finally {
     await desktop.close();

@@ -1,10 +1,11 @@
 import MiniTimer from './MiniTimer';
 import SessionForm from './SessionForm';
+import PlanForm from './PlanForm';
 import Onboarding from './Onboarding';
 import UsageGuide from './UsageGuide';
 import Stats, { useAutoExport } from './Stats';
-import StudySettings from './StudySettings';
-import { TimerExtras, DayPlan, PriorityBadge } from './StudyPanels';
+import StudySettings, { modeDefaults } from './StudySettings';
+import { TimerExtras, DayPlan, PriorityBadge, PRIORITIES } from './StudyPanels';
 import { playSound } from './sound';
 import {
   useEffect,
@@ -60,6 +61,7 @@ import type {
   Task,
   Session,
   Snapshot,
+  Plan,
   Preferences,
   TimerState,
   CalendarEvent,
@@ -93,6 +95,8 @@ type DialogState =
   | { type: 'task'; task?: Task; projectId?: string }
   | { type: 'project'; project?: Project }
   | { type: 'addSession' }
+  | { type: 'plan'; taskId?: string }
+  | { type: 'planDetail'; plan: Plan }
   | { type: 'editSession'; session: Session }
   | { type: 'deleteSession'; session: Session }
   | { type: 'goal' }
@@ -369,6 +373,10 @@ export default function App() {
     sessionsToday = data.sessions.filter((s) => secondsInDay(s, day) > 0),
     liveToday = secondsInDay({ segments: activeSegments }, day),
     totalToday = sessionsToday.reduce((sum, s) => sum + secondsInDay(s, day), 0) + liveToday;
+  const viewedRange = dayRange(day),
+    dayPlans = data.plans.filter(
+      (plan) => plan.endAt > viewedRange.start && plan.startAt < viewedRange.end,
+    );
   const focusMinutes = Math.floor(totalToday / 60),
     focusTimeLabel = `${Math.floor(focusMinutes / 60)}시간 ${focusMinutes % 60}분`;
   const workedIds = new Set(sessionsToday.map((s) => s.taskId));
@@ -450,7 +458,8 @@ export default function App() {
     return (
       <Onboarding
         preferences={data.settings}
-        onFinish={async (profile) => {
+        onFinish={async ({ useMode, ...profile }) => {
+          await api.command('settings:update', modeDefaults(useMode));
           await api.command('onboarding:done', profile);
         }}
       />
@@ -771,7 +780,16 @@ export default function App() {
                   </button>
                 </div>
                 <div className="timeline-legend">
-                  {isMac && (
+                  {!isMac && (
+                    <button
+                      className="session-add-button"
+                      onClick={() => setDialog({ type: 'plan' })}
+                    >
+                      <Plus size={13} />
+                      시간 계획
+                    </button>
+                  )}
+                  {(isMac || dayPlans.length > 0) && (
                     <span>
                       <i className="planned-dot" />
                       계획
@@ -824,6 +842,7 @@ export default function App() {
                 day={day}
                 now={now}
                 onTask={(t) => void selectTask(t)}
+                onPlan={(plan) => setDialog({ type: 'planDetail', plan })}
                 onConnect={openSettings}
                 search={search}
               />
@@ -1057,6 +1076,15 @@ export default function App() {
                     작업 시간 예약
                   </button>
                 )}
+                {!isMac && !selected.completed && (
+                  <button
+                    className="wide-secondary"
+                    onClick={() => setDialog({ type: 'plan', taskId: selected.id })}
+                  >
+                    <CalendarDays size={13} />
+                    시간 계획
+                  </button>
+                )}
                 <button
                   className="wide-secondary"
                   onClick={() =>
@@ -1250,6 +1278,63 @@ export default function App() {
           />
         </Modal>
       )}
+      {dialog?.type === 'plan' && (
+        <Modal title="시간 계획 추가" onClose={() => setDialog(null)}>
+          <PlanForm
+            data={data}
+            day={day}
+            taskId={dialog.taskId || selectedId || undefined}
+            close={() => setDialog(null)}
+            onSave={async (fields) => {
+              await api.command('plan:add', fields);
+              setDay(recordDay(fields.startAt));
+              setView('timeline');
+              setDialog(null);
+              setToast('시간 계획을 추가했어요.');
+            }}
+          />
+        </Modal>
+      )}
+      {dialog?.type === 'planDetail' && (
+        <Modal title="시간 계획" onClose={() => setDialog(null)}>
+          <div className="delete-confirmation">
+            <h3>{data.tasks.find((t) => t.id === dialog.plan.taskId)?.title || '업무'}</h3>
+            <p>
+              {new Date(dialog.plan.startAt).toLocaleDateString('ko-KR')} ·{' '}
+              {timeOf(dialog.plan.startAt)}–{timeOf(dialog.plan.endAt)} ·{' '}
+              {duration((dialog.plan.endAt - dialog.plan.startAt) / 1000)}
+            </p>
+            <div className="modal-actions">
+              <button
+                className="muted-button"
+                disabled={busy}
+                onClick={() =>
+                  void act(async () => {
+                    await api.command('plan:delete', { id: dialog.plan.id });
+                    setDialog(null);
+                    setToast('시간 계획을 삭제했어요.');
+                  })
+                }
+              >
+                계획 삭제
+              </button>
+              <button className="secondary" onClick={() => setDialog(null)}>
+                닫기
+              </button>
+              <button
+                className="primary"
+                onClick={() => {
+                  const task = data.tasks.find((t) => t.id === dialog.plan.taskId);
+                  setDialog(null);
+                  if (task) void selectTask(task);
+                }}
+              >
+                업무 열기
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
       {dialog?.type === 'task' && (
         <TaskDialog
           key={dialog.task?.id || 'new'}
@@ -1398,6 +1483,7 @@ function Timeline({
   day,
   now,
   onTask,
+  onPlan,
   onConnect,
   search,
 }: {
@@ -1405,6 +1491,7 @@ function Timeline({
   day: string;
   now: number;
   onTask: (t: Task) => void;
+  onPlan: (plan: Plan) => void;
   onConnect: () => void;
   search: string;
 }) {
@@ -1419,6 +1506,7 @@ function Timeline({
     subtitle: string;
     color: string;
     task?: Task;
+    plan?: Plan;
     running?: boolean;
   };
   const actual: Block[] = [];
@@ -1469,6 +1557,28 @@ function Timeline({
       subtitle: e.calendar,
       color: '#9aaaac',
     }));
+  // Plans made in the app share the lane with calendar events.
+  const localPlans = data.plans.filter(
+    (plan) => plan.endAt > range.start && plan.startAt < range.end,
+  );
+  for (const plan of localPlans) {
+    const t = data.tasks.find((t) => t.id === plan.taskId),
+      p = data.projects.find((p) => p.id === t?.projectId);
+    if (!t || t.archived) continue;
+    if (search && !`${t.title} ${t.tags.join(' ')}`.toLowerCase().includes(search.toLowerCase()))
+      continue;
+    planned.push({
+      id: `plan:${plan.id}`,
+      start: Math.max(plan.startAt, range.start),
+      end: Math.min(plan.endAt, range.end),
+      title: t.title,
+      subtitle: p?.name.replace('[Coursework] ', '') || '',
+      color: p?.color || '#9aaaac',
+      task: t,
+      plan,
+    });
+  }
+  const showPlanned = isMac || localPlans.length > 0;
   const allDay = data.apple.events.filter(
     (e) => e.allDay && e.end > range.start && e.start < range.end,
   );
@@ -1525,7 +1635,8 @@ function Timeline({
           }
           title={`${b.title}\n${timeOf(b.start)}–${timeOf(b.end)} · ${duration((b.end - b.start) / 1000)}`}
           onClick={() => {
-            if (b.task) onTask(b.task);
+            if (b.plan) onPlan(b.plan);
+            else if (b.task) onTask(b.task);
           }}
         >
           <strong>{b.title}</strong>
@@ -1545,10 +1656,10 @@ function Timeline({
     });
   };
   return (
-    <div className={`timeline-shell${isMac ? '' : ' single-lane'}`}>
+    <div className={`timeline-shell${showPlanned ? '' : ' single-lane'}`}>
       <div className="timeline-columns-heading">
         <span />
-        {isMac && (
+        {showPlanned && (
           <span>
             <CalendarDays size={13} />
             계획한 시간
@@ -1575,10 +1686,10 @@ function Timeline({
             </div>
           ))}
           <div className="timeline-lanes">
-            {isMac && (
+            {showPlanned && (
               <div className="timeline-lane">
                 {renderBlocks(planned, true)}
-                {planned.length === 0 && (
+                {isMac && planned.length === 0 && (
                   <div className="lane-empty planned-empty">
                     <CalendarDays size={24} />
                     <strong>
@@ -1645,6 +1756,7 @@ function TaskDialog({
     notes: string;
     tags: string[];
     dueDate: string;
+    priority: number;
   }) => Promise<void>;
   onArchive: () => Promise<void>;
   busy: boolean;
@@ -1659,6 +1771,7 @@ function TaskDialog({
     [notes, setNotes] = useState(task?.notes || ''),
     [tags, setTags] = useState(task?.tags.join(', ') || ''),
     [due, setDue] = useState(task?.dueDate || ''),
+    [priority, setPriority] = useState(task?.priority ?? 1),
     [error, setError] = useState('');
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -1671,6 +1784,7 @@ function TaskDialog({
         .map((t) => t.trim().replace(/^#/, ''))
         .filter(Boolean),
       dueDate: due,
+      priority,
     });
   };
   return (
@@ -1706,6 +1820,21 @@ function TaskDialog({
             </span>
             <input type="date" value={due} onChange={(e) => setDue(e.target.value)} />
           </label>
+        </div>
+        <div className="field">
+          <span>중요도</span>
+          <div className="priority-toggle" role="group" aria-label="중요도">
+            {PRIORITIES.map((item) => (
+              <button
+                type="button"
+                key={item.value}
+                aria-pressed={priority === item.value}
+                onClick={() => setPriority(item.value)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
         </div>
         <label className="field">
           <span>

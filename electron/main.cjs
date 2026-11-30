@@ -488,10 +488,14 @@ function setupIPC() {
         }
         case 'task:add': {
           result = store.addLocalTask(taskInput(p));
+          if (p.priority !== undefined)
+            result = store.updateTaskExtras(result.id, { priority: p.priority });
           break;
         }
         case 'task:update':
           result = store.updateTask(text(p.id), taskInput(p));
+          if (p.priority !== undefined)
+            result = store.updateTaskExtras(result.id, { priority: p.priority });
           break;
         case 'task:complete': {
           const id = text(p.id);

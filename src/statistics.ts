@@ -2,7 +2,7 @@
 // the same numbers feed the stats screen (for people) and the export files (for
 // spreadsheets, scripts and AI assistants). No value imports: tests load this
 // file directly with Node.
-import type { Preferences, Project, Session, Task } from './types';
+import type { Plan, Preferences, Project, Session, Task } from './types';
 
 const HOUR = 3600000;
 const pad = (value: number) => String(value).padStart(2, '0');
@@ -35,7 +35,7 @@ export function formatDuration(seconds: number) {
   return minutes >= 60 ? `${Math.floor(minutes / 60)}시간 ${minutes % 60}분` : `${minutes}분`;
 }
 
-export type Source = { sessions: Session[]; tasks: Task[]; projects: Project[] };
+export type Source = { sessions: Session[]; tasks: Task[]; projects: Project[]; plans?: Plan[] };
 export type DayTotal = { day: string; seconds: number; sessions: number };
 export type Summary = {
   from: string;
@@ -320,6 +320,7 @@ export function aiSummary(source: Source, settings: Preferences, now: number) {
   const projects = new Map(source.projects.map((project) => [project.id, project]));
   return {
     format: 'archive-study-summary',
+    useMode: settings.useMode === 'work' ? 'work' : 'study',
     version: 1,
     generatedAt: new Date(now).toISOString(),
     today,
@@ -337,6 +338,19 @@ export function aiSummary(source: Source, settings: Preferences, now: number) {
     streakDays: streak(activeDays(source.sessions, startHour), today),
     last7Days: compact(summarize(source, shiftDay(today, -6), today, startHour)),
     last30Days: compact(summarize(source, shiftDay(today, -29), today, startHour)),
+    // Time plans from today's start through the next seven days.
+    upcomingPlans: (source.plans ?? [])
+      .filter(
+        (plan) =>
+          plan.endAt > studyDayStart(today, startHour) &&
+          plan.startAt < studyDayStart(shiftDay(today, 8), startHour),
+      )
+      .slice(0, 100)
+      .map((plan) => ({
+        task: source.tasks.find((task) => task.id === plan.taskId)?.title || '',
+        start: stamp(plan.startAt).slice(0, 16),
+        end: stamp(plan.endAt).slice(0, 16),
+      })),
     tasks: source.tasks
       .filter((task) => !task.archived)
       .slice(0, 300)
@@ -365,7 +379,7 @@ export function aiMarkdown(source: Source, settings: Preferences, now: number) {
     week = data.last7Days,
     month = data.last30Days;
   const lines = [
-    `# 공부 기록 요약 (${data.today} 기준)`,
+    `# ${data.useMode === 'work' ? '작업' : '공부'} 기록 요약 (${data.today} 기준)`,
     '',
     `- 최근 7일: ${formatDuration(week.totalSeconds)}, ${week.sessionCount}세션, ${week.activeDays}일 기록`,
     `- 최근 30일: ${formatDuration(month.totalSeconds)}, ${month.sessionCount}세션, ${month.activeDays}일 기록`,
@@ -389,6 +403,13 @@ export function aiMarkdown(source: Source, settings: Preferences, now: number) {
       '## 프로젝트별 (최근 30일)',
       '',
       ...month.byProject.map((item) => `- ${item.project}: ${formatDuration(item.seconds)}`),
+    );
+  if (data.upcomingPlans.length)
+    lines.push(
+      '',
+      '## 시간 계획 (오늘부터 7일)',
+      '',
+      ...data.upcomingPlans.map((plan) => `- ${plan.start} ~ ${plan.end.slice(11)}: ${plan.task}`),
     );
   // Must-do tasks lead the list, so a reader with little room still sees what matters.
   const rank = { must: 0, normal: 1, optional: 2 };

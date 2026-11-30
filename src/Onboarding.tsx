@@ -1,13 +1,26 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowRight, Check, ChevronLeft, LoaderCircle } from 'lucide-react';
+import {
+  ArrowRight,
+  BriefcaseBusiness,
+  Check,
+  ChevronLeft,
+  GraduationCap,
+  LoaderCircle,
+} from 'lucide-react';
 import type { Preferences } from './types';
 import { errors, dayKey, goalCountdown } from './utils';
 import { GuidePage, guidePages } from './UsageGuide';
 import './onboarding.css';
 
-export type WelcomeProfile = { username: string; goalName: string; goalDate: string };
+export type WelcomeProfile = {
+  username: string;
+  goalName: string;
+  goalDate: string;
+  useMode: 'study' | 'work';
+};
 const steps = [
   '사용자 이름',
+  '사용 방식',
   '나의 목표',
   '프로젝트 만들기',
   '집중 시간 측정',
@@ -24,7 +37,8 @@ export default function Onboarding({
   const [step, setStep] = useState(0),
     [username, setUsername] = useState(preferences.username || ''),
     [goalName, setGoalName] = useState(preferences.goalName || ''),
-    [goalDate, setGoalDate] = useState(preferences.goalDate || '');
+    [goalDate, setGoalDate] = useState(preferences.goalDate || ''),
+    [useMode, setUseMode] = useState<'' | 'study' | 'work'>(preferences.useMode);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const content = useRef<HTMLElement>(null),
@@ -37,16 +51,17 @@ export default function Onboarding({
   }, [step]);
   async function next(event: FormEvent) {
     event.preventDefault();
-    if (saving.current || !name || (step === 1 && !goalValid)) return;
+    if (saving.current || !name || (step === 1 && !useMode) || (step === 2 && !goalValid)) return;
     setError('');
     if (step < steps.length - 1) {
       setStep(step + 1);
       return;
     }
+    if (!useMode) return;
     saving.current = true;
     setBusy(true);
     try {
-      await onFinish({ username: name, goalName: goalName.trim(), goalDate });
+      await onFinish({ username: name, goalName: goalName.trim(), goalDate, useMode });
     } catch (error) {
       setError(errors(error));
     } finally {
@@ -95,7 +110,10 @@ export default function Onboarding({
         </aside>
         <form className="welcome-form" onSubmit={(event) => void next(event)}>
           <main className="welcome-content" ref={content}>
-            <p className="welcome-step">GET STARTED · {String(step + 1).padStart(2, '0')} / 05</p>
+            <p className="welcome-step">
+              GET STARTED · {String(step + 1).padStart(2, '0')} /{' '}
+              {String(steps.length).padStart(2, '0')}
+            </p>
             {step === 0 ? (
               <section className="welcome-fields">
                 <h1 tabIndex={-1}>사용자 명을 입력해주세요</h1>
@@ -124,6 +142,35 @@ export default function Onboarding({
                 </div>
               </section>
             ) : step === 1 ? (
+              <section className="welcome-fields">
+                <h1 tabIndex={-1}>어떤 용도로 쓰시나요?</h1>
+                <p>
+                  고른 쪽에 맞춰 화면과 기본값을 준비해요.
+                  <br />
+                  설정에서 언제든 바꿀 수 있어요.
+                </p>
+                <div className="welcome-modes" role="group" aria-label="사용 방식">
+                  <button
+                    type="button"
+                    aria-pressed={useMode === 'study'}
+                    onClick={() => setUseMode('study')}
+                  >
+                    <GraduationCap size={20} />
+                    <strong>공부</strong>
+                    <span>과목과 시험 준비. 분량과 회독을 함께 기록해요.</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={useMode === 'work'}
+                    onClick={() => setUseMode('work')}
+                  >
+                    <BriefcaseBusiness size={20} />
+                    <strong>업무</strong>
+                    <span>일과 프로젝트. 마감과 중요도 순으로 정리해요.</span>
+                  </button>
+                </div>
+              </section>
+            ) : step === 2 ? (
               <section className="welcome-fields">
                 <h1 tabIndex={-1}>원하시는 목표가 있나요?</h1>
                 <p>
@@ -166,7 +213,7 @@ export default function Onboarding({
                 )}
               </section>
             ) : (
-              <GuidePage index={step - 2} />
+              <GuidePage index={step - 3} />
             )}
           </main>
           <footer className="welcome-footer">
@@ -190,22 +237,25 @@ export default function Onboarding({
                   이전
                 </button>
               )}
-              {step === 1 && (
+              {step === 2 && (
                 <button
                   type="button"
                   className="welcome-skip"
                   onClick={() => {
                     setGoalName('');
                     setGoalDate('');
-                    setStep(2);
+                    setStep(3);
                   }}
                 >
                   나중에 설정
                 </button>
               )}
-              <button className="primary" disabled={busy || !name || (step === 1 && !goalValid)}>
+              <button
+                className="primary"
+                disabled={busy || !name || (step === 1 && !useMode) || (step === 2 && !goalValid)}
+              >
                 {busy ? <LoaderCircle size={15} className="spin" /> : null}
-                {step === 4 ? '내 작업공간 열기' : '다음'}
+                {step === steps.length - 1 ? '내 작업공간 열기' : '다음'}
                 <ArrowRight size={15} />
               </button>
             </div>

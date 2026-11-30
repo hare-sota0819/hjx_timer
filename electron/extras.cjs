@@ -35,6 +35,13 @@ function createExtras({
   let pending = null; // a break that was earned but not started yet
   let pomodoros = 0; // completed pomodoros in a row, for the long break
   let cappedSession = null;
+  const announcedPlans = new Set(); // plans whose start has already been notified
+  const hhmm = (timestamp) =>
+    new Date(timestamp).toLocaleTimeString('ko-KR', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
   const prefs = () => withDefaults(store.getSetting('preferences', {}));
 
   function onSessionEnd(session, { completed = false } = {}) {
@@ -89,6 +96,16 @@ function createExtras({
         }
       }
       broadcast();
+    }
+    // A plan announces itself once when its time comes, unless that task is already being timed.
+    for (const plan of store.plansStarting(now() - 60000, now())) {
+      if (announcedPlans.has(plan.id)) continue;
+      announcedPlans.add(plan.id);
+      const task = store.task(plan.taskId);
+      if (!task || task.completed || task.archived || timer.state?.taskId === plan.taskId) continue;
+      notify('계획한 시간', `${task.title} · ${hhmm(plan.startAt)}–${hhmm(plan.endAt)}`);
+      play('plan');
+      notice(`계획한 시간이에요: ${task.title}`);
     }
     const active = timer.snapshot();
     if (!active || active.status !== 'running') return;
@@ -180,6 +197,17 @@ function createExtras({
         return { result: store.updateSessionTimes(String(p.id || ''), p.startedAt, p.endedAt) };
       case 'task:extras':
         return { result: store.updateTaskExtras(String(p.id || ''), p) };
+      case 'plan:add':
+        return {
+          result: store.addPlan({
+            taskId: String(p.taskId || ''),
+            startAt: p.startAt,
+            endAt: p.endAt,
+          }),
+        };
+      case 'plan:delete':
+        store.deletePlan(String(p.id || ''));
+        return { result: null };
       case 'export:save': {
         const file = exportFile(p);
         const extension = path.extname(file.name).slice(1);

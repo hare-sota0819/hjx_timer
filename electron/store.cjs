@@ -12,7 +12,8 @@ class Store {
       CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS ignored_reminders (id TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS deleted_sessions (id TEXT PRIMARY KEY);
-      CREATE TABLE IF NOT EXISTS record_import_links (kind TEXT NOT NULL, sourceId TEXT NOT NULL, targetId TEXT NOT NULL, PRIMARY KEY(kind,sourceId));`);
+      CREATE TABLE IF NOT EXISTS record_import_links (kind TEXT NOT NULL, sourceId TEXT NOT NULL, targetId TEXT NOT NULL, PRIMARY KEY(kind,sourceId));
+      CREATE TABLE IF NOT EXISTS plans (id TEXT PRIMARY KEY, taskId TEXT NOT NULL REFERENCES tasks(id), startAt INTEGER NOT NULL, endAt INTEGER NOT NULL);`);
     if (
       !this.db
         .prepare('PRAGMA table_info(projects)')
@@ -166,6 +167,9 @@ class Store {
         .run(id);
       this.db
         .prepare('DELETE FROM sessions WHERE taskId IN (SELECT id FROM tasks WHERE projectId=?)')
+        .run(id);
+      this.db
+        .prepare('DELETE FROM plans WHERE taskId IN (SELECT id FROM tasks WHERE projectId=?)')
         .run(id);
       this.db.prepare('DELETE FROM tasks WHERE projectId=?').run(id);
       this.db.prepare('DELETE FROM projects WHERE id=?').run(id);
@@ -462,6 +466,40 @@ class Store {
     this.addSession(session);
     return session;
   }
+  // Time plans say when the user means to work on a task. They are intentions, never focus time.
+  plans() {
+    return this.db
+      .prepare('SELECT * FROM plans ORDER BY startAt')
+      .all()
+      .map((row) => ({ ...row }));
+  }
+  plansStarting(after, until) {
+    return this.db
+      .prepare('SELECT * FROM plans WHERE startAt > ? AND startAt <= ? ORDER BY startAt')
+      .all(after, until)
+      .map((row) => ({ ...row }));
+  }
+  addPlan({ taskId, startAt, endAt }) {
+    const task = this.task(taskId);
+    if (!task || task.archived) throw new Error('업무를 찾을 수 없어요.');
+    if (
+      ![startAt, endAt].every(
+        (value) => Number.isFinite(value) && value >= 0 && value <= 8640000000000000,
+      )
+    )
+      throw new Error('계획한 시간을 확인해 주세요.');
+    if (endAt - startAt < 5 * 60000) throw new Error('계획은 5분 이상이어야 해요.');
+    if (endAt - startAt > 24 * 3600000) throw new Error('계획은 하루를 넘길 수 없어요.');
+    const plan = { id: randomUUID(), taskId, startAt, endAt };
+    this.db
+      .prepare('INSERT INTO plans VALUES(?,?,?,?)')
+      .run(plan.id, plan.taskId, plan.startAt, plan.endAt);
+    return plan;
+  }
+  deletePlan(id) {
+    if (!this.db.prepare('DELETE FROM plans WHERE id=?').run(id).changes)
+      throw new Error('계획을 찾을 수 없어요.');
+  }
   // Study extras (progress, review count, stuck flag, today's queue) are written apart from
   // updateTask so they never queue an Apple sync or reorder the task list.
   updateTaskExtras(id, input) {
@@ -619,6 +657,7 @@ class Store {
       projects: this.projects(),
       tasks: this.tasks(),
       sessions: this.sessions(),
+      plans: this.plans(),
       settings: this.getSetting('preferences', {
         notifications: true,
         reminderListId: '',

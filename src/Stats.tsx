@@ -32,6 +32,7 @@ export function useAutoExport(data: Snapshot | null) {
         data.settings.autoExportDir,
         data.settings.dayStartHour,
         data.sessions.length,
+        data.plans.length,
         data.sessions[0]?.id,
         data.tasks.length,
         data.tasks.filter((task) => task.completed).length,

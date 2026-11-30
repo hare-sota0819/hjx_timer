@@ -75,6 +75,12 @@ const PRESETS: {
     },
   },
 ];
+// Choosing a mode sets the defaults that differ between the two; each can still be changed.
+export function modeDefaults(mode: 'study' | 'work'): Patch {
+  return mode === 'work'
+    ? { useMode: 'work', taskSort: 'due', queueSort: 'priority' }
+    : { useMode: 'study', taskSort: 'recent', queueSort: 'added' };
+}
 const GOAL_UNITS = { none: '', time: '분', sessions: '세션', tasks: '개' };
 
 function Toggle({
@@ -182,7 +188,8 @@ export default function StudySettings({
   data: Snapshot;
   onError: (message: string) => void;
 }) {
-  const settings = data.settings;
+  const settings = data.settings,
+    work = settings.useMode === 'work';
   const update = (patch: Patch) => {
     void api.command('settings:update', patch).catch((error) => onError(errors(error)));
   };
@@ -205,15 +212,32 @@ export default function StudySettings({
     />
   );
   return (
-    <section className="settings-section study-settings" aria-label="공부 방식">
+    <section
+      className="settings-section study-settings"
+      aria-label={work ? '작업 방식' : '공부 방식'}
+    >
+      <div className="study-mode" role="group" aria-label="사용 방식">
+        <span>
+          사용 방식
+          <small>
+            {work ? '업무: 마감과 중요도 순으로 정리해요.' : '공부: 분량과 회독을 함께 기록해요.'}
+          </small>
+        </span>
+        <button type="button" aria-pressed={!work} onClick={() => update(modeDefaults('study'))}>
+          공부
+        </button>
+        <button type="button" aria-pressed={work} onClick={() => update(modeDefaults('work'))}>
+          업무
+        </button>
+      </div>
       <div className="study-heading">
         <SlidersHorizontal size={16} />
         <div>
-          <h3>공부 방식</h3>
+          <h3>{work ? '작업 방식' : '공부 방식'}</h3>
           <p>하나를 고르면 아래 옵션이 한 번에 맞춰져요. 고른 뒤에도 하나씩 바꿀 수 있어요.</p>
         </div>
       </div>
-      <div className="study-presets" role="group" aria-label="공부 방식 프리셋">
+      <div className="study-presets" role="group" aria-label="방식 프리셋">
         {PRESETS.map((preset) => (
           <button
             key={preset.id}

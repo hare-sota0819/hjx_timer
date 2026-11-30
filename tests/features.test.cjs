@@ -758,3 +758,123 @@ test('module names stay unambiguous on case-insensitive file systems', () => {
       seen.set(key, `${dir}/${file}`);
     }
 });
+
+test('the use mode defaults to study and shows in the exported summary', async () => {
+  const stats = await import('../src/statistics.ts');
+  assert.equal(withDefaults({}).useMode, '');
+  assert.deepEqual(pickPreferences({ useMode: 'work' }), { useMode: 'work' });
+  assert.throws(() => pickPreferences({ useMode: 'team' }), /설정 값/);
+  const source = { sessions: [], tasks: [], projects: [] };
+  const now = new Date(2026, 10, 4, 15).getTime();
+  assert.equal(stats.aiSummary(source, withDefaults({}), now).useMode, 'study');
+  assert.equal(stats.aiSummary(source, withDefaults({ useMode: 'work' }), now).useMode, 'work');
+  assert.ok(stats.aiMarkdown(source, withDefaults({}), now).startsWith('# 공부 기록 요약'));
+  assert.ok(
+    stats.aiMarkdown(source, withDefaults({ useMode: 'work' }), now).startsWith('# 작업 기록 요약'),
+  );
+});
+
+test('time plans are stored per task, validated and removed with their project', () => {
+  const f = fixture();
+  const start = 1800000000000;
+  const plan = f.store.addPlan({ taskId: f.task.id, startAt: start, endAt: start + 3600000 });
+  assert.deepEqual(f.store.plans(), [plan]);
+  assert.deepEqual(f.store.snapshot().plans, [plan]);
+  assert.equal(f.store.sessions().length, 0, 'a plan is not a focus record');
+  for (const bad of [
+    { taskId: 'missing', startAt: start, endAt: start + 3600000 },
+    { taskId: f.task.id, startAt: start, endAt: start + 60000 },
+    { taskId: f.task.id, startAt: start, endAt: start + 25 * 3600000 },
+    { taskId: f.task.id, startAt: NaN, endAt: start },
+  ])
+    assert.throws(() => f.store.addPlan(bad));
+  assert.deepEqual(f.store.plansStarting(start - 1, start), [plan]);
+  assert.deepEqual(f.store.plansStarting(start, start + 1000), []);
+  f.store.deletePlan(plan.id);
+  assert.deepEqual(f.store.plans(), []);
+  assert.throws(() => f.store.deletePlan(plan.id), /계획을 찾을 수 없어요/);
+  f.store.addPlan({ taskId: f.task.id, startAt: start, endAt: start + 3600000 });
+  f.store.updateTask(f.task.id, { archived: true });
+  assert.throws(() =>
+    f.store.addPlan({ taskId: f.task.id, startAt: start, endAt: start + 3600000 }),
+  );
+  f.store.deleteProject(f.project.id);
+  assert.deepEqual(f.store.plans(), [], 'deleting a project removes its plans');
+  f.store.close();
+});
+
+test('a plan announces its start once, unless its task is already being timed', async () => {
+  const f = extrasFixture();
+  const announced = () =>
+    f.log.filter((entry) => entry[0] === 'notify' && entry[1] === '계획한 시간');
+  const first = await f.extras.command('plan:add', {
+    taskId: f.task.id,
+    startAt: f.now() + 30000,
+    endAt: f.now() + 30000 + 1800000,
+  });
+  f.extras.tick();
+  assert.equal(announced().length, 0, 'not before its time');
+  f.advance(30000);
+  f.extras.tick();
+  f.advance(1000);
+  f.extras.tick();
+  assert.equal(announced().length, 1);
+  assert.ok(announced()[0][2].startsWith('Task · '));
+  await f.extras.command('plan:add', {
+    taskId: f.task.id,
+    startAt: f.now() + 10000,
+    endAt: f.now() + 10000 + 1800000,
+  });
+  f.timer.start(f.task.id, 'free');
+  f.advance(10000);
+  f.extras.tick();
+  assert.equal(announced().length, 1, 'no reminder for the task already being timed');
+  await f.extras.command('plan:delete', { id: first.result.id });
+  assert.equal(f.store.plans().length, 1);
+  await assert.rejects(f.extras.command('plan:delete', { id: first.result.id }));
+  f.store.close();
+});
+
+test('exports list the time plans for the coming week', async () => {
+  const stats = await import('../src/statistics.ts');
+  const at = (day, hour, minute = 0) => new Date(2026, 10, day, hour, minute).getTime();
+  const task = {
+    id: 't1',
+    projectId: 'p1',
+    title: '보고서',
+    tags: [],
+    completed: false,
+    archived: false,
+    dueDate: '',
+    progressDone: 0,
+    progressTotal: 0,
+    reviewCount: 0,
+    stuck: false,
+    priority: 1,
+    postponed: 0,
+    steps: [],
+  };
+  const source = {
+    sessions: [],
+    tasks: [task],
+    projects: [{ id: 'p1', name: '업무', color: '#111111', isInbox: false }],
+    plans: [
+      { id: 'a', taskId: 't1', startAt: at(3, 9), endAt: at(3, 10) },
+      { id: 'b', taskId: 't1', startAt: at(4, 16), endAt: at(4, 17, 30) },
+      { id: 'c', taskId: 't1', startAt: at(20, 9), endAt: at(20, 10) },
+    ],
+  };
+  const summary = stats.aiSummary(source, withDefaults({}), at(4, 15));
+  assert.deepEqual(summary.upcomingPlans, [
+    { task: '보고서', start: '2026-11-04 16:00', end: '2026-11-04 17:30' },
+  ]);
+  assert.ok(
+    stats
+      .aiMarkdown(source, withDefaults({}), at(4, 15))
+      .includes('- 2026-11-04 16:00 ~ 17:30: 보고서'),
+  );
+  assert.deepEqual(
+    stats.aiSummary({ ...source, plans: undefined }, withDefaults({}), at(4, 15)).upcomingPlans,
+    [],
+  );
+});

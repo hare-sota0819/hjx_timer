@@ -56,6 +56,8 @@ export function TimerExtras({
   const extras = (patch: Record<string, unknown>) =>
     void run('task:extras', { id: task.id, ...patch });
   const queued = task.queueDay === day;
+  // Amount and review count are study habits; work mode leaves them out.
+  const study = data.settings.useMode !== 'work';
   const showSteps = task.steps.length > 0 || stepsFor === task.id;
   const addStep = () => {
     const title = stepTitle.trim();
@@ -106,53 +108,58 @@ export function TimerExtras({
             </button>
           ))}
         </div>
-        <div className="stepper">
-          <span>분량</span>
-          <button
-            aria-label="분량 하나 줄이기"
-            disabled={task.progressDone <= 0}
-            onClick={() => extras({ progressStep: -1 })}
-          >
-            <Minus size={11} />
-          </button>
-          <b>{task.progressDone}</b>
-          <i>/</i>
-          <input
-            aria-label="전체 분량"
-            inputMode="numeric"
-            key={task.id + ':' + task.progressTotal}
-            defaultValue={task.progressTotal || ''}
-            placeholder="전체"
-            onBlur={(event) => {
-              const total = Number(event.target.value.replace(/\D/g, '')) || 0;
-              if (total !== task.progressTotal) extras({ progressTotal: Math.min(100000, total) });
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') event.currentTarget.blur();
-            }}
-          />
-          <button
-            aria-label="분량 하나 늘리기"
-            disabled={!!task.progressTotal && task.progressDone >= task.progressTotal}
-            onClick={() => extras({ progressStep: 1 })}
-          >
-            <Plus size={11} />
-          </button>
-        </div>
-        <div className="stepper">
-          <span>회독</span>
-          <button
-            aria-label="회독 하나 줄이기"
-            disabled={task.reviewCount <= 0}
-            onClick={() => extras({ reviewStep: -1 })}
-          >
-            <Minus size={11} />
-          </button>
-          <b>{task.reviewCount}</b>
-          <button aria-label="회독 하나 늘리기" onClick={() => extras({ reviewStep: 1 })}>
-            <Plus size={11} />
-          </button>
-        </div>
+        {study && (
+          <div className="stepper">
+            <span>분량</span>
+            <button
+              aria-label="분량 하나 줄이기"
+              disabled={task.progressDone <= 0}
+              onClick={() => extras({ progressStep: -1 })}
+            >
+              <Minus size={11} />
+            </button>
+            <b>{task.progressDone}</b>
+            <i>/</i>
+            <input
+              aria-label="전체 분량"
+              inputMode="numeric"
+              key={task.id + ':' + task.progressTotal}
+              defaultValue={task.progressTotal || ''}
+              placeholder="전체"
+              onBlur={(event) => {
+                const total = Number(event.target.value.replace(/\D/g, '')) || 0;
+                if (total !== task.progressTotal)
+                  extras({ progressTotal: Math.min(100000, total) });
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') event.currentTarget.blur();
+              }}
+            />
+            <button
+              aria-label="분량 하나 늘리기"
+              disabled={!!task.progressTotal && task.progressDone >= task.progressTotal}
+              onClick={() => extras({ progressStep: 1 })}
+            >
+              <Plus size={11} />
+            </button>
+          </div>
+        )}
+        {study && (
+          <div className="stepper">
+            <span>회독</span>
+            <button
+              aria-label="회독 하나 줄이기"
+              disabled={task.reviewCount <= 0}
+              onClick={() => extras({ reviewStep: -1 })}
+            >
+              <Minus size={11} />
+            </button>
+            <b>{task.reviewCount}</b>
+            <button aria-label="회독 하나 늘리기" onClick={() => extras({ reviewStep: 1 })}>
+              <Plus size={11} />
+            </button>
+          </div>
+        )}
         <div>
           <button
             className="chip"

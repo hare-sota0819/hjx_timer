@@ -1,6 +1,8 @@
 // Preferences added for study-style options. Every value is validated here so
 // the renderer can send a partial patch and older databases get defaults.
 const SPEC = {
+  // What the app is used for. Empty on installs from before the question existed; treated as study.
+  useMode: { type: 'enum', values: ['', 'study', 'work'], fallback: '' },
   studyStyle: { type: 'enum', values: ['', 'pomodoro', 'quota', 'free'], fallback: '' },
   defaultMode: { type: 'enum', values: ['pomo', 'free'], fallback: 'pomo' },
   defaultMinutes: { type: 'int', min: 1, max: 240, fallback: 30 },

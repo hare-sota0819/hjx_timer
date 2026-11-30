@@ -31,6 +31,7 @@ export type Task = {
   steps: Step[];
 };
 export type Step = { id: string; title: string; done: boolean };
+export type Plan = { id: string; taskId: string; startAt: number; endAt: number };
 export type Segment = { start: number; end: number };
 export type Session = {
   id: string;
@@ -67,6 +68,7 @@ export type CalendarEvent = {
 export type ReminderLink = { listId: string; projectId: string };
 // Study options. The main process fills in defaults, so these are always present in a snapshot.
 export type StudyPreferences = {
+  useMode: '' | 'study' | 'work';
   studyStyle: '' | 'pomodoro' | 'quota' | 'free';
   defaultMode: 'pomo' | 'free';
   defaultMinutes: number;
@@ -115,6 +117,7 @@ export type Snapshot = {
   projects: Project[];
   tasks: Task[];
   sessions: Session[];
+  plans: Plan[];
   settings: Preferences;
   onboarded: boolean;
   timer: TimerState | null;
