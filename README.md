@@ -139,6 +139,13 @@ npm run package
 
 패키징은 실행에 필요한 파일만 임시 폴더에 복사합니다. Git 이력, 테스트 자료, 로컬 설정, 사용자 데이터는 앱에 포함하지 않습니다. macOS에서는 앱과 네이티브 모듈의 서명 및 Calendar 접근 권한을 확인한 뒤 ZIP을 만듭니다. Windows 앱은 서명하지 않습니다. 데스크톱 테스트는 별도의 임시 데이터와 모의 Apple 연동을 사용하며, Apple 연동 테스트는 macOS에서만, Windows 화면 테스트는 macOS가 아닌 환경에서만 실행합니다.
 
+## 자동화
+
+- **형식:** `npm run format`이 Prettier로 코드를 정리하고, `npm run format:check`가 확인합니다. 전체를 한 번에 정리한 커밋은 `.git-blame-ignore-revs`에 적혀 있어 GitHub의 blame 화면에서 건너뜁니다.
+- **CI** (`.github/workflows/ci.yml`): PR과 기본 브랜치 push마다 Linux와 Windows에서 형식 확인, 단위 테스트, Windows 앱 패키징, 데스크톱 테스트를 실행합니다. Windows 작업은 패키징한 `archive.exe`를 실제로 띄워 봅니다.
+- **릴리스** (`.github/workflows/release.yml`): 기본 브랜치의 `package.json` 버전에 해당하는 태그(`v0.5.0` 형식)가 아직 없으면 Windows와 macOS 앱을 빌드해 릴리스를 만들고 ZIP을 올립니다. 새 버전을 내려면 `version`을 올려서 병합하면 됩니다. macOS 빌드가 실패해도 Windows 릴리스는 나갑니다. macOS 쪽은 패키징과 서명 확인까지만 하고 데스크톱 테스트는 돌리지 않습니다.
+- **의존성** (`.github/dependabot.yml`): 한 달에 한 번 npm 패키지와 워크플로 액션 업데이트를 PR로 묶어 올립니다.
+
 ## 코드 구성
 
 - `src/Onboarding.tsx`, `src/UsageGuide.tsx`: 첫 실행 설정과 사용 안내
@@ -152,3 +159,4 @@ npm run package
 - `electron/main.cjs`, `src/platform.ts`: 운영체제별 창·트레이·알림과 화면 분기
 - `scripts/package.mjs`, `scripts/ensure-electron.mjs`: 배포 앱과 ZIP 생성, Electron 런타임 준비
 - `scripts/icon-win.mjs`: Windows 아이콘 생성
+- `.github/workflows/`, `.github/dependabot.yml`: CI, 릴리스, 의존성 업데이트
