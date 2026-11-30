@@ -1,6 +1,6 @@
 # archive v4
 
-macOS에서 프로젝트별 할 일과 집중 시간을 관리하는 개인용 데스크톱 앱입니다. **macOS 14 이상 · Apple Silicon(M1 이상)**을 지원합니다.
+프로젝트별 할 일과 집중 시간을 관리하는 개인용 데스크톱 앱입니다. **macOS 14 이상 · Apple Silicon(M1 이상)**과 **Windows 10(1803 이상)·11 · x64**를 지원합니다. Windows에서 달라지는 점은 [Windows에서 사용하기](#windows에서-사용하기)에 정리했습니다.
 
 ## 설치와 첫 실행
 
@@ -13,6 +13,22 @@ macOS에서 프로젝트별 할 일과 집중 시간을 관리하는 개인용 �
 프로젝트·업무·집중 기록은 비어 있는 상태로 시작합니다. 이름은 상단의 이름을 눌러 수정하고, 목표는 상단 목표 영역에서 바꿀 수 있습니다. 왼쪽 아래 **사용 안내**에서 설명을 다시 볼 수 있습니다.
 
 이 빌드는 무결성 확인용 임시 서명(ad-hoc)을 사용하며 Apple 공증은 포함하지 않습니다. 첫 실행 시 개발자를 확인할 수 없다는 메시지가 나오면 다운로드 출처를 확인한 뒤 **시스템 설정 → 개인정보 보호 및 보안 → 확인 없이 열기**를 사용하세요. 손상 경고가 나오면 공식 릴리스 ZIP을 다시 내려받고, 계속되면 표시된 오류를 알려 주세요.
+
+## Windows에서 사용하기
+
+1. `archive-v0.4.0-win-x64.zip`의 압축을 원하는 위치에 풉니다. 설치 과정은 없습니다.
+2. `archive-win32-x64` 폴더의 `archive.exe`를 실행합니다. 폴더 안의 다른 파일과 함께 두어야 합니다.
+3. 서명하지 않은 빌드라 첫 실행 때 **Windows의 PC 보호** 화면이 나올 수 있습니다. 다운로드 출처를 확인한 뒤 **추가 정보 → 실행**을 누릅니다.
+
+macOS 빌드와 다른 점:
+
+- **Apple 미리알림·캘린더 연동이 없습니다.** 연동 설정, **작업 시간 예약**, 타임라인의 **계획한 시간** 칸은 표시하지 않고, 타임라인은 실제 집중 기록만 보여 줍니다. 그 밖의 프로젝트·업무·타이머·기록 기능은 같습니다.
+- **트레이에서 실행됩니다.** 창을 닫아도 앱은 작업 표시줄 트레이에 남아 측정을 계속하고, 측정 중이면 미니 타이머가 나타납니다. 트레이 아이콘을 누르면 창이 다시 열리고, 우클릭 메뉴에서 일시정지·세션 종료·**archive 종료**를 할 수 있습니다. 아이콘에 마우스를 올리면 남은 시간이나 경과 시간을 분 단위로 보여 줍니다. 아이콘이 보이지 않으면 **숨겨진 아이콘 표시(∧)**를 확인하세요.
+- **미니 타이머**는 처음에 화면 오른쪽 아래, 작업 표시줄 위에 나타납니다. 끌어서 옮긴 위치는 기억합니다.
+- **알림**(집중 완료·오늘 마감·지난 마감)은 트레이 아이콘의 풍선 알림으로 표시합니다. 방해 금지 모드에서는 Windows가 알림을 숨길 수 있습니다.
+- PC가 절전 모드에 들어가면 타이머를 일시정지합니다.
+- 데이터는 `%APPDATA%\archive\focusdesk.sqlite`에 저장됩니다. **설정 → 저장 폴더**로 열 수 있습니다.
+- **집중 기록 옮기기** 파일은 Mac과 PC가 같은 형식을 씁니다. Mac에서 내보낸 기록을 PC에서 가져오거나 그 반대로 합칠 수 있습니다.
 
 ## 프로젝트와 업무
 
@@ -58,7 +74,7 @@ macOS에서 프로젝트별 할 일과 집중 시간을 관리하는 개인용 �
 
 ## 개발과 빌드
 
-Node.js 24 이상과 Xcode Command Line Tools가 필요합니다.
+Node.js 24 이상이 필요합니다. macOS에서는 Xcode Command Line Tools도 필요합니다. Windows는 10(1803 이상)에 포함된 `curl`과 `tar`를 사용하며 다른 도구는 필요 없습니다.
 
 ```sh
 npm ci
@@ -66,6 +82,8 @@ npm run build:native
 npm run build
 npm start
 ```
+
+Windows에서는 `npm run build:native`를 생략해도 됩니다(Apple 연동 모듈은 macOS에서만 빌드합니다).
 
 개발 중에는 `npm run dev`를 사용합니다. Electron은 필요할 때 공식 릴리스에서 내려받고 SHA-256을 검증합니다.
 
@@ -76,12 +94,14 @@ npm run test:desktop
 npm run package
 ```
 
-빌드 결과:
+`npm run package`는 실행한 운영체제용 앱을 만듭니다.
 
-- `release/archive-darwin-arm64/archive.app`
-- `release/archive-v0.4.0-mac-arm64.zip`
+- macOS: `release/archive-darwin-arm64/archive.app`, `release/archive-v0.4.0-mac-arm64.zip`
+- Windows: `release/archive-win32-x64/archive.exe`, `release/archive-v0.4.0-win-x64.zip`
 
-패키징은 실행에 필요한 파일만 임시 폴더에 복사합니다. Git 이력, 테스트 자료, 로컬 설정, 사용자 데이터는 앱에 포함하지 않습니다. 앱과 네이티브 모듈의 서명 및 Calendar 접근 권한을 확인한 뒤 ZIP을 만듭니다. 데스크톱 테스트는 별도의 임시 데이터와 모의 Apple 연동을 사용합니다.
+`npm run package:win`은 macOS나 Linux에서도 Windows x64 앱을 만듭니다. macOS 앱은 서명 때문에 Mac에서만 만들 수 있습니다. Windows 아이콘(`assets/archive.ico`)은 `npm run icon:win`으로 macOS 아이콘 세트에서 다시 만듭니다.
+
+패키징은 실행에 필요한 파일만 임시 폴더에 복사합니다. Git 이력, 테스트 자료, 로컬 설정, 사용자 데이터는 앱에 포함하지 않습니다. macOS에서는 앱과 네이티브 모듈의 서명 및 Calendar 접근 권한을 확인한 뒤 ZIP을 만듭니다. Windows 앱은 서명하지 않습니다. 데스크톱 테스트는 별도의 임시 데이터와 모의 Apple 연동을 사용하며, Apple 연동 테스트는 macOS에서만, Windows 화면 테스트는 macOS가 아닌 환경에서만 실행합니다.
 
 ## 코드 구성
 
@@ -89,5 +109,7 @@ npm run package
 - `src/App.tsx`, `src/MiniTimer.tsx`: 프로젝트, 타이머, 타임라인과 미니 타이머
 - `electron/store.cjs`, `electron/timer.cjs`: 로컬 저장과 타이머 상태
 - `electron/records.cjs`: 수동 기록 파일 내보내기·가져오기
-- `electron/apple.cjs`, `native/Bridge.m`: Apple EventKit 연동
-- `scripts/package.mjs`: 배포 앱과 ZIP 생성
+- `electron/apple.cjs`, `native/Bridge.m`: Apple EventKit 연동(macOS 전용)
+- `electron/main.cjs`, `src/platform.ts`: 운영체제별 창·트레이·알림과 화면 분기
+- `scripts/package.mjs`, `scripts/ensure-electron.mjs`: 배포 앱과 ZIP 생성, Electron 런타임 준비
+- `scripts/icon-win.mjs`: Windows 아이콘 생성

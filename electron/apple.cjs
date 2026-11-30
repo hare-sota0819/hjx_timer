@@ -11,7 +11,7 @@ function reminderPrefix(task,project){
 class AppleBridge {
   constructor(store,basePath){this.store=store;this.binary=path.join(basePath,'native','build','FocusdeskBridge');this.busy=false;this.state={available:process.platform==='darwin'&&fs.existsSync(this.binary),connected:false,lists:[],calendars:[],events:[],lastSync:null,error:null};}
   call(command,payload={}) {return new Promise((resolve,reject)=>{
-    if(!this.state.available)return reject(new Error('애플 연동 모듈이 없어요. npm run build:native로 빌드해 주세요.'));
+    if(!this.state.available)return reject(new Error(process.platform==='darwin'?'애플 연동 모듈이 없어요. npm run build:native로 빌드해 주세요.':'Apple 연동은 macOS에서만 사용할 수 있어요.'));
     const child=execFile(this.binary,[command],{timeout:120000,maxBuffer:8*1024*1024},(error,stdout,stderr)=>{if(error)return reject(new Error(stderr.trim()||error.message));try{const result=JSON.parse(stdout);if(result.error)reject(new Error(result.error));else resolve(result);}catch{reject(new Error('애플 연동 응답을 읽지 못했어요.'));}});
     child.stdin.end(JSON.stringify(payload));
   });}

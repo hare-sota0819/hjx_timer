@@ -7,5 +7,5 @@ export type CalendarEvent={id:string;title:string;start:number;end:number;allDay
 export type ReminderLink={listId:string;projectId:string};
 export type Preferences={username?:string;reminderLinks?:ReminderLink[];goalName?:string;goalDate?:string;notifications:boolean;reminderListId:string;eventCalendarId:string;appleEnabled:boolean};
 export type Snapshot={projects:Project[];tasks:Task[];sessions:Session[];settings:Preferences;onboarded:boolean;timer:TimerState|null;widgetVisible:boolean;apple:{available:boolean;connected:boolean;lists:{id:string;title:string}[];calendars:{id:string;title:string;writable:boolean}[];events:CalendarEvent[];lastSync:number|null;error:string|null;busy:boolean}};
-export type API={command:<T=unknown>(name:string,payload?:unknown)=>Promise<T>;onState:(callback:(state:Snapshot)=>void)=>()=>void;onNotice:(callback:(message:string)=>void)=>()=>void};
+export type API={platform:string;command:<T=unknown>(name:string,payload?:unknown)=>Promise<T>;onState:(callback:(state:Snapshot)=>void)=>()=>void;onNotice:(callback:(message:string)=>void)=>()=>void};
 declare global{interface Window{focusdesk:API;}}

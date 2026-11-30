@@ -1,6 +1,10 @@
 const {test,expect,_electron:electron}=require('@playwright/test');
 const path=require('node:path');const fs=require('node:fs');const os=require('node:os');
 const {Store}=require('../electron/store.cjs');
+// Apple Reminders/Calendar and their settings exist only in the macOS build.
+const isMac=process.platform==='darwin';
+const settingsName=isMac?'설정 및 연동':'설정';
+const lastGuide=isMac?{title:'미리알림과 캘린더를 연결해요',tab:'Apple 연동',text:'저장하고 동기화'}:{title:'창을 닫아도 기록은 이어져요',tab:'트레이·보관',text:'archive 종료'};
 function testWorkspace(dir){
  fs.mkdirSync(dir,{recursive:true});const store=new Store(path.join(dir,'focusdesk.sqlite'));
  store.updateProfile({username:'Test User',goalName:'',goalDate:''},{completeOnboarding:true});
@@ -69,7 +73,7 @@ test('compact layout keeps timer controls reachable and task edits work',async()
  const viewport=await page.evaluate(()=>({height:innerHeight,width:innerWidth,scroll:document.documentElement.scrollWidth}));
  expect(bounds.y+bounds.height).toBeLessThanOrEqual(viewport.height);
  expect(viewport.scroll).toBeLessThanOrEqual(viewport.width);
- const settingsBounds=await page.getByRole('button',{name:'설정 및 연동',exact:true}).boundingBox();
+ const settingsBounds=await page.getByRole('button',{name:settingsName,exact:true}).boundingBox();
  expect(settingsBounds.y+settingsBounds.height).toBeLessThanOrEqual(viewport.height);
  await page.getByRole('button',{name:'선택한 업무 수정',exact:true}).click();
  await page.getByLabel('업무 이름').fill('Sample task revised');await page.getByLabel('태그').fill('과제, 집중');
@@ -205,6 +209,7 @@ test('header goal can be edited in place and persists independently of the viewe
 });
 
 test('settings can create and bind a project to a separate reminder list',async()=>{
+ test.skip(!isMac,'Apple reminder lists are a macOS feature');
  await page.evaluate(()=>window.focusdesk.command('settings:update',{appleEnabled:false,reminderListId:'test-daily-todo'}));
  await app.evaluate(async({app})=>{
   const {createRequire}=process.getBuiltinModule('module');const load=createRequire(app.getAppPath()+'/package.json');const {AppleBridge}=load('./electron/apple.cjs');
@@ -219,7 +224,7 @@ test('settings can create and bind a project to a separate reminder list',async(
   };
  });
  try{
-  await page.getByRole('button',{name:'설정 및 연동',exact:true}).click();
+  await page.getByRole('button',{name:settingsName,exact:true}).click();
   await page.getByRole('button',{name:'Apple 접근 권한 연결',exact:true}).click();
   await page.getByRole('button',{name:'+ 연동 추가',exact:true}).click();
   await page.getByLabel('별도 미리알림 목록 1',{exact:true}).selectOption('homework-list');
@@ -262,7 +267,7 @@ test('settings imports portable focus records into an existing task and exports 
   const win=await transfer.firstWindow();await win.waitForLoadState('domcontentloaded');
   const before=await win.evaluate(()=>window.focusdesk.command('snapshot'));
   const existing=before.tasks.find(t=>t.title==='Sample task');
-  await win.getByRole('button',{name:'설정 및 연동',exact:true}).click();
+  await win.getByRole('button',{name:settingsName,exact:true}).click();
   await win.getByRole('button',{name:'기록 가져오기',exact:true}).click();
   await expect(win.locator('.record-import-preview')).toContainText('추가할 기록 1개');
   await expect(win.getByLabel('Sample task 기록을 연결할 업무',{exact:true})).toHaveValue(existing.id);
@@ -376,11 +381,11 @@ test('new users set their own name and goal, read the guide, and start with an e
   await win.getByLabel('목표 날짜').fill('2030-06-01');
   await win.screenshot({path:'test-results/archive-onboarding-goal.png'});
   await win.getByRole('button',{name:'다음',exact:true}).click();
-  for(const title of ['프로젝트를 만들고, 할 일을 담아요','할 일을 선택하고, 집중을 시작해요','미리알림과 캘린더를 연결해요']){
+  for(const title of ['프로젝트를 만들고, 할 일을 담아요','할 일을 선택하고, 집중을 시작해요',lastGuide.title]){
    await expect(win.getByRole('heading',{name:title})).toBeVisible();
-   const button=win.getByRole('button',{name:title.startsWith('미리알림')?'내 작업공간 열기':'다음',exact:true});
+   const button=win.getByRole('button',{name:title===lastGuide.title?'내 작업공간 열기':'다음',exact:true});
    const bounds=await button.boundingBox();expect(bounds.y+bounds.height).toBeLessThanOrEqual(await win.evaluate(()=>innerHeight));
-   if(title.startsWith('미리알림'))await win.screenshot({path:'test-results/archive-onboarding-guide.png'});
+   if(title===lastGuide.title)await win.screenshot({path:'test-results/archive-onboarding-guide.png'});
    await button.click();
   }
   await expect(win.getByRole('button',{name:'사용자 명 수정'})).toHaveText('@새 사용자');
@@ -390,7 +395,7 @@ test('new users set their own name and goal, read the guide, and start with an e
   expect(after.onboarded).toBe(true);expect(after.settings.username).toBe('새 사용자');expect(after.projects).toEqual([]);expect(after.tasks).toEqual([]);expect(after.settings.appleEnabled).toBe(false);
   await win.getByRole('button',{name:'사용 안내',exact:true}).click();
   const guide=win.getByRole('dialog',{name:'사용 안내'});
-  await guide.getByRole('button',{name:'Apple 연동',exact:true}).click();await expect(guide).toContainText('저장하고 동기화');await expect(guide).toContainText('집중 기록 옮기기');
+  await guide.getByRole('button',{name:lastGuide.tab,exact:true}).click();await expect(guide).toContainText(lastGuide.text);await expect(guide).toContainText('집중 기록 옮기기');
   await guide.getByRole('button',{name:'닫기'}).click();
   await win.getByRole('button',{name:'사용자 명 수정'}).click();
   await win.getByLabel('사용자 명',{exact:true}).fill('새 이름');await win.getByRole('button',{name:'저장',exact:true}).click();
@@ -458,5 +463,60 @@ test('packaged macOS ZIP preserves signatures and Calendar entitlements and laun
   expect(state.apple.available).toBe(true);expect(state.sessions).toEqual([]);expect(state.projects).toEqual([]);expect(state.tasks).toEqual([]);expect(state.onboarded).toBe(false);expect(state.settings.appleEnabled).toBe(false);
   await expect(win.getByRole('button',{name:'다음',exact:true})).toBeDisabled();
   await win.screenshot({path:'test-results/archive-packaged-welcome.png'});
+ }finally{await packed.close();}
+});
+
+test('Windows build hides Apple features, keeps header actions clear of the caption buttons and fits small screens',async()=>{
+ test.skip(isMac,'macOS keeps the Apple integration and traffic-light title bar');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'archive-windows-'));testWorkspace(dir);
+ const desktop=await electron.launch({args:[path.resolve('.')],env:{...process.env,FOCUSDESK_TEST:'1',FOCUSDESK_DATA_DIR:dir}});
+ try{
+  const win=await desktop.firstWindow();await win.waitForLoadState('domcontentloaded');
+  await expect(win.getByRole('heading',{name:/^@\d{6}$/})).toBeVisible();
+  expect(await win.evaluate(()=>[window.focusdesk.platform,document.documentElement.dataset.platform])).toEqual([process.platform,process.platform]);
+  // The native caption buttons own the top-right corner; the header buttons must end before them.
+  const header=await win.evaluate(()=>{const area=navigator.windowControlsOverlay.getTitlebarAreaRect(),actions=document.querySelector('.titlebar-right').getBoundingClientRect(),title=document.querySelector('.workspace-name').getBoundingClientRect();return{overlay:navigator.windowControlsOverlay.visible,areaRight:area.x+area.width,actionsRight:actions.right,actionsLeft:actions.left,titleRight:title.right,width:innerWidth};});
+  expect(header.overlay).toBe(true);expect(header.areaRight).toBeLessThan(header.width);
+  expect(header.actionsRight).toBeLessThanOrEqual(header.areaRight);expect(header.titleRight).toBeLessThan(header.actionsLeft);
+  await expect(win.locator('.connection-status')).toHaveCount(0);
+  await expect(win.locator('.timeline-shell.single-lane .timeline-lane')).toHaveCount(1);
+  await expect(win.locator('.timeline-shell')).not.toContainText('계획한 시간');
+  await win.locator('.task-tree-row',{hasText:'Sample task'}).click();
+  await expect(win.getByRole('region',{name:'집중 타이머'})).toBeVisible();
+  await expect(win.getByRole('button',{name:'작업 시간 예약'})).toHaveCount(0);
+  await expect(win.getByRole('button',{name:'업무 완료',exact:true})).toBeVisible();
+  await win.getByRole('button',{name:'설정',exact:true}).click();
+  const settings=win.getByRole('dialog',{name:'설정',exact:true});
+  await expect(settings).toContainText('집중 기록 옮기기');await expect(settings).toContainText('이 PC에 안전하게 보관');await expect(settings).toContainText('PC가 절전 모드에 들어가면');
+  await expect(settings).not.toContainText('Apple');await expect(settings).not.toContainText('Mac이');
+  await win.screenshot({path:'test-results/archive-windows-settings.png'});
+  await settings.getByRole('button',{name:'닫기'}).click();
+  // A 1080p laptop at 150% scaling has a work area of roughly 1280×672.
+  await desktop.evaluate(({BrowserWindow})=>{const main=BrowserWindow.getAllWindows()[0];main.setMinimumSize(1000,600);main.setSize(1280,672);});
+  await expect.poll(()=>win.evaluate(()=>innerHeight)).toBeLessThanOrEqual(672);
+  const viewport=await win.evaluate(()=>({height:innerHeight,width:innerWidth,scroll:document.documentElement.scrollWidth}));
+  for(const name of ['시작','설정']){const bounds=await win.getByRole('button',{name,exact:true}).boundingBox();expect(bounds.y+bounds.height).toBeLessThanOrEqual(viewport.height);}
+  expect(viewport.scroll).toBeLessThanOrEqual(viewport.width);
+  await win.screenshot({path:'test-results/archive-windows-small.png'});
+ }finally{await desktop.close();}
+});
+
+test('packaged Windows app contains only runtime files and starts with an empty workspace',async()=>{
+ const folder=fs.existsSync('release')?fs.readdirSync('release').find(name=>/^archive-win32-/.test(name)):null;
+ test.skip(!folder,'Package first (npm run package or npm run package:win)');
+ const app=path.resolve('release',folder),runtime=path.join(app,'resources/app');
+ expect(fs.existsSync(path.join(app,'archive.exe'))).toBe(true);
+ expect(fs.readdirSync(runtime).sort()).toEqual(['assets','dist','electron','package.json']);
+ expect(fs.readdirSync(path.join(runtime,'assets'))).toEqual(['archive.ico']);
+ expect(fs.existsSync(path.join(runtime,'electron/store.cjs'))).toBe(true);
+ expect(JSON.parse(fs.readFileSync(path.join(runtime,'package.json'),'utf8')).version).toBe(require('../package.json').version);
+ if(process.platform!=='win32')return; // A cross-built app can only be launched on Windows.
+ const packed=await electron.launch({executablePath:path.join(app,'archive.exe'),args:[],env:{...process.env,FOCUSDESK_TEST:'1',FOCUSDESK_DATA_DIR:fs.mkdtempSync(path.join(os.tmpdir(),'focusdesk-packaged-'))}});
+ try{
+  expect(await packed.evaluate(({app})=>app.getName())).toBe('archive');
+  const win=await packed.firstWindow();await win.waitForLoadState('domcontentloaded');
+  await expect(win.getByRole('heading',{name:'사용자 명을 입력해주세요'})).toBeVisible();
+  const state=await win.evaluate(()=>window.focusdesk.command('snapshot'));
+  expect(state.apple.available).toBe(false);expect(state.sessions).toEqual([]);expect(state.projects).toEqual([]);expect(state.tasks).toEqual([]);expect(state.onboarded).toBe(false);
  }finally{await packed.close();}
 });

@@ -2,11 +2,11 @@ import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {ArrowRight,Check,ChevronLeft,LoaderCircle} from 'lucide-react';
 import type {Preferences} from './types';
 import {errors,dayKey,goalCountdown} from './utils';
-import {GuidePage} from './UsageGuide';
+import {GuidePage,guidePages} from './UsageGuide';
 import './onboarding.css';
 
 export type WelcomeProfile={username:string;goalName:string;goalDate:string};
-const steps=['사용자 이름','나의 목표','프로젝트 만들기','집중 시간 측정','Apple 연동'];
+const steps=['사용자 이름','나의 목표','프로젝트 만들기','집중 시간 측정',guidePages[2].short];
 
 export default function Onboarding({preferences,onFinish}:{preferences:Preferences;onFinish:(profile:WelcomeProfile)=>Promise<void>}){
  const [step,setStep]=useState(0),[username,setUsername]=useState(preferences.username||''),[goalName,setGoalName]=useState(preferences.goalName||''),[goalDate,setGoalDate]=useState(preferences.goalDate||'');

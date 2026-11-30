@@ -3,7 +3,7 @@
   "productName": "archive",
   "version": "0.4.0",
   "private": true,
-  "description": "A local-first macOS workspace for projects, focus sessions, and Apple reminders.",
+  "description": "A local-first desktop workspace for projects and focus sessions, with Apple reminders on macOS.",
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "node scripts/dev.mjs",
@@ -13,6 +13,8 @@
     "test": "node --test tests/*.test.cjs",
     "test:desktop": "playwright test",
     "package": "npm run build && npm run build:native && node scripts/package.mjs",
+    "package:win": "npm run build && node scripts/ensure-electron.mjs --target=win32-x64 && node scripts/package.mjs --target=win32-x64",
+    "icon:win": "node scripts/icon-win.mjs",
     "predev": "node scripts/ensure-electron.mjs",
     "prestart": "node scripts/ensure-electron.mjs",
     "pretest:desktop": "node scripts/ensure-electron.mjs",
