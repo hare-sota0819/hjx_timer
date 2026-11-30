@@ -4,7 +4,7 @@ import Onboarding from './Onboarding';
 import UsageGuide from './UsageGuide';
 import Stats, { useAutoExport } from './Stats';
 import StudySettings from './StudySettings';
-import { TimerExtras, DayPlan } from './StudyPanels';
+import { TimerExtras, DayPlan, PriorityBadge } from './StudyPanels';
 import { playSound } from './sound';
 import {
   useEffect,
@@ -85,6 +85,7 @@ import {
   recordDay,
   setDayStartHour,
   getDayStartHour,
+  sortTasks,
 } from './utils';
 const api = window.focusdesk;
 const isWidget = new URLSearchParams(location.search).has('widget');
@@ -895,18 +896,30 @@ export default function App() {
           ) : (
             <>
               {view === 'tasks' && (
-                <label className="completed-visibility">
-                  <input
-                    type="checkbox"
-                    checked={showPastCompleted}
-                    onChange={(e) => setShowPastCompleted(e.target.checked)}
-                  />
-                  지난 완료 업무 포함
-                </label>
+                <div className="task-filters">
+                  <label className="completed-visibility">
+                    <input
+                      type="checkbox"
+                      checked={showPastCompleted}
+                      onChange={(e) => setShowPastCompleted(e.target.checked)}
+                    />
+                    지난 완료 업무 포함
+                  </label>
+                  <select
+                    aria-label="업무 정렬"
+                    value={data.settings.taskSort}
+                    onChange={(e) => void run('settings:update', { taskSort: e.target.value })}
+                  >
+                    <option value="recent">최근 수정순</option>
+                    <option value="priority">중요도순</option>
+                    <option value="due">마감순</option>
+                  </select>
+                </div>
               )}
               <ProjectBoard
                 data={data}
                 archived={view === 'archive'}
+                sort={view === 'archive' ? 'recent' : data.settings.taskSort}
                 matching={(t) =>
                   matching(t) &&
                   (view === 'archive' ||
@@ -1876,6 +1889,7 @@ function ProjectDialog({
 function ProjectBoard({
   data,
   archived,
+  sort,
   matching,
   taskSeconds,
   selectTask,
@@ -1885,6 +1899,7 @@ function ProjectBoard({
 }: {
   data: Snapshot;
   archived: boolean;
+  sort: Preferences['taskSort'];
   matching: (t: Task) => boolean;
   taskSeconds: (id: string) => number;
   selectTask: (t: Task) => void;
@@ -1895,11 +1910,14 @@ function ProjectBoard({
   const groups = data.projects
     .map((project) => ({
       project,
-      tasks: data.tasks.filter(
-        (t) =>
-          t.projectId === project.id &&
-          (archived ? project.archived || t.archived : !project.archived && !t.archived) &&
-          matching(t),
+      tasks: sortTasks(
+        data.tasks.filter(
+          (t) =>
+            t.projectId === project.id &&
+            (archived ? project.archived || t.archived : !project.archived && !t.archived) &&
+            matching(t),
+        ),
+        sort,
       ),
     }))
     .filter(({ project, tasks }) => tasks.length > 0 || (archived && project.archived));
@@ -1945,7 +1963,10 @@ function ProjectBoard({
                 {t.completed ? <CheckCircle2 /> : <Circle />}
               </button>
               <button className="task-card-main" disabled={archived} onClick={() => selectTask(t)}>
-                <strong>{t.title}</strong>
+                <strong>
+                  <PriorityBadge task={t} />
+                  {t.title}
+                </strong>
                 <span>
                   {t.tags.map((tag) => (
                     <small key={tag}>#{tag}</small>

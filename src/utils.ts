@@ -118,3 +118,20 @@ export function goalCountdown(date: string, today: string) {
   const days = Math.round((asUTC(date) - asUTC(today)) / 86400000);
   return days === 0 ? 'D-day' : days > 0 ? `D-${days}` : `D+${-days}`;
 }
+
+// Must-do tasks first, then the earliest deadline; ties keep the order they came in.
+export function compareDue(a: Pick<Task, 'dueDate'>, b: Pick<Task, 'dueDate'>) {
+  if (a.dueDate === b.dueDate) return 0;
+  if (!a.dueDate) return 1;
+  if (!b.dueDate) return -1;
+  return a.dueDate < b.dueDate ? -1 : 1;
+}
+export function sortTasks<T extends Pick<Task, 'priority' | 'dueDate'>>(
+  tasks: T[],
+  order: 'recent' | 'priority' | 'due',
+) {
+  if (order === 'recent') return tasks;
+  return [...tasks].sort(
+    (a, b) => (order === 'priority' ? b.priority - a.priority : 0) || compareDue(a, b),
+  );
+}

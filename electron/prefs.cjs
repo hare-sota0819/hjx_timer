@@ -30,6 +30,9 @@ const SPEC = {
   shortcuts: { type: 'bool', fallback: true },
   openAtLogin: { type: 'bool', fallback: false },
   autoExportDir: { type: 'string', max: 1000, fallback: '' },
+  // The day's queue in the order tasks were added, or with must-do tasks first.
+  queueSort: { type: 'enum', values: ['added', 'priority'], fallback: 'added' },
+  taskSort: { type: 'enum', values: ['recent', 'priority', 'due'], fallback: 'recent' },
 };
 
 function valid(spec, value) {

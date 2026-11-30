@@ -35,6 +35,10 @@ class Store {
       ['stuck', 'INTEGER NOT NULL DEFAULT 0'],
       ['queueDay', "TEXT NOT NULL DEFAULT ''"],
       ['queuedAt', 'INTEGER NOT NULL DEFAULT 0'],
+      // 2 must, 1 normal, 0 optional (fine to drop when the day runs out).
+      ['priority', 'INTEGER NOT NULL DEFAULT 1'],
+      ['postponed', 'INTEGER NOT NULL DEFAULT 0'],
+      ['steps', "TEXT NOT NULL DEFAULT '[]'"],
     ])
       if (!taskColumns.includes(name)) this.db.exec(`ALTER TABLE tasks ADD COLUMN ${name} ${type}`);
     this.db.exec('PRAGMA user_version=5');
@@ -261,6 +265,7 @@ class Store {
           dirty: !!row.dirty,
           managedReminder: !!row.managedReminder,
           stuck: !!row.stuck,
+          steps: JSON.parse(row.steps || '[]'),
         }
       : null;
   }
@@ -353,6 +358,9 @@ class Store {
       stuck: false,
       queueDay: '',
       queuedAt: 0,
+      priority: 1,
+      postponed: 0,
+      steps: [],
     };
   }
   updateTask(id, patch, { remote = false } = {}) {
@@ -485,7 +493,32 @@ class Store {
       ),
       stuck: input.stuck === undefined ? old.stuck : !!input.stuck,
       queueDay: input.queueDay === undefined ? old.queueDay : input.queueDay,
+      priority: count(input.priority, old.priority, 2),
+      postponed: old.postponed,
+      steps: old.steps.map((item) => ({ ...item })),
     };
+    // Postponing moves the task to another day's queue and remembers how often that happened.
+    if (input.postpone !== undefined) {
+      if (input.postpone !== true || !input.queueDay) throw new Error('진행 정보를 확인해 주세요.');
+      next.postponed = Math.min(9999, old.postponed + 1);
+    }
+    // Steps change one at a time, against the stored list, so quick clicks cannot undo each other.
+    const stepIndex = (stepId) => {
+      const index = next.steps.findIndex((item) => item.id === stepId);
+      if (index < 0) throw new Error('단계를 찾을 수 없어요.');
+      return index;
+    };
+    if (input.addStep !== undefined) {
+      const title = typeof input.addStep === 'string' ? input.addStep.trim() : '';
+      if (!title || title.length > 200) throw new Error('단계 이름을 확인해 주세요.');
+      if (next.steps.length >= 30) throw new Error('단계는 30개까지 나눌 수 있어요.');
+      next.steps.push({ id: randomUUID(), title, done: false });
+    }
+    if (input.toggleStep !== undefined) {
+      const item = next.steps[stepIndex(input.toggleStep)];
+      item.done = !item.done;
+    }
+    if (input.removeStep !== undefined) next.steps.splice(stepIndex(input.removeStep), 1);
     if (
       typeof next.queueDay !== 'string' ||
       (next.queueDay && !/^\d{4}-\d{2}-\d{2}$/.test(next.queueDay))
@@ -496,7 +529,7 @@ class Store {
     const queuedAt = next.queueDay === old.queueDay ? old.queuedAt : next.queueDay ? Date.now() : 0;
     this.db
       .prepare(
-        'UPDATE tasks SET progressDone=?, progressTotal=?, reviewCount=?, stuck=?, queueDay=?, queuedAt=? WHERE id=?',
+        'UPDATE tasks SET progressDone=?, progressTotal=?, reviewCount=?, stuck=?, queueDay=?, queuedAt=?, priority=?, postponed=?, steps=? WHERE id=?',
       )
       .run(
         next.progressDone,
@@ -505,6 +538,9 @@ class Store {
         +next.stuck,
         next.queueDay,
         queuedAt,
+        next.priority,
+        next.postponed,
+        JSON.stringify(next.steps),
         id,
       );
     return this.task(id);

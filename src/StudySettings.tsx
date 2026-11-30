@@ -399,7 +399,7 @@ export default function StudySettings({
       </div>
       <Toggle
         label="못 끝낸 큐 업무를 다음 날로 넘기기"
-        hint="끄면 그날 큐는 그날로 끝나요."
+        hint="‘여유되면’ 업무는 넘기지 않아요. 끄면 그날 큐는 그날로 끝나요."
         checked={settings.queueCarryOver}
         onChange={(value) => update({ queueCarryOver: value })}
       />

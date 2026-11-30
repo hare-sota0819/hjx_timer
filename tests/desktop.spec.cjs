@@ -983,6 +983,42 @@ test('study options, timer extras, the day queue, session edits, statistics and 
       reviewCount: 1,
       stuck: true,
     });
+
+    // Not everything gets done: importance, steps and postponing say what matters and what moves.
+    await win.locator('.main-nav button').first().click();
+    await win.getByRole('button', { name: '오늘', exact: true }).click();
+    await panel
+      .getByRole('group', { name: '중요도' })
+      .getByRole('button', { name: '꼭', exact: true })
+      .click();
+    await expect(plan.locator('.queue-heading')).toContainText('꼭 0/1 · 전체 0/1');
+    await expect(plan.locator('.queue-row .priority')).toHaveText('꼭');
+    await panel.getByRole('button', { name: '단계 나누기' }).click();
+    const step = panel.getByLabel('단계 추가');
+    await step.fill('개념 정리');
+    await step.press('Enter');
+    await step.fill('문제 풀이');
+    await step.press('Enter');
+    await panel.getByRole('checkbox', { name: '개념 정리 완료' }).click();
+    await expect(plan.locator('.queue-row')).toContainText('단계 1/2');
+    await plan.getByRole('button', { name: 'Sample task 내일로 미루기' }).click();
+    await expect(plan.locator('.queue-row')).toHaveCount(0);
+    state = await snapshot();
+    const moved = state.tasks.find((task) => task.title === 'Sample task');
+    expect(moved).toMatchObject({ priority: 2, postponed: 1 });
+    expect(moved.steps.map((item) => [item.title, item.done])).toEqual([
+      ['개념 정리', true],
+      ['문제 풀이', false],
+    ]);
+    await win.getByRole('button', { name: '다음 날' }).click();
+    await expect(plan.locator('.queue-row')).toContainText('1번 미룸');
+    await expect(plan.getByRole('button', { name: 'Sample task 내일로 미루기' })).toHaveCount(0);
+    await win.getByRole('button', { name: /모든 업무/ }).click();
+    await win.getByLabel('업무 정렬').selectOption('priority');
+    await expect(
+      win.locator('.task-card', { hasText: 'Sample task' }).locator('.priority'),
+    ).toHaveText('꼭');
+    await expect.poll(async () => (await snapshot()).settings.taskSort).toBe('priority');
     expect(errors).toEqual([]);
   } finally {
     await desktop.close();

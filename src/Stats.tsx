@@ -13,7 +13,7 @@ import {
   streak,
   studyDay,
   summarize,
-} from './stats';
+} from './statistics';
 import { errors, segments } from './utils';
 import './features.css';
 

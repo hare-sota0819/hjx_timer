@@ -25,7 +25,12 @@ export type Task = {
   stuck: boolean;
   queueDay: string;
   queuedAt: number;
+  /** 2 must, 1 normal, 0 optional. */
+  priority: number;
+  postponed: number;
+  steps: Step[];
 };
+export type Step = { id: string; title: string; done: boolean };
 export type Segment = { start: number; end: number };
 export type Session = {
   id: string;
@@ -86,6 +91,8 @@ export type StudyPreferences = {
   shortcuts: boolean;
   openAtLogin: boolean;
   autoExportDir: string;
+  queueSort: 'added' | 'priority';
+  taskSort: 'recent' | 'priority' | 'due';
 };
 export type Preferences = StudyPreferences & {
   username?: string;

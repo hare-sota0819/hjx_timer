@@ -347,7 +347,7 @@ test('the day start hour moves late-night records to the previous day', async ()
 });
 
 test('statistics total by day, project, tag, hour and weekday', async () => {
-  const stats = await import('../src/stats.ts');
+  const stats = await import('../src/statistics.ts');
   const at = (day, hour, minute = 0) => new Date(2026, 10, day, hour, minute).getTime();
   const projects = [
     { id: 'p1', name: '수학', color: '#111111', isInbox: false },
@@ -455,7 +455,7 @@ test('statistics total by day, project, tag, hour and weekday', async () => {
 });
 
 test('daily goals report progress against a minimum and a target', async () => {
-  const { goalProgress } = await import('../src/stats.ts');
+  const { goalProgress } = await import('../src/statistics.ts');
   const day = { seconds: 5400, sessions: 3, tasksCompleted: 1 };
   assert.equal(goalProgress({ dailyGoalType: 'none' }, day), null);
   const time = goalProgress({ dailyGoalType: 'time', dailyGoalTarget: 180, dailyGoalMin: 60 }, day);
@@ -479,7 +479,7 @@ test('daily goals report progress against a minimum and a target', async () => {
 });
 
 test('exports give spreadsheets a CSV and assistants a self-describing summary', async () => {
-  const stats = await import('../src/stats.ts');
+  const stats = await import('../src/statistics.ts');
   const { withDefaults } = require('../electron/prefs.cjs');
   const at = (day, hour, minute = 0) => new Date(2026, 10, day, hour, minute).getTime();
   const projects = [{ id: 'p1', name: '수학, "심화"', color: '#111111', isInbox: false }];
@@ -548,6 +548,9 @@ test('exports give spreadsheets a CSV and assistants a self-describing summary',
     progress: '3/10',
     reviewCount: 1,
     stuck: true,
+    priority: 'normal',
+    steps: null,
+    postponedCount: 0,
   });
   assert.doesNotThrow(() => JSON.parse(JSON.stringify(summary)));
   const markdown = stats.aiMarkdown(source, settings, at(4, 15));
@@ -604,4 +607,154 @@ test('exports are written only as plain report files into the chosen folder', as
   );
   fs.rmSync(dir, { recursive: true, force: true });
   f.store.close();
+});
+
+test('importance, postponing and steps are kept on the task', () => {
+  const f = fixture();
+  assert.equal(f.task.priority, 1);
+  assert.equal(f.task.postponed, 0);
+  assert.deepEqual(f.task.steps, []);
+  let task = f.store.updateTaskExtras(f.task.id, { priority: 2, queueDay: '2026-12-01' });
+  assert.equal(task.priority, 2);
+  task = f.store.updateTaskExtras(f.task.id, { queueDay: '2026-12-02', postpone: true });
+  assert.equal(task.queueDay, '2026-12-02');
+  assert.equal(task.postponed, 1);
+  task = f.store.updateTaskExtras(f.task.id, { queueDay: '2026-12-03', postpone: true });
+  assert.equal(task.postponed, 2, 'each postponement is counted');
+  task = f.store.updateTaskExtras(f.task.id, { queueDay: '2026-12-04' });
+  assert.equal(task.postponed, 2, 'moving a task by hand is not a postponement');
+  for (const bad of [
+    { priority: 3 },
+    { priority: -1 },
+    { postpone: true },
+    { postpone: 'yes', queueDay: '2026-12-05' },
+  ])
+    assert.throws(() => f.store.updateTaskExtras(f.task.id, bad), /진행 정보/);
+
+  f.store.updateTaskExtras(f.task.id, { addStep: '  개념 정리 ' });
+  task = f.store.updateTaskExtras(f.task.id, { addStep: '문제 풀이' });
+  assert.deepEqual(
+    task.steps.map((step) => [step.title, step.done]),
+    [
+      ['개념 정리', false],
+      ['문제 풀이', false],
+    ],
+  );
+  const [first, second] = task.steps;
+  f.store.updateTaskExtras(f.task.id, { toggleStep: first.id });
+  task = f.store.updateTaskExtras(f.task.id, { toggleStep: second.id });
+  assert.deepEqual(
+    task.steps.map((step) => step.done),
+    [true, true],
+    'each toggle applies to the stored list',
+  );
+  task = f.store.updateTaskExtras(f.task.id, { toggleStep: first.id, removeStep: second.id });
+  assert.deepEqual(
+    task.steps.map((step) => [step.title, step.done]),
+    [['개념 정리', false]],
+  );
+  assert.throws(
+    () => f.store.updateTaskExtras(f.task.id, { toggleStep: 'missing' }),
+    /단계를 찾을/,
+  );
+  assert.throws(() => f.store.updateTaskExtras(f.task.id, { addStep: '   ' }), /단계 이름/);
+  assert.throws(
+    () => f.store.updateTaskExtras(f.task.id, { addStep: 'x'.repeat(201) }),
+    /단계 이름/,
+  );
+  for (let index = 1; index < 30; index += 1)
+    f.store.updateTaskExtras(f.task.id, { addStep: `단계 ${index}` });
+  assert.throws(() => f.store.updateTaskExtras(f.task.id, { addStep: '하나 더' }), /30개/);
+  f.store.updateTask(f.task.id, { title: 'Renamed' });
+  assert.equal(f.store.task(f.task.id).steps.length, 30, 'ordinary edits keep the steps');
+  assert.equal(f.store.task(f.task.id).priority, 2);
+  f.store.close();
+});
+
+test('tasks sort by importance or deadline without losing their original order', async () => {
+  const { sortTasks } = await import('../src/utils.ts');
+  const tasks = [
+    { id: 'a', priority: 1, dueDate: '' },
+    { id: 'b', priority: 0, dueDate: '2026-12-01' },
+    { id: 'c', priority: 2, dueDate: '2026-12-20' },
+    { id: 'd', priority: 2, dueDate: '2026-12-10' },
+    { id: 'e', priority: 1, dueDate: '' },
+  ];
+  const ids = (order) =>
+    sortTasks(tasks, order)
+      .map((task) => task.id)
+      .join('');
+  assert.equal(ids('recent'), 'abcde');
+  assert.equal(ids('priority'), 'dcaeb', 'must first, then the earlier deadline, ties in place');
+  assert.equal(ids('due'), 'bdcae', 'tasks without a deadline go last');
+  assert.equal(tasks.map((task) => task.id).join(''), 'abcde', 'the input is not reordered');
+});
+
+test('exports carry importance, steps and how often a task was postponed', async () => {
+  const stats = await import('../src/statistics.ts');
+  const { withDefaults } = require('../electron/prefs.cjs');
+  const base = {
+    projectId: 'p1',
+    tags: [],
+    completed: false,
+    archived: false,
+    dueDate: '',
+    progressDone: 0,
+    progressTotal: 0,
+    reviewCount: 0,
+    stuck: false,
+  };
+  const tasks = [
+    { ...base, id: 't1', title: '나중에', priority: 0, postponed: 3, steps: [] },
+    { ...base, id: 't2', title: '보통 일', priority: 1, postponed: 0, steps: [] },
+    {
+      ...base,
+      id: 't3',
+      title: '꼭 할 일',
+      priority: 2,
+      postponed: 0,
+      steps: [
+        { id: 's1', title: 'a', done: true },
+        { id: 's2', title: 'b', done: false },
+      ],
+    },
+  ];
+  const source = {
+    sessions: [],
+    tasks,
+    projects: [{ id: 'p1', name: '수학', color: '#111111', isInbox: false }],
+  };
+  const now = new Date(2026, 10, 4, 15).getTime();
+  const summary = stats.aiSummary(source, withDefaults({}), now);
+  assert.deepEqual(
+    summary.tasks.map((task) => [task.priority, task.steps, task.postponedCount]),
+    [
+      ['optional', null, 3],
+      ['normal', null, 0],
+      ['must', '1/2', 0],
+    ],
+  );
+  const lines = stats
+    .aiMarkdown(source, withDefaults({}), now)
+    .split('\n')
+    .filter((line) => line.startsWith('- ') && line.includes('(수학)'));
+  assert.deepEqual(lines, [
+    '- 꼭 할 일 (수학): 0분, 꼭, 단계 1/2',
+    '- 보통 일 (수학): 0분',
+    '- 나중에 (수학): 0분, 여유되면, 3번 미룸',
+  ]);
+});
+
+test('module names stay unambiguous on case-insensitive file systems', () => {
+  // Windows and macOS resolve './Stats' and './stats' to the same file.
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const seen = new Map();
+  for (const dir of ['src', 'electron', 'scripts', 'tests'])
+    for (const file of fs.readdirSync(path.join(__dirname, '..', dir))) {
+      const key = `${dir}/${file.replace(/\.(tsx?|cjs|mjs)$/, '')}`.toLowerCase();
+      if (!/\.(tsx?|cjs|mjs)$/.test(file)) continue;
+      assert.equal(seen.has(key), false, `${dir}/${file} collides with ${seen.get(key)}`);
+      seen.set(key, `${dir}/${file}`);
+    }
 });
