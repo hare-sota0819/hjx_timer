@@ -1,0 +1,176 @@
+const {test}=require('node:test');const assert=require('node:assert/strict');
+const {Store}=require('../electron/store.cjs');const {Timer}=require('../electron/timer.cjs');
+const {pickPreferences,withDefaults}=require('../electron/prefs.cjs');const {createExtras}=require('../electron/extras.cjs');
+
+function fixture(options={}){
+  const store=new Store(':memory:',{seed:false});const project=store.addProject({name:'Test',color:'#aabbcc'});const task=store.addTask({projectId:project.id,title:'Task'});
+  let now=100000;const events=[];
+  const timer=new Timer(store,{now:()=>now,...options,onComplete:session=>events.push(['complete',session]),onOvertime:state=>events.push(['overtime',state])});
+  return {store,project,task,timer,events,advance:ms=>now+=ms,now:()=>now};
+}
+function extrasFixture(preferences={}){
+  const f=fixture();f.store.updatePreferences(preferences);const log=[];
+  f.extras=createExtras({app:{isPackaged:false},store:f.store,timer:f.timer,dialog:{},clipboard:{writeText:text=>{f.copied=text;}},powerMonitor:{getSystemIdleTime:()=>f.idle||0},globalShortcut:{},notify:(...args)=>log.push(['notify',...args]),notice:message=>log.push(['notice',message]),play:kind=>log.push(['play',kind]),broadcast:()=>log.push(['broadcast']),stopSession:()=>{},toggleWidget:()=>{},mainWindow:()=>null,testing:true,now:f.now});
+  f.log=log;return f;
+}
+
+test('extending a pomodoro raises the target up to the 240 minute limit',()=>{
+  const f=fixture();assert.throws(()=>f.timer.extend(5),/뽀모도로/);
+  f.timer.start(f.task.id,'pomo',25);f.advance(24*60000);assert.equal(f.timer.extend(5).targetSeconds,30*60);
+  f.advance(3*60000);f.timer.tick();assert.equal(f.store.sessions().length,0,'the extended session keeps running past the old target');
+  f.advance(4*60000);f.timer.tick();const [session]=f.store.sessions();assert.equal(session.seconds,30*60);assert.equal(session.targetSeconds,30*60);
+  f.timer.start(f.task.id,'pomo',238);assert.throws(()=>f.timer.extend(5),/240분/);assert.throws(()=>f.timer.extend(0));f.timer.stop();
+  f.timer.start(f.task.id,'free');assert.throws(()=>f.timer.extend(5));f.store.close();
+});
+
+test('overtime turns a finished pomodoro into one continuous free session that still exports',()=>{
+  const {exportRecords,validateRecords}=require('../electron/records.cjs');
+  const f=fixture({overtime:()=>true});f.timer.start(f.task.id,'pomo',1);f.advance(61000);f.timer.tick();
+  assert.equal(f.events[0][0],'overtime');assert.equal(f.store.sessions().length,0);assert.equal(f.timer.state.mode,'free');assert.equal(f.timer.state.overtimeFrom,60);
+  f.advance(59000);assert.equal(f.timer.elapsed(),120);const session=f.timer.stop();
+  assert.equal(session.seconds,120);assert.equal(session.mode,'free');assert.equal(session.targetSeconds,0);assert.equal(session.segments.length,1);assert.equal(session.overtimeFrom,60);
+  const [stored]=f.store.sessions();assert.equal(stored.mode,'free');assert.equal(stored.overtimeFrom,undefined);
+  if(typeof exportRecords==='function'&&typeof validateRecords==='function')assert.doesNotThrow(()=>validateRecords(JSON.parse(JSON.stringify(exportRecords(f.store)))));
+  f.store.close();
+});
+
+test('idle auto-pause ends the record where the input stopped',()=>{
+  const f=fixture();f.timer.start(f.task.id,'free');f.advance(600000);f.timer.pauseAt(f.now()-300000);
+  assert.equal(f.timer.state.status,'paused');assert.equal(f.timer.elapsed(),300);
+  f.timer.resume();f.advance(1000);f.timer.pauseAt(0);assert.equal(f.timer.elapsed(),300,'never earlier than the running segment');
+  f.timer.resume();f.advance(1000);f.timer.pauseAt(f.now()+99999);assert.equal(f.timer.elapsed(),301,'never later than now');f.store.close();
+});
+
+test('study preferences are validated, merged and filled with defaults',()=>{
+  assert.deepEqual(pickPreferences({breakMode:'fixed',breakMinutes:10,unknown:1}),{breakMode:'fixed',breakMinutes:10});
+  for(const bad of [{breakMode:'nap'},{defaultMinutes:0},{defaultMinutes:241},{defaultMinutes:2.5},{overtime:'yes'},{dayStartHour:13},{soundVolume:101},{autoExportDir:5}])assert.throws(()=>pickPreferences(bad),/설정 값/);
+  const defaults=withDefaults({});assert.equal(defaults.defaultMode,'pomo');assert.equal(defaults.defaultMinutes,30);assert.equal(defaults.breakMode,'off');assert.equal(defaults.overtime,false);assert.equal(defaults.dailyGoalType,'none');assert.equal(defaults.idleMinutes,0);
+  const f=fixture();f.store.updatePreferences({breakMode:'ratio',breakRatio:4});f.store.updatePreferences({notifications:false});
+  const saved=withDefaults(f.store.getSetting('preferences',{}));assert.equal(saved.breakMode,'ratio');assert.equal(saved.breakRatio,4);assert.equal(saved.notifications,false);
+  assert.throws(()=>f.store.updatePreferences({breakRatio:1}));assert.equal(withDefaults(f.store.getSetting('preferences',{})).breakRatio,4);f.store.close();
+});
+
+test('fixed breaks start after a session, take a long break every Nth pomodoro and can resume the task',()=>{
+  const f=extrasFixture({breakMode:'fixed',breakMinutes:5,longBreakMinutes:15,longBreakEvery:2,autoStartBreak:true,autoStartNext:true});
+  const done=(seconds,completed)=>f.extras.onSessionEnd({taskId:f.task.id,mode:'pomo',targetSeconds:1500,seconds},{completed});
+  done(30,true);assert.equal(f.extras.snapshot().rest,null,'a session under a minute earns no break');
+  done(1500,true);let rest=f.extras.snapshot().rest;assert.equal(rest.seconds,300);assert.equal(rest.long,false);assert.equal(Math.round(rest.remainingSeconds),300);
+  f.advance(299000);f.extras.tick();assert.ok(f.extras.snapshot().rest);
+  f.advance(1000);f.extras.tick();assert.equal(f.extras.snapshot().rest,null);assert.ok(f.log.some(entry=>entry[0]==='notify'&&entry[1]==='휴식 끝'));assert.ok(f.log.some(entry=>entry[0]==='play'));
+  assert.equal(f.timer.state?.taskId,f.task.id,'the same task starts again');assert.equal(f.timer.state.targetSeconds,1500);
+  f.timer.stop();done(1500,true);rest=f.extras.snapshot().rest;assert.equal(rest.long,true);assert.equal(rest.seconds,900);
+  f.extras.clearBreak();assert.equal(f.extras.snapshot().rest,null);f.store.close();
+});
+
+test('ratio breaks wait to be started and scale with the focus time',async()=>{
+  const f=extrasFixture({breakMode:'ratio',breakRatio:5,autoStartBreak:false});
+  f.extras.onSessionEnd({taskId:f.task.id,mode:'free',targetSeconds:0,seconds:3000},{completed:false});
+  assert.equal(f.extras.snapshot().rest,null);assert.equal(f.extras.snapshot().pendingRest.seconds,600);
+  await f.extras.command('break:start');assert.equal(f.extras.snapshot().rest.seconds,600);assert.equal(f.extras.snapshot().pendingRest,null);
+  await f.extras.command('break:skip');assert.equal(f.extras.snapshot().rest,null);
+  f.extras.onSessionEnd({taskId:f.task.id,mode:'free',targetSeconds:0,seconds:6*3600,overtimeFrom:1500},{completed:false});
+  const pending=f.extras.snapshot().pendingRest;assert.equal(pending.seconds,3600,'capped at an hour');assert.equal(pending.mode,'pomo');assert.equal(pending.minutes,25);
+  await f.extras.command('export:copy',{text:'# 요약'});assert.equal(f.copied,'# 요약');await assert.rejects(f.extras.command('export:copy',{text:5}));
+  assert.equal(await f.extras.command('nope'),undefined);f.store.close();
+});
+
+test('the free-session cap alerts once per session without stopping it',()=>{
+  const f=extrasFixture({freeCapMinutes:1});f.timer.start(f.task.id,'free');f.advance(59000);f.extras.tick();assert.equal(f.log.filter(entry=>entry[0]==='notify').length,0);
+  f.advance(2000);f.extras.tick();f.advance(5000);f.extras.tick();assert.equal(f.log.filter(entry=>entry[0]==='notify'&&entry[1]==='상한 시간 도달').length,1);assert.equal(f.timer.state.status,'running');f.store.close();
+});
+
+test('session times can be corrected without overlapping other records',()=>{
+  const f=fixture();const add=(startedAt,endedAt)=>f.store.addManualSession({taskId:f.task.id,startedAt,endedAt},{now:10000000});
+  const first=add(1000000,1600000),second=add(2000000,2600000);
+  const edited=f.store.updateSessionTimes(first.id,1000000,1900000,{now:10000000});
+  assert.equal(edited.seconds,900);assert.equal(edited.mode,'manual');assert.deepEqual(edited.segments,[{start:1000000,end:1900000}]);
+  assert.throws(()=>f.store.updateSessionTimes(first.id,1000000,2100000,{now:10000000}),/겹쳐요/);
+  assert.throws(()=>f.store.updateSessionTimes(first.id,1000000,1000500,{now:10000000}),/1초/);
+  assert.throws(()=>f.store.updateSessionTimes(first.id,1000000,20000000,{now:10000000}),/지나지 않은/);
+  assert.throws(()=>f.store.updateSessionTimes('missing',1,2000,{now:10000000}),/찾을 수 없어요/);
+  assert.doesNotThrow(()=>f.store.updateSessionTimes(second.id,1900000,2600000,{now:10000000}),'touching edges do not overlap');
+  f.timer.start(f.task.id,'free');assert.throws(()=>f.store.updateSessionTimes(second.id,90000,2600000,{now:10000000}),/겹쳐요/);f.store.close();
+});
+
+test('task progress, review count, stuck flag and queue are stored apart from sync state',()=>{
+  const f=fixture();assert.equal(f.task.progressDone,0);assert.equal(f.task.stuck,false);assert.equal(f.task.queueDay,'');
+  let task=f.store.updateTaskExtras(f.task.id,{progressTotal:40,progressDone:12,reviewCount:2,stuck:true,queueDay:'2026-12-01'});
+  assert.equal(task.progressDone,12);assert.equal(task.progressTotal,40);assert.equal(task.reviewCount,2);assert.equal(task.stuck,true);assert.equal(task.queueDay,'2026-12-01');assert.ok(task.queuedAt>0);assert.equal(task.dirty,f.task.dirty);
+  task=f.store.updateTaskExtras(f.task.id,{progressDone:99});assert.equal(task.progressDone,40,'never past the total');assert.equal(task.reviewCount,2);
+  task=f.store.updateTaskExtras(f.task.id,{queueDay:''});assert.equal(task.queuedAt,0);
+  f.store.updateTaskExtras(f.task.id,{progressDone:5});f.store.updateTaskExtras(f.task.id,{progressStep:1});task=f.store.updateTaskExtras(f.task.id,{progressStep:1,reviewStep:-5});
+  assert.equal(task.progressDone,7,'steps add to the stored value');assert.equal(task.reviewCount,0,'never below zero');assert.throws(()=>f.store.updateTaskExtras(f.task.id,{progressStep:.5}),/진행 정보/);
+  for(const bad of [{progressDone:-1},{reviewCount:1.5},{queueDay:'tomorrow'},{progressTotal:1e9}])assert.throws(()=>f.store.updateTaskExtras(f.task.id,bad),/진행 정보/);
+  assert.throws(()=>f.store.updateTaskExtras('missing',{}),/찾을 수 없어요/);
+  f.store.updateTask(f.task.id,{title:'Renamed'});assert.equal(f.store.task(f.task.id).progressTotal,40,'ordinary edits keep the extras');f.store.close();
+});
+
+test('the day start hour moves late-night records to the previous day',async()=>{
+  const utils=await import('../src/utils.ts');const at=(day,hour,minute=0)=>new Date(2026,10,day,hour,minute).getTime();
+  const session={segments:[{start:at(2,23,0),end:at(3,2,0)}]};
+  assert.equal(utils.recordDay(at(3,2)),'2026-11-03');assert.equal(utils.secondsInDay(session,'2026-11-02'),3600);
+  utils.setDayStartHour(4);
+  try{assert.equal(utils.recordDay(at(3,2)),'2026-11-02');assert.equal(utils.recordDay(at(3,4)),'2026-11-03');assert.equal(utils.secondsInDay(session,'2026-11-02'),3*3600);assert.equal(utils.secondsInDay(session,'2026-11-03'),0);
+    assert.equal(utils.completionDay({completed:true,completedAt:at(3,1),dueDate:''}),'2026-11-02');}
+  finally{utils.setDayStartHour(0);}
+  utils.setDayStartHour(99);assert.equal(utils.getDayStartHour(),0);
+});
+
+test('statistics total by day, project, tag, hour and weekday',async()=>{
+  const stats=await import('../src/stats.ts');const at=(day,hour,minute=0)=>new Date(2026,10,day,hour,minute).getTime();
+  const projects=[{id:'p1',name:'수학',color:'#111111',isInbox:false},{id:'p2',name:'물리',color:'#222222',isInbox:false}];
+  const tasks=[{id:'t1',projectId:'p1',title:'미적분',tags:['기말'],completed:false,archived:false,dueDate:'',progressDone:3,progressTotal:10,reviewCount:1,stuck:true},{id:'t2',projectId:'p2',title:'역학',tags:[],completed:true,archived:false,dueDate:'2026-11-20',progressDone:0,progressTotal:0,reviewCount:0,stuck:false}];
+  const make=(id,taskId,start,end,mode='free')=>({id,taskId,mode,targetSeconds:0,startedAt:start,endedAt:end,seconds:(end-start)/1000,segments:[{start,end}]});
+  // 2026-11-02 is a Monday.
+  const sessions=[make('a','t1',at(2,9),at(2,10,30)),make('b','t2',at(2,23,30),at(3,0,30)),make('c','t1',at(4,14),at(4,14,45))];
+  const source={sessions,tasks,projects};
+  const week=stats.summarize(source,'2026-11-02','2026-11-08');
+  assert.equal(week.totalSeconds,5400+3600+2700);assert.equal(week.sessionCount,3);assert.equal(week.activeDays,3);assert.equal(week.longestSessionSeconds,5400);
+  assert.deepEqual(week.days.slice(0,3).map(day=>[day.day,day.seconds,day.sessions]),[['2026-11-02',7200,2],['2026-11-03',1800,0],['2026-11-04',2700,1]]);
+  assert.deepEqual(week.byProject.map(item=>[item.name,item.seconds]),[['수학',8100],['물리',3600]]);assert.deepEqual(week.byTag,[{tag:'기말',seconds:8100}]);
+  assert.equal(week.byHour[9],3600);assert.equal(week.byHour[10],1800);assert.equal(week.byHour[23],1800);assert.equal(week.byHour[0],1800);
+  assert.equal(week.byWeekday[0],7200);assert.equal(week.byWeekday[1],1800);assert.equal(week.heat[0][9],3600);
+  assert.equal(week.byHour.reduce((sum,value)=>sum+value,0),week.totalSeconds);
+  // With a 4 a.m. day start the half hour after midnight belongs to Monday.
+  const shifted=stats.summarize(source,'2026-11-02','2026-11-08',4);assert.equal(shifted.days[0].seconds,9000);assert.equal(shifted.days[1].seconds,0);assert.equal(shifted.byWeekday[0],9000);
+  assert.equal(stats.summarize(source,'2026-11-03','2026-11-03').totalSeconds,1800,'a range clips sessions that cross its edge');
+  const days=stats.activeDays(sessions);assert.deepEqual([...days].sort(),['2026-11-02','2026-11-03','2026-11-04']);
+  assert.equal(stats.streak(days,'2026-11-04'),3);assert.equal(stats.streak(days,'2026-11-05'),3,'today may still be empty');assert.equal(stats.streak(days,'2026-11-06'),0);
+  const notes=stats.insights(week,stats.summarize(source,'2026-10-26','2026-11-01'),3);assert.ok(notes.some(note=>note.includes('수학')));assert.ok(notes.some(note=>note.includes('3일 연속')));assert.deepEqual(stats.insights(stats.summarize(source,'2026-10-26','2026-11-01'),week,0),[]);
+});
+
+test('daily goals report progress against a minimum and a target',async()=>{
+  const {goalProgress}=await import('../src/stats.ts');const day={seconds:5400,sessions:3,tasksCompleted:1};
+  assert.equal(goalProgress({dailyGoalType:'none'},day),null);
+  const time=goalProgress({dailyGoalType:'time',dailyGoalTarget:180,dailyGoalMin:60},day);assert.equal(time.value,90);assert.equal(time.ratio,.5);assert.equal(time.reachedMin,true);assert.equal(time.reached,false);assert.equal(time.text,'1시간 30분 / 3시간 0분');
+  const sessions=goalProgress({dailyGoalType:'sessions',dailyGoalTarget:3,dailyGoalMin:0},day);assert.equal(sessions.reached,true);assert.equal(sessions.reachedMin,false);assert.equal(sessions.text,'3세션 / 3세션');
+  assert.equal(goalProgress({dailyGoalType:'tasks',dailyGoalTarget:4,dailyGoalMin:9},day).min,4,'the minimum never exceeds the target');
+});
+
+test('exports give spreadsheets a CSV and assistants a self-describing summary',async()=>{
+  const stats=await import('../src/stats.ts');const {withDefaults}=require('../electron/prefs.cjs');const at=(day,hour,minute=0)=>new Date(2026,10,day,hour,minute).getTime();
+  const projects=[{id:'p1',name:'수학, "심화"',color:'#111111',isInbox:false}];
+  const tasks=[{id:'t1',projectId:'p1',title:'미적분',tags:['기말','복습'],completed:false,archived:false,dueDate:'2026-12-15',progressDone:3,progressTotal:10,reviewCount:1,stuck:true}];
+  const sessions=[{id:'s2',taskId:'t1',mode:'pomo',targetSeconds:1500,startedAt:at(4,14),endedAt:at(4,14,25),seconds:1500,segments:[{start:at(4,14),end:at(4,14,25)}]},{id:'s1',taskId:'t1',mode:'free',targetSeconds:0,startedAt:at(3,1),endedAt:at(3,2),seconds:3600,segments:[{start:at(3,1),end:at(3,2)}]}];
+  const source={sessions,tasks,projects},settings=withDefaults({dayStartHour:4,dailyGoalType:'time',dailyGoalTarget:120});
+  const csv=stats.sessionsCsv(source,4);assert.ok(csv.startsWith('﻿study_day,start,end,focus_seconds'));
+  const rows=csv.trim().split('\r\n');assert.equal(rows.length,3);assert.ok(rows[1].startsWith('2026-11-02,2026-11-03 01:00:00,2026-11-03 02:00:00,3600,60.0,free,"수학, ""심화""",미적분,기말 복습,no,s1'),rows[1]);
+  const summary=stats.aiSummary(source,settings,at(4,15));assert.equal(summary.format,'archive-study-summary');assert.equal(summary.today,'2026-11-04');assert.equal(summary.last7Days.totalSeconds,5100);assert.equal(summary.streakDays,1,'the 1 a.m. session counts for 11-02, so 11-03 is a gap');
+  assert.deepEqual(summary.dailyGoal,{type:'time',target:120,minimum:0,unit:'minutes'});assert.deepEqual(summary.tasks[0],{title:'미적분',project:'수학, "심화"',tags:['기말','복습'],dueDate:'2026-12-15',completed:false,totalFocusSeconds:5100,progress:'3/10',reviewCount:1,stuck:true});
+  assert.doesNotThrow(()=>JSON.parse(JSON.stringify(summary)));
+  const markdown=stats.aiMarkdown(source,settings,at(4,15));assert.ok(markdown.includes('최근 7일: 1시간 25분, 2세션'));assert.ok(markdown.includes('미적분 (수학, "심화"): 1시간 25분, 분량 3/10, 1회독, 막힘, 마감 2026-12-15'));
+  const files=stats.exportFiles(source,settings,at(4,15));assert.deepEqual(files.map(file=>file.name),['archive-sessions.csv','archive-summary.json','archive-summary.md','archive-export-README.md']);
+  for(const file of files)assert.match(file.name,/^[\w.-]{1,80}\.(csv|json|md)$/);
+});
+
+test('exports are written only as plain report files into the chosen folder',async()=>{
+  const fs=require('node:fs'),os=require('node:os'),path=require('node:path');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'archive-export-'));
+  const f=extrasFixture({autoExportDir:dir});
+  const result=await f.extras.command('export:auto',{files:[{name:'archive-sessions.csv',content:'a,b\r\n'},{name:'archive-summary.md',content:'# 요약\n'}]});
+  assert.equal(result.quiet,true);assert.equal(fs.readFileSync(path.join(dir,'archive-sessions.csv'),'utf8'),'a,b\r\n');assert.deepEqual(fs.readdirSync(dir).sort(),['archive-sessions.csv','archive-summary.md']);
+  for(const name of ['../escape.csv','notes.txt','a/b.csv','.csv',''])await assert.rejects(f.extras.command('export:auto',{files:[{name,content:'x'}]}),/내보낼 파일/);
+  await assert.rejects(f.extras.command('export:auto',{files:[{name:'ok.csv',content:5}]}),/내보낼 파일/);
+  f.store.updatePreferences({autoExportDir:path.join(dir,'missing')});assert.deepEqual(await f.extras.command('export:auto',{files:[{name:'ok.csv',content:'x'}]}),{result:null,quiet:true});
+  f.store.updatePreferences({autoExportDir:''});assert.deepEqual(await f.extras.command('export:auto',{files:[{name:'ok.csv',content:'x'}]}),{result:null,quiet:true});
+  fs.rmSync(dir,{recursive:true,force:true});f.store.close();
+});

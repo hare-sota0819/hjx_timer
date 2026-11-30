@@ -1,5 +1,6 @@
 const { DatabaseSync } = require('node:sqlite');
 const { randomUUID } = require('node:crypto');
+const { pickPreferences } = require('./prefs.cjs');
 
 class Store {
   constructor(path) {
@@ -14,7 +15,7 @@ class Store {
       CREATE TABLE IF NOT EXISTS record_import_links (kind TEXT NOT NULL, sourceId TEXT NOT NULL, targetId TEXT NOT NULL, PRIMARY KEY(kind,sourceId));`);
     if(!this.db.prepare('PRAGMA table_info(projects)').all().some(column=>column.name==='archived'))this.db.exec('ALTER TABLE projects ADD COLUMN archived INTEGER NOT NULL DEFAULT 0');
     const taskColumns=this.db.prepare('PRAGMA table_info(tasks)').all().map(c=>c.name);
-    for(const [name,type] of [['createdDate',"TEXT NOT NULL DEFAULT ''"],['reminderPrefix',"TEXT NOT NULL DEFAULT ''"],['managedReminder','INTEGER NOT NULL DEFAULT 0'],['completedAt','REAL']])if(!taskColumns.includes(name))this.db.exec(`ALTER TABLE tasks ADD COLUMN ${name} ${type}`);
+    for(const [name,type] of [['createdDate',"TEXT NOT NULL DEFAULT ''"],['reminderPrefix',"TEXT NOT NULL DEFAULT ''"],['managedReminder','INTEGER NOT NULL DEFAULT 0'],['completedAt','REAL'],['progressDone','INTEGER NOT NULL DEFAULT 0'],['progressTotal','INTEGER NOT NULL DEFAULT 0'],['reviewCount','INTEGER NOT NULL DEFAULT 0'],['stuck','INTEGER NOT NULL DEFAULT 0'],['queueDay',"TEXT NOT NULL DEFAULT ''"],['queuedAt','INTEGER NOT NULL DEFAULT 0']])if(!taskColumns.includes(name))this.db.exec(`ALTER TABLE tasks ADD COLUMN ${name} ${type}`);
     this.db.exec('PRAGMA user_version=5');
     if(!this.getSetting('sampleNotesCleared:v1')){
       this.db.prepare("UPDATE tasks SET notes='' WHERE notes IN (?,?)").run('처음 시작할 때 제공되는 예시 업무입니다. 수정하거나 보관할 수 있어요.','예시 업무 · 실제 미리알림과는 아직 연결되지 않았어요.');
@@ -75,6 +76,7 @@ class Store {
     const old=this.getSetting('preferences',{}),next={...old};
     for(const key of ['notifications','appleEnabled'])if(typeof input[key]==='boolean')next[key]=input[key];
     for(const key of ['reminderListId','eventCalendarId'])if(typeof input[key]==='string')next[key]=input[key];
+    Object.assign(next,pickPreferences(input));
     const drafts=input.reminderLinks===undefined?(old.reminderLinks||[]):input.reminderLinks;
     if(!Array.isArray(drafts)||drafts.length>20)throw new Error('프로젝트별 연동 목록을 확인해 주세요.');
     const lists=new Set(),projects=new Set();
@@ -99,7 +101,7 @@ class Store {
     }catch(error){this.db.exec('ROLLBACK');throw error;}
   }
   reminderListForProject(projectId){const prefs=this.getSetting('preferences',{});return (prefs.reminderLinks||[]).find(link=>link.projectId===projectId)?.listId||prefs.reminderListId||null;}
-  decodeTask(row){return row?{...row,tags:JSON.parse(row.tags),completed:!!row.completed,archived:!!row.archived,dirty:!!row.dirty,managedReminder:!!row.managedReminder}:null;}
+  decodeTask(row){return row?{...row,tags:JSON.parse(row.tags),completed:!!row.completed,archived:!!row.archived,dirty:!!row.dirty,managedReminder:!!row.managedReminder,stuck:!!row.stuck}:null;}
   tasks(){return this.db.prepare('SELECT * FROM tasks ORDER BY updatedAt DESC').all().map(r=>this.decodeTask(r));}
   task(id){return this.decodeTask(this.db.prepare('SELECT * FROM tasks WHERE id=?').get(id));}
   addLocalTask(input){
@@ -114,7 +116,9 @@ class Store {
   }
   addTask(input){
     const t={id:randomUUID(),projectId:input.projectId,title:input.title.trim(),notes:input.notes||'',tags:input.tags||[],dueDate:input.dueDate||'',completed:!!input.completed,archived:false,reminderId:input.reminderId||null,reminderListId:input.reminderListId||null,remoteModified:input.remoteModified||null,dirty:!!input.reminderListId&&!input.reminderId,updatedAt:Date.now(),createdDate:input.createdDate||'',reminderPrefix:input.reminderPrefix||'',managedReminder:!!input.managedReminder,completedAt:input.completed&&Number.isFinite(input.completedAt)?input.completedAt:null};
-    this.db.prepare('INSERT INTO tasks(id,projectId,title,notes,tags,dueDate,completed,archived,reminderId,reminderListId,remoteModified,dirty,updatedAt,createdDate,reminderPrefix,managedReminder,completedAt) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(t.id,t.projectId,t.title,t.notes,JSON.stringify(t.tags),t.dueDate,+t.completed,+t.archived,t.reminderId,t.reminderListId,t.remoteModified,+t.dirty,t.updatedAt,t.createdDate,t.reminderPrefix,+t.managedReminder,t.completedAt);return t;
+    this.db.prepare('INSERT INTO tasks(id,projectId,title,notes,tags,dueDate,completed,archived,reminderId,reminderListId,remoteModified,dirty,updatedAt,createdDate,reminderPrefix,managedReminder,completedAt) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(t.id,t.projectId,t.title,t.notes,JSON.stringify(t.tags),t.dueDate,+t.completed,+t.archived,t.reminderId,t.reminderListId,t.remoteModified,+t.dirty,t.updatedAt,t.createdDate,t.reminderPrefix,+t.managedReminder,t.completedAt);
+    // New rows take the column defaults for the study extras.
+    return {...t,progressDone:0,progressTotal:0,reviewCount:0,stuck:false,queueDay:'',queuedAt:0};
   }
   updateTask(id,patch,{remote=false}={}){
     const old=this.task(id);if(!old)throw new Error('업무를 찾을 수 없어요.');
@@ -146,6 +150,35 @@ class Store {
     }
     const session={id:randomUUID(),taskId,mode:'manual',targetSeconds:0,startedAt,endedAt,seconds:(endedAt-startedAt)/1000,segments:[{start:startedAt,end:endedAt}]};
     this.addSession(session);return session;
+  }
+  // Study extras (progress, review count, stuck flag, today's queue) are written apart from
+  // updateTask so they never queue an Apple sync or reorder the task list.
+  updateTaskExtras(id,input){
+    const old=this.task(id);if(!old)throw new Error('업무를 찾을 수 없어요.');
+    const count=(value,fallback,max)=>{if(value===undefined)return fallback;if(!Number.isInteger(value)||value<0||value>max)throw new Error('진행 정보를 확인해 주세요.');return value;};
+    // Steps are applied to the stored value, so quick repeated clicks all count.
+    const step=value=>{if(value===undefined)return 0;if(!Number.isInteger(value)||Math.abs(value)>1000)throw new Error('진행 정보를 확인해 주세요.');return value;};
+    const within=(value,max)=>Math.max(0,Math.min(max,value));
+    const next={progressDone:within(count(input.progressDone,old.progressDone,100000)+step(input.progressStep),100000),progressTotal:count(input.progressTotal,old.progressTotal,100000),reviewCount:within(count(input.reviewCount,old.reviewCount,1000)+step(input.reviewStep),1000),stuck:input.stuck===undefined?old.stuck:!!input.stuck,queueDay:input.queueDay===undefined?old.queueDay:input.queueDay};
+    if(typeof next.queueDay!=='string'||(next.queueDay&&!/^\d{4}-\d{2}-\d{2}$/.test(next.queueDay)))throw new Error('진행 정보를 확인해 주세요.');
+    if(next.progressTotal&&next.progressDone>next.progressTotal)next.progressDone=next.progressTotal;
+    const queuedAt=next.queueDay===old.queueDay?old.queuedAt:(next.queueDay?Date.now():0);
+    this.db.prepare('UPDATE tasks SET progressDone=?, progressTotal=?, reviewCount=?, stuck=?, queueDay=?, queuedAt=? WHERE id=?').run(next.progressDone,next.progressTotal,next.reviewCount,+next.stuck,next.queueDay,queuedAt,id);
+    return this.task(id);
+  }
+  // Correcting a record replaces its pauses with one continuous block, so it is stored like a manual entry.
+  updateSessionTimes(id,startedAt,endedAt,{now=Date.now()}={}){
+    const session=this.db.prepare('SELECT * FROM sessions WHERE id=?').get(id);if(!session)throw new Error('집중 기록을 찾을 수 없어요.');
+    if(![startedAt,endedAt].every(value=>Number.isFinite(value)&&value>=0&&value<=8640000000000000))throw new Error('시작과 종료 일시를 확인해 주세요.');
+    if(endedAt-startedAt<1000)throw new Error('종료 일시는 시작보다 최소 1초 뒤여야 해요.');
+    if(endedAt>now)throw new Error('아직 지나지 않은 시간은 집중 기록으로 남길 수 없어요.');
+    const overlaps=part=>part.start<endedAt&&part.end>startedAt;
+    const others=this.db.prepare('SELECT segments FROM sessions WHERE id<>? AND startedAt < ? AND endedAt > ?').all(id,endedAt,startedAt);
+    if(others.some(other=>JSON.parse(other.segments).some(overlaps)))throw new Error('기존 집중 기록과 시간이 겹쳐요. 시작과 종료 일시를 조정해 주세요.');
+    const active=this.getSetting('activeTimer');
+    if(active){const parts=[...active.segments];if(active.status==='running'&&active.segmentStart!==null)parts.push({start:active.segmentStart,end:now});if(parts.some(overlaps))throw new Error('현재 타이머의 집중 시간과 겹쳐요. 다른 시간대로 기록해 주세요.');}
+    this.db.prepare("UPDATE sessions SET mode='manual', targetSeconds=0, startedAt=?, endedAt=?, seconds=?, segments=? WHERE id=?").run(startedAt,endedAt,(endedAt-startedAt)/1000,JSON.stringify([{start:startedAt,end:endedAt}]),id);
+    return this.sessions().find(item=>item.id===id);
   }
   sessions(){return this.db.prepare('SELECT * FROM sessions ORDER BY startedAt DESC').all().map(s=>({...s,segments:JSON.parse(s.segments)}));}
   deleteSession(id){

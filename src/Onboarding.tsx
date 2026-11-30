@@ -22,7 +22,7 @@ export default function Onboarding({preferences,onFinish}:{preferences:Preferenc
   try{await onFinish({username:name,goalName:goalName.trim(),goalDate});}catch(error){setError(errors(error));}finally{saving.current=false;setBusy(false);}
  }
  return <div className="onboarding-shell">
-  <header className="welcome-titlebar"><span>archive</span><small>v4</small></header>
+  <header className="welcome-titlebar"><span>archive</span><small>v5</small></header>
   <div className="welcome-layout">
    <aside className="welcome-sidebar"><div className="welcome-mark"/><h1>나의 시간을<br/>쌓아가는 공간.</h1><p>이름을 정하고,<br/>나에게 맞는 작업공간을 준비해요.</p>
     <ol aria-label="첫 실행 설정 단계">{steps.map((title,index)=><li key={title} className={index===step?'current':index<step?'finished':''} aria-current={index===step?'step':undefined}><span>{index<step?<Check size={12}/>:String(index+1).padStart(2,'0')}</span>{title}</li>)}</ol>

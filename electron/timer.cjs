@@ -1,7 +1,7 @@
 const { randomUUID } = require('node:crypto');
 class Timer {
-  constructor(store,{now=Date.now,onChange=()=>{},onComplete=()=>{}}={}) {
-    this.store=store;this.now=now;this.onChange=onChange;this.onComplete=onComplete;
+  constructor(store,{now=Date.now,onChange=()=>{},onComplete=()=>{},overtime=()=>false,onOvertime=()=>{}}={}) {
+    this.store=store;this.now=now;this.onChange=onChange;this.onComplete=onComplete;this.overtime=overtime;this.onOvertime=onOvertime;
     const saved=store.getSetting('activeTimer');this.state=saved||null;
     // Recovery stops at the last persisted heartbeat; never charge offline time.
     if(this.state?.status==='running') {
@@ -23,7 +23,16 @@ class Timer {
   closeSegment(at){const t=this.state;if(!t||t.status!=='running')return;const past=t.segments.reduce((sum,s)=>sum+(s.end-s.start)/1000,0);const end=t.mode==='pomo'?Math.min(at,t.segmentStart+Math.max(0,t.targetSeconds-past)*1000):at;if(end>t.segmentStart)t.segments.push({start:t.segmentStart,end});t.segmentStart=null;}
   pause(){if(!this.state||this.state.status!=='running')return;this.closeSegment(this.now());this.state.status='paused';this.persist();this.emit();}
   resume(){if(!this.state||this.state.status!=='paused')return;const now=this.now();this.state.status='running';this.state.segmentStart=now;this.state.lastHeartbeat=now;this.state.recovered=false;this.persist();this.emit();}
-  stop(){if(!this.state)return null;const seconds=this.elapsed();this.closeSegment(this.now());const t=this.state;const session={id:t.id,taskId:t.taskId,mode:t.mode,targetSeconds:t.targetSeconds,startedAt:t.startedAt,endedAt:t.segments.at(-1)?.end||this.now(),seconds,segments:t.segments};this.store.saveSessionAndClearTimer(session);this.state=null;this.emit();return session;}
-  tick(){if(!this.state||this.state.status!=='running')return;if(this.state.mode==='pomo'&&this.elapsed()>=this.state.targetSeconds){const result=this.stop();this.onComplete(result);return;}this.state.lastHeartbeat=this.now();this.persist();this.emit();}
+  stop(){if(!this.state)return null;const seconds=this.elapsed();this.closeSegment(this.now());const t=this.state;const session={id:t.id,taskId:t.taskId,mode:t.mode,targetSeconds:t.targetSeconds,startedAt:t.startedAt,endedAt:t.segments.at(-1)?.end||this.now(),seconds,segments:t.segments};this.store.saveSessionAndClearTimer(session);
+    // Not stored: tells the caller this free session began as a pomodoro that reached its target.
+    if(t.overtimeFrom)session.overtimeFrom=t.overtimeFrom;this.state=null;this.emit();return session;}
+  // +5분: a pomodoro can grow up to the 240-minute limit that exported records allow.
+  extend(minutes=5){const t=this.state;if(!t||t.mode!=='pomo')throw new Error('진행 중인 뽀모도로가 없어요.');if(!Number.isInteger(minutes)||minutes<1||t.targetSeconds+minutes*60>14400)throw new Error('세션은 최대 240분까지 늘릴 수 있어요.');t.targetSeconds+=minutes*60;this.persist();this.emit();return this.snapshot();}
+  // Idle auto-pause ends the segment where the input stopped, not at the moment it was noticed.
+  pauseAt(at){const t=this.state;if(!t||t.status!=='running')return;this.closeSegment(Math.min(this.now(),Math.max(t.segmentStart,at)));t.status='paused';this.persist();this.emit();}
+  tick(){if(!this.state||this.state.status!=='running')return;if(this.state.mode==='pomo'&&this.elapsed()>=this.state.targetSeconds){
+    // Overtime continues the same session as a free one, which keeps exported records valid.
+    if(this.overtime()){this.state.overtimeFrom=this.state.targetSeconds;this.state.mode='free';this.state.targetSeconds=0;this.state.lastHeartbeat=this.now();this.persist();this.emit();this.onOvertime(this.snapshot());return;}
+    const result=this.stop();this.onComplete(result);return;}this.state.lastHeartbeat=this.now();this.persist();this.emit();}
 }
 module.exports={Timer};

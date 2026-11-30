@@ -1,7 +1,13 @@
 import type {Task,Segment,Session,TimerState} from './types';
 export function dayKey(date:Date){return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;}
 export function fromDay(key:string){const [y,m,d]=key.split('-').map(Number);return new Date(y,m-1,d);}
-export function dayRange(key:string){const date=fromDay(key),end=new Date(date);end.setDate(end.getDate()+1);return{start:date.getTime(),end:end.getTime()};}
+// "하루 시작 시각": records before this hour belong to the previous day. Due dates stay on the calendar.
+let dayStartHour=0;
+export function setDayStartHour(hour:number){dayStartHour=Number.isInteger(hour)&&hour>=0&&hour<=12?hour:0;}
+export function getDayStartHour(){return dayStartHour;}
+/** The day a recorded moment is counted toward. */
+export function recordDay(timestamp:number){return dayKey(new Date(timestamp-dayStartHour*3600000));}
+export function dayRange(key:string){const date=fromDay(key),end=new Date(date);end.setDate(end.getDate()+1);return{start:date.getTime()+dayStartHour*3600000,end:end.getTime()+dayStartHour*3600000};}
 export function clock(seconds:number){const s=Math.max(0,Math.floor(seconds)),h=Math.floor(s/3600),m=Math.floor(s/60)%60;return (h?`${String(h).padStart(2,'0')}:`:'')+String(h?m:Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
 export function duration(seconds:number){const s=Math.max(0,Math.floor(seconds));if(s<60)return `${s}초`;return(s>=3600?`${Math.floor(s/3600)}시간 `:'')+`${Math.floor((s%3600)/60)}분`;}
 export function shortDuration(seconds:number){const m=Math.floor(seconds/60);return m>=60?`${Math.floor(m/60)}h ${m%60}m`:`${m}m`;}
@@ -16,7 +22,7 @@ export function errors(error:unknown){return String(error instanceof Error?error
 export function countdownStep(seconds:number,total:number){const remaining=Math.max(0,Math.min(total,Math.ceil(seconds)));return {remaining,fraction:total>0?remaining/total:0};}
 
 // Legacy records without a completion timestamp can still be found by their due date.
-export function completionDay(task:Task){return task.completed?(task.completedAt?dayKey(new Date(task.completedAt)):task.dueDate):'';}
+export function completionDay(task:Task){return task.completed?(task.completedAt?recordDay(task.completedAt):task.dueDate):'';}
 export function taskVisibleOnDay(task:Task,day:string,today:string,worked:boolean){return worked||completionDay(task)===day||(day===today&&!task.completed);}
 
 export function goalCountdown(date:string,today:string){

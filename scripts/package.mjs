@@ -52,7 +52,7 @@ const result=await packager({
   electronZipDir:path.resolve('.cache/electron'),dir:stage,out:path.resolve('release'),overwrite:true,prune:false,
   electronVersion:JSON.parse(fs.readFileSync('node_modules/electron/package.json','utf8')).version,
   name:'archive',icon:path.resolve('assets/Focusdesk.icns'),appBundleId:'dev.archive.desktop',
-  platform:'darwin',arch:'arm64',appVersion:'0.4.0',
+  platform:'darwin',arch:'arm64',appVersion:metadata.version,
   extendInfo:{
     LSMinimumSystemVersion:'14.0',
     NSRemindersFullAccessUsageDescription:'선택한 미리알림 목록과 업무를 양방향으로 동기화합니다.',
@@ -82,7 +82,7 @@ const result=await packager({
   asar:false
 });
 const bundle=path.resolve(result[0],'archive.app');
-const archive=path.resolve('release/archive-v0.4.0-mac-arm64.zip');
+const archive=path.resolve(`release/archive-v${metadata.version}-mac-arm64.zip`);
 execFileSync('/usr/bin/codesign',['--verify','--deep','--strict','--verbose=2',bundle],{stdio:'inherit'});
 execFileSync('/usr/bin/codesign',['--verify','--strict',path.join(bundle,'Contents/Resources/app/native/build/FocusdeskBridge')],{stdio:'inherit'});
 for(const target of [bundle,path.join(bundle,'Contents/Resources/app/native/build/FocusdeskBridge')]){

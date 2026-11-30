@@ -1,4 +1,4 @@
-const {app,BrowserWindow,ipcMain,Tray,Menu,nativeImage,Notification,powerMonitor,screen,shell,dialog}=require('electron');
+const {app,BrowserWindow,ipcMain,Tray,Menu,nativeImage,Notification,powerMonitor,screen,shell,dialog,globalShortcut,clipboard}=require('electron');
 const path=require('node:path');
 const fs=require('node:fs');
 const {randomUUID}=require('node:crypto');
@@ -6,6 +6,8 @@ const {Store}=require('./store.cjs');
 const {Timer}=require('./timer.cjs');
 const {AppleBridge}=require('./apple.cjs');
 const {exportRecords,previewRecords,importRecords,validateRecords,MAX_BYTES}=require('./records.cjs');
+const {createExtras}=require('./extras.cjs');
+const {withDefaults}=require('./prefs.cjs');
 app.setName('archive');
 // The public app uses a separate data directory from the personal build.
 app.setPath('userData',path.join(app.getPath('appData'),'archive'));
@@ -16,7 +18,9 @@ const testing=!!process.env.FOCUSDESK_TEST;
 const isMac=process.platform==='darwin';
 const iconFile=path.join(__dirname,'..','assets',process.platform==='win32'?'archive.ico':'archive.png');
 const appleOn=()=>isMac&&!!store.getSetting('preferences',{}).appleEnabled;
-let store,timer,apple,mainWindow,widget,tray,quitting=false,tickHandle,syncHandle;
+let store,timer,apple,extras,mainWindow,widget,tray,quitting=false,tickHandle,syncHandle;
+// Started at login: stay in the tray until the user opens the window.
+let startHidden=process.argv.includes('--hidden');
 let pendingRecordImport=null;
 if(!app.requestSingleInstanceLock())app.quit();
 else {
@@ -25,25 +29,34 @@ app.whenReady().then(()=>{
   fs.mkdirSync(app.getPath('userData'),{recursive:true});
   store=new Store(path.join(app.getPath('userData'),'focusdesk.sqlite'));
   apple=new AppleBridge(store,app.getAppPath());
-  timer=new Timer(store,{onChange:broadcast,onComplete:session=>{const task=store.task(session.taskId);notify('집중 완료',`${task?.title||'업무'} · ${Math.round(session.seconds/60)}분 집중했어요.`);notice('집중 시간이 끝났어요. 세션을 저장했어요.');}});
-  setupIPC();createMain();createTray();
+  timer=new Timer(store,{onChange:broadcast,overtime:()=>!!extras?.prefs().overtime,
+    onOvertime:state=>{const task=store.task(state.taskId);notify('목표 시간 도달',`${task?.title||'업무'} · 계속 측정하고 있어요.`);play('complete');notice('목표 시간을 채웠어요. 종료할 때까지 계속 측정해요.');},
+    onComplete:session=>{const task=store.task(session.taskId);notify('집중 완료',`${task?.title||'업무'} · ${Math.round(session.seconds/60)}분 집중했어요.`);play('complete');notice('집중 시간이 끝났어요. 세션을 저장했어요.');extras?.onSessionEnd(session,{completed:true});broadcast();}});
+  extras=createExtras({app,store,timer,dialog,clipboard,powerMonitor,globalShortcut,notify,notice,play,broadcast,stopSession,toggleWidget:()=>widget&&!widget.isDestroyed()?widget.close():showWidget(),mainWindow:()=>mainWindow,testing});
+  setupIPC();createMain();createTray();extras.applyPrefs();
   if(process.argv.includes('--show-widget'))showWidget();
   if(appleOn())apple.sync().then(broadcast).catch(()=>broadcast());
   if(timer.state?.recovered)notice('앱이 종료되기 전 세션을 일시정지 상태로 복구했어요.');
-  tickHandle=setInterval(()=>{timer.tick();updateTray();checkDue();},1000);
+  tickHandle=setInterval(()=>{timer.tick();extras.tick();updateTray();checkDue();},1000);
   syncHandle=setInterval(()=>{if(appleOn())apple.sync().then(broadcast).catch(()=>broadcast());},60000);
   powerMonitor.on('suspend',()=>{timer.pause();notice(isMac?'Mac이 잠자기에 들어가 세션을 일시정지했어요.':'PC가 절전 모드에 들어가 세션을 일시정지했어요.');});
   app.on('activate',showMain);
 }).catch(error=>{console.error(error);app.quit();});
 }
-function snapshot(){return {...store.snapshot(),timer:timer.snapshot(),apple:{...apple.state,busy:apple.busy},widgetVisible:!!widget&&!widget.isDestroyed()&&widget.isVisible()};}
+function snapshot(){const base=store.snapshot();return {...base,settings:withDefaults(base.settings),...(extras?extras.snapshot():{}),timer:timer.snapshot(),apple:{...apple.state,busy:apple.busy},widgetVisible:!!widget&&!widget.isDestroyed()&&widget.isVisible()};}
 function broadcast(){if(!store||!timer)return;const state=snapshot();for(const win of BrowserWindow.getAllWindows())if(!win.isDestroyed())win.webContents.send('focusdesk:state',state);updateTray();}
 function notice(message){for(const win of BrowserWindow.getAllWindows())if(!win.isDestroyed())win.webContents.send('focusdesk:notice',message);}
 function notify(title,body){if(testing||!store.getSetting('preferences',{notifications:true}).notifications)return;
+  // An in-app sound replaces the system one, so the notification itself stays quiet.
+  const quiet=withDefaults(store.getSetting('preferences',{})).sound!=='system';
   // Windows toasts need a Start Menu shortcut that a portable ZIP does not have; tray balloons do not.
   // A failed balloon must not break the timer tick that raised it, so fall back to a toast.
-  if(process.platform==='win32'&&tray&&!tray.isDestroyed()){try{tray.displayBalloon({iconType:'custom',icon:iconFile,title,content:body});return;}catch(error){console.error(error);}}
-  if(Notification.isSupported())new Notification({title,body,silent:false}).show();}
+  if(process.platform==='win32'&&tray&&!tray.isDestroyed()){try{tray.displayBalloon({iconType:'custom',icon:iconFile,title,content:body,noSound:quiet});return;}catch(error){console.error(error);}}
+  if(Notification.isSupported())new Notification({title,body,silent:quiet}).show();}
+// The main window plays the chosen in-app sound; it keeps running while hidden in the tray.
+function play(kind){if(testing||!mainWindow||mainWindow.isDestroyed())return;mainWindow.webContents.send('focusdesk:sound',kind);}
+// Ending a session by hand can earn a break, exactly like a finished pomodoro.
+function stopSession(){const session=timer.stop();if(session){extras?.onSessionEnd(session,{completed:false});broadcast();}return session;}
 function load(win,isWidget=false){const dev=process.env.FOCUSDESK_DEV_URL;if(dev)win.loadURL(dev+(isWidget?'?widget=1':''));else win.loadFile(path.join(__dirname,'..','dist','index.html'),{query:isWidget?{widget:'1'}:{}});}
 function secure(win){win.webContents.setWindowOpenHandler(()=>({action:'deny'}));win.webContents.on('will-navigate',event=>event.preventDefault());win.webContents.on('did-finish-load',()=>{broadcast();});}
 function createMain(){
@@ -51,7 +64,10 @@ function createMain(){
   const area=screen.getPrimaryDisplay().workAreaSize;
   const frame=isMac?{width:1440,height:960,minWidth:1000,minHeight:720,titleBarStyle:'hiddenInset',trafficLightPosition:{x:20,y:20}}
     :{width:Math.min(1440,area.width),height:Math.min(960,area.height),minWidth:Math.min(1000,area.width),minHeight:Math.min(720,area.height),titleBarStyle:'hidden',titleBarOverlay:{color:'#00000000',symbolColor:'#b8b5c6',height:57},icon:iconFile};
-  mainWindow=new BrowserWindow({...frame,show:false,title:'archive',backgroundColor:'#18181d',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});secure(mainWindow);load(mainWindow);mainWindow.once('ready-to-show',()=>mainWindow.show());mainWindow.on('close',event=>{if(!quitting){event.preventDefault();mainWindow.hide();if(timer.state)showWidget();}});}
+  // Reopen where the window was left, unless that monitor is gone.
+  const saved=store.getSetting('windowBounds');
+  const restored=saved&&screen.getAllDisplays().some(d=>saved.x>=d.workArea.x-20&&saved.y>=d.workArea.y-20&&saved.x+saved.width<=d.workArea.x+d.workArea.width+20&&saved.y+saved.height<=d.workArea.y+d.workArea.height+20)?{x:saved.x,y:saved.y,width:saved.width,height:saved.height}:{};
+  mainWindow=new BrowserWindow({...frame,...restored,show:false,title:'archive',backgroundColor:'#18181d',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});secure(mainWindow);load(mainWindow);mainWindow.once('ready-to-show',()=>{if(!startHidden)mainWindow.show();startHidden=false;});mainWindow.on('close',event=>{if(!mainWindow.isMinimized())store.setSetting('windowBounds',mainWindow.getNormalBounds());if(!quitting){event.preventDefault();mainWindow.hide();if(timer.state)showWidget();}});}
 function showMain(){if(!mainWindow||mainWindow.isDestroyed())createMain();if(mainWindow.isMinimized())mainWindow.restore();mainWindow.show();mainWindow.focus();}
 function showWidget(){if(widget&&!widget.isDestroyed()){widget.show();broadcast();return;}
   // Default corner: under the macOS menu bar, or above the Windows taskbar clear of other apps' caption buttons.
@@ -74,7 +90,7 @@ function updateTray(){if(!tray||!timer)return;const t=timer.snapshot();
   }
   // Rebuild the menu only when its labels change; replacing it every second would close a menu the user has open.
   const menuState=t?t.status:'idle';if(menuState===trayMenuState)return;trayMenuState=menuState;
-  tray.setContextMenu(Menu.buildFromTemplate([{label:'archive 열기',click:showMain},{label:'플로팅 위젯',click:showWidget},{type:'separator'},{label:t?.status==='running'?'일시정지':'계속하기',enabled:!!t,click:()=>timer.state?.status==='running'?timer.pause():timer.resume()},{label:'세션 종료',enabled:!!t,click:()=>timer.stop()},{type:'separator'},{label:'archive 종료',click:()=>app.quit()}]));}
+  tray.setContextMenu(Menu.buildFromTemplate([{label:'archive 열기',click:showMain},{label:'플로팅 위젯',click:showWidget},{type:'separator'},{label:t?.status==='running'?'일시정지':'계속하기',enabled:!!t,click:()=>timer.state?.status==='running'?timer.pause():timer.resume()},{label:'세션 종료',enabled:!!t,click:()=>stopSession()},{type:'separator'},{label:'archive 종료',click:()=>app.quit()}]));}
 function checkDue(){const now=new Date();if(now.getSeconds()!==0)return;const day=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');for(const task of store.tasks().filter(t=>!t.archived&&!store.projects().find(p=>p.id===t.projectId)?.archived&&!t.completed&&t.dueDate&&t.dueDate<=day)){const key=`due:${day}:${task.id}`;if(!store.getSetting(key)){notify(task.dueDate<day?'마감이 지난 업무':'오늘 마감',task.title);store.setSetting(key,true);}}}
 function text(value,max=500){if(typeof value!=='string'||!value.trim()||value.length>max)throw new Error('입력 내용을 확인해 주세요.');return value.trim();}
 function taskInput(p){if(!p||typeof p!=='object')throw new Error('업무 정보를 확인해 주세요.');const title=text(p.title);if(!store.projects().some(x=>x.id===p.projectId&&!x.archived))throw new Error('프로젝트를 선택해 주세요.');const date=p.dueDate||'';if(date&&!/^\d{4}-\d{2}-\d{2}$/.test(date))throw new Error('마감일을 확인해 주세요.');if(typeof p.notes!=='string'||p.notes.length>20000||!Array.isArray(p.tags)||p.tags.length>20||p.tags.some(x=>typeof x!=='string'||x.length>50))throw new Error('메모와 태그를 확인해 주세요.');return {title,projectId:p.projectId,notes:p.notes,tags:[...new Set(p.tags.map(x=>x.trim()).filter(Boolean))],dueDate:date};}
@@ -100,10 +116,10 @@ function setupIPC(){ipcMain.handle('focusdesk:command',async(event,command,p={})
         result=store.addManualSession(p);break;
       }
       case 'session:delete':store.deleteSession(text(p.id));break;
-      case 'timer:start':result=timer.start(text(p.taskId),p.mode,p.minutes);break;
+      case 'timer:start':extras.clearBreak();result=timer.start(text(p.taskId),p.mode,p.minutes);break;
       case 'timer:pause':timer.pause();break;
       case 'timer:resume':timer.resume();break;
-      case 'timer:stop':result=timer.stop();break;
+      case 'timer:stop':result=stopSession();break;
       case 'widget:show':showWidget();break;
       case 'widget:hide':widget?.close();break;
       case 'widget:menu': {
@@ -113,7 +129,7 @@ function setupIPC(){ipcMain.handle('focusdesk:command',async(event,command,p={})
           {label:'메인 앱 열기',click:showMain},
           {type:'separator'},
           {label:active?.status==='running'?'일시정지':'계속하기',enabled:!!active,click:()=>active?.status==='running'?timer.pause():timer.resume()},
-          {label:'세션 종료',enabled:!!active,click:()=>timer.stop()},
+          {label:'세션 종료',enabled:!!active,click:()=>stopSession()},
           {type:'separator'},
           {label:'위젯 숨기기',click:()=>widget?.close()}
         ]).popup({window:widget});
@@ -128,7 +144,7 @@ function setupIPC(){ipcMain.handle('focusdesk:command',async(event,command,p={})
         const {name,date}=store.validateGoal(p.name,p.date);
         store.setSetting('preferences',{...store.getSetting('preferences',{}),goalName:name,goalDate:date});break;
       }
-      case 'settings:update':result=store.updatePreferences(p);break;
+      case 'settings:update':result=store.updatePreferences(p);extras.applyPrefs();break;
       case 'apple:connect':result=await apple.connect();break;
       case 'apple:sync':result=await apple.sync();break;
       case 'apple:schedule':{if(!Number.isFinite(Date.parse(p.start))||!Number.isFinite(Date.parse(p.end))||Date.parse(p.end)<=Date.parse(p.start))throw new Error('예약 시간을 확인해 주세요.');result=await apple.schedule(p);await apple.sync();break;}
@@ -162,13 +178,13 @@ function setupIPC(){ipcMain.handle('focusdesk:command',async(event,command,p={})
         pendingRecordImport=null;break;
       }
       case 'records:cancel':pendingRecordImport=null;return null;
-      default:throw new Error('지원하지 않는 요청이에요.');
+      default:{const extra=await extras.command(command,p);if(!extra)throw new Error('지원하지 않는 요청이에요.');if(extra.quiet)return extra.result;result=extra.result;}
     }
     broadcast();
     if(['task:add','task:update','task:complete','project:update','project:archive'].includes(command)&&appleOn())void apple.sync().then(broadcast).catch(()=>broadcast());
     return result;
   }catch(error){broadcast();throw new Error(error.message);}
 });}
-app.on('before-quit',()=>{quitting=true;if(timer?.state)timer.pause();clearInterval(tickHandle);clearInterval(syncHandle);});
+app.on('before-quit',()=>{quitting=true;extras?.dispose();if(timer?.state)timer.pause();clearInterval(tickHandle);clearInterval(syncHandle);});
 app.on('will-quit',()=>{store?.close();});
 app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});

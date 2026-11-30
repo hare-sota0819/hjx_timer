@@ -1,6 +1,6 @@
 import { MoreHorizontal, Pause, Play, Square } from 'lucide-react';
 import type { Snapshot } from './types';
-import { clock, countdownStep, dayKey, elapsed, secondsInDay, segments } from './utils';
+import { clock, countdownStep, elapsed, recordDay, secondsInDay, segments } from './utils';
 
 type Props = {
   data: Snapshot;
@@ -14,10 +14,14 @@ export default function MiniTimer({ data, now, error, command, clearError }: Pro
   const timer = data.timer;
   const task = data.tasks.find(item => item.id === timer?.taskId);
   const measured = elapsed(timer, now);
-  const seconds = timer?.mode === 'pomo'
+  const display = data.settings.clockDisplay;
+  const seconds = timer?.mode === 'pomo' && display !== 'elapsed'
     ? Math.ceil(Math.max(0, timer.targetSeconds - measured))
     : measured;
-  const today = dayKey(new Date(now));
+  // With no session running, a break in progress takes over the readout.
+  const rest = timer ? null : data.rest;
+  const restSeconds = rest ? Math.max(0, rest.remainingSeconds - (now - rest.serverNow) / 1000) : 0;
+  const today = recordDay(now);
   const completed = data.sessions.filter(session => secondsInDay(session, today) > 0);
   const total = completed.reduce((sum, session) => sum + secondsInDay(session, today), 0)
     + secondsInDay({ segments: segments(timer, now) }, today);
@@ -26,7 +30,7 @@ export default function MiniTimer({ data, now, error, command, clearError }: Pro
   const remainingFraction = timer?.mode === 'pomo'
     ? countdownStep(timer.targetSeconds - measured, timer.targetSeconds).fraction : 0;
   const timingLabel = !timer ? '준비' : timer.status === 'paused' ? '일시정지'
-    : timer.mode === 'pomo' ? '남은 시간' : '경과 시간';
+    : timer.mode === 'pomo' && display !== 'elapsed' ? '남은 시간' : '경과 시간';
 
   return (
     <div className="mini-timer-window">
@@ -38,8 +42,8 @@ export default function MiniTimer({ data, now, error, command, clearError }: Pro
             aria-label={`남은 시간 ${Math.round(remainingFraction * 100)}%`}
             style={{background: `conic-gradient(#ddf780 0deg ${remainingFraction * 360}deg, transparent ${remainingFraction * 360}deg 360deg)`}} />}
           <span className="mini-session-readout">
-            <strong className="mini-session-time">{timer ? clock(seconds) : '00:00'}</strong>
-            <span className="mini-task-name">{task?.title || '업무 선택'}</span>
+            <strong className="mini-session-time">{rest ? clock(restSeconds) : !timer ? '00:00' : display === 'hidden' ? '· · ·' : clock(seconds)}</strong>
+            <span className="mini-task-name">{rest ? (rest.long ? '긴 휴식' : '휴식') : task?.title || '업무 선택'}</span>
           </span>
         </button>
 

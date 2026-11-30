@@ -429,7 +429,7 @@ test('goal setup can be skipped and unfinished onboarding can be resumed without
 
 test('packaged macOS ZIP preserves signatures and Calendar entitlements and launches its native bridge',async()=>{
  const {execFileSync}=require('node:child_process');
- const archive=path.resolve('release/archive-v0.4.0-mac-arm64.zip');
+ const archive=path.resolve(`release/archive-v${require('../package.json').version}-mac-arm64.zip`);
  test.skip(!fs.existsSync(archive),'Package first to verify the transfer archive');
  const extracted=fs.mkdtempSync(path.join(os.tmpdir(),'focusdesk-extracted-'));
  execFileSync('/usr/bin/ditto',['-x','-k',archive,extracted]);
@@ -456,7 +456,7 @@ test('packaged macOS ZIP preserves signatures and Calendar entitlements and laun
  const packed=await electron.launch({executablePath:executable,args:[],env:{...process.env,FOCUSDESK_TEST:'1',FOCUSDESK_DATA_DIR:fs.mkdtempSync(path.join(os.tmpdir(),'focusdesk-packaged-'))}});
  try{
   expect(await packed.evaluate(({app})=>app.getName())).toBe('archive');
-  expect(await packed.evaluate(({app})=>app.getVersion())).toBe('0.4.0');
+  expect(await packed.evaluate(({app})=>app.getVersion())).toBe(require('../package.json').version);
   const win=await packed.firstWindow();await win.waitForLoadState('domcontentloaded');
   await expect(win.getByRole('heading',{name:'사용자 명을 입력해주세요'})).toBeVisible();
   const state=await win.evaluate(()=>window.focusdesk.command('snapshot'));
@@ -464,6 +464,96 @@ test('packaged macOS ZIP preserves signatures and Calendar entitlements and laun
   await expect(win.getByRole('button',{name:'다음',exact:true})).toBeDisabled();
   await win.screenshot({path:'test-results/archive-packaged-welcome.png'});
  }finally{await packed.close();}
+});
+
+test('study options, timer extras, the day queue, session edits, statistics and exports work together',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'archive-study-')),exportDir=fs.mkdtempSync(path.join(os.tmpdir(),'archive-export-'));testWorkspace(dir);
+ // One finished 20-minute record, aligned to the minute, for the edit form and the statistics.
+ const seededEnd=Math.floor((Date.now()-600000)/60000)*60000;
+ {const store=new Store(path.join(dir,'focusdesk.sqlite'));const task=store.tasks().find(item=>item.title==='Sample task');store.addManualSession({taskId:task.id,startedAt:seededEnd-1200000,endedAt:seededEnd});store.close();}
+ const desktop=await electron.launch({args:[path.resolve('.')],env:{...process.env,FOCUSDESK_TEST:'1',FOCUSDESK_DATA_DIR:dir}});
+ try{
+  const win=await desktop.firstWindow();await win.waitForLoadState('domcontentloaded');const errors=[];win.on('pageerror',error=>errors.push(error.message));
+  await expect(win.getByRole('heading',{name:/^@\d{6}$/})).toBeVisible();
+  const snapshot=()=>win.evaluate(()=>window.focusdesk.command('snapshot'));
+  let state=await snapshot();
+  expect(state.settings).toMatchObject({studyStyle:'',defaultMode:'pomo',defaultMinutes:30,breakMode:'off',overtime:false,dailyGoalType:'none',clockDisplay:'default',idleMinutes:0,dayStartHour:0});
+  expect(state.rest).toBeNull();expect(state.pendingRest).toBeNull();expect(state.shortcuts.toggle).toContain('Shift+P');
+  await expect(win.getByRole('region',{name:'오늘 계획'})).toHaveCount(0);
+
+  // A preset fills the options below it, and each of them can still be changed.
+  await win.getByRole('button',{name:settingsName,exact:true}).click();
+  const settings=win.getByRole('dialog',{name:settingsName});
+  await settings.getByRole('button',{name:/^뽀모도로형/}).click();
+  await expect(settings.getByRole('button',{name:/^뽀모도로형/})).toHaveAttribute('aria-pressed','true');
+  await expect(settings.getByLabel('기본 뽀모도로 길이')).toHaveValue('25');
+  const rest=settings.getByLabel('휴식 길이',{exact:true});await expect(rest).toHaveValue('5');await rest.fill('7');await rest.press('Enter');
+  const length=settings.getByLabel('기본 뽀모도로 길이');await length.fill('999');await length.press('Enter');await expect(length).toHaveValue('25');
+  await settings.getByLabel('시계 표시').selectOption('elapsed');
+  await expect.poll(async()=>(await snapshot()).settings).toMatchObject({studyStyle:'pomodoro',defaultMinutes:25,breakMode:'fixed',breakMinutes:7,longBreakEvery:4,dailyGoalType:'sessions',dailyGoalTarget:8,clockDisplay:'elapsed'});
+  await settings.getByRole('button',{name:'닫기'}).click();
+
+  // The start form follows the default length, the clock counts up, and a running pomodoro can grow.
+  await win.locator('.task-tree-row',{hasText:'Sample task'}).click();
+  const panel=win.getByRole('region',{name:'집중 타이머'});
+  await expect(panel.getByLabel('집중 시간 (분)')).toHaveValue('25');await expect(panel.locator('.timer-digits')).toHaveText('00:00');
+  await expect(panel.getByRole('button',{name:'5분 연장'})).toHaveCount(0);
+  await panel.getByRole('button',{name:'시작',exact:true}).click();
+  await expect.poll(()=>panel.locator('.timer-digits').innerText()).not.toBe('00:00');
+  await panel.getByRole('button',{name:'5분 연장'}).click();
+  await expect(panel.getByLabel('집중 시간 (분)')).toHaveValue('30');expect((await snapshot()).timer.targetSeconds).toBe(1800);
+
+  // Progress, review count, the stuck flag and the day's queue belong to the task.
+  await panel.getByLabel('전체 분량').fill('40');await panel.getByLabel('전체 분량').press('Enter');
+  await panel.getByRole('button',{name:'분량 하나 늘리기'}).click();await panel.getByRole('button',{name:'분량 하나 늘리기'}).click();
+  await panel.getByRole('button',{name:'회독 하나 늘리기'}).click();await panel.getByRole('button',{name:'막힘'}).click();
+  await panel.getByRole('button',{name:'오늘 큐에'}).click();
+  await expect(panel.getByRole('button',{name:'큐에서 빼기'})).toHaveAttribute('aria-pressed','true');
+  const plan=win.getByRole('region',{name:'오늘 계획'});
+  await expect(plan).toContainText('하루 목표');await expect(plan).toContainText('오늘 큐');
+  await expect(plan.locator('.queue-row')).toContainText('Sample task');await expect(plan.locator('.queue-row')).toContainText('2/40 · 1회독 · 막힘');
+  await expect(plan.getByRole('button',{name:'다음 업무 시작'})).toHaveCount(0);
+  await panel.getByRole('button',{name:'세션 종료'}).click();
+  await expect(plan.getByRole('button',{name:'다음 업무 시작'})).toBeVisible();
+  state=await snapshot();expect(state.timer).toBeNull();expect(state.rest).toBeNull();
+  expect(state.tasks.find(task=>task.title==='Sample task')).toMatchObject({progressDone:2,progressTotal:40,reviewCount:1,stuck:true});
+
+  // Correcting a finished record keeps its task and replaces its times.
+  if(new Date(seededEnd).getDate()!==new Date().getDate())await win.getByRole('button',{name:'이전 날'}).click();
+  await win.locator('.session-row',{hasText:'직접 추가'}).getByRole('button',{name:/집중 세션 수정$/}).click();
+  const edit=win.getByRole('dialog',{name:'집중 세션 수정'});
+  await expect(edit.getByLabel('업무',{exact:true})).toBeDisabled();await expect(edit.locator('.manual-session-duration strong')).toHaveText('20분');
+  const local=date=>`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}T${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}`;
+  await edit.getByLabel('종료 일시').fill(local(new Date(seededEnd-300000)));
+  await expect(edit.locator('.manual-session-duration strong')).toHaveText('15분');
+  await edit.getByRole('button',{name:'기록 저장'}).click();
+  await expect(win.locator('.toast')).toContainText('집중 기록을 수정했어요.');
+  state=await snapshot();expect(state.sessions).toHaveLength(2);
+  expect(state.sessions.find(session=>session.mode==='manual')).toMatchObject({startedAt:seededEnd-1200000,endedAt:seededEnd-300000,seconds:900});
+
+  // Statistics are for reading; exports are for other programs.
+  await win.getByRole('button',{name:'통계',exact:true}).click();
+  await expect(win.getByRole('heading',{name:'통계',exact:true})).toBeVisible();
+  const numbers=win.getByRole('region',{name:'기간 요약'});
+  await expect(numbers).toContainText('총 집중15분');await expect(numbers).toContainText('세션2개');
+  await expect(win.getByRole('region',{name:'프로젝트별'})).toContainText('Project Alpha');
+  await expect(win.getByRole('region',{name:'태그별'})).toContainText('#과제');
+  await expect(win.getByRole('region',{name:'한 줄 요약'})).toContainText('집중이 가장 많았던 시간대');
+  await expect(win.locator('.stats-heat i[data-level="4"]').first()).toBeVisible();await expect(win.locator('.stats-grid i[data-level="4"]')).toHaveCount(1);
+  await win.getByRole('button',{name:'12주',exact:true}).click();await expect(win.getByRole('button',{name:'12주',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(win.getByRole('region',{name:'기간별 집중 시간'})).toContainText('주별 집중 시간');await expect(win.locator('.stats-bars>div')).toHaveCount(12);
+  await win.screenshot({path:'test-results/archive-stats.png'});
+  await win.getByRole('button',{name:'AI용 요약 복사'}).click();await expect(win.locator('.toast')).toContainText('AI용 요약을 복사했어요.');
+  const copied=await desktop.evaluate(({clipboard})=>clipboard.readText());expect(copied).toContain('# 공부 기록 요약');expect(copied).toContain('Sample task (Project Alpha)');expect(copied).toContain('분량 2/40, 1회독, 막힘');
+  await win.evaluate(folder=>window.focusdesk.command('settings:update',{autoExportDir:folder}),exportDir);
+  await expect(win.locator('.stats-auto')).toContainText(exportDir);
+  await expect.poll(()=>fs.readdirSync(exportDir).sort(),{timeout:15000}).toEqual(['archive-export-README.md','archive-sessions.csv','archive-summary.json','archive-summary.md']);
+  expect(fs.readFileSync(path.join(exportDir,'archive-sessions.csv'),'utf8').trim().split('\r\n')).toHaveLength(3);
+  const summary=JSON.parse(fs.readFileSync(path.join(exportDir,'archive-summary.json'),'utf8'));
+  expect(summary.format).toBe('archive-study-summary');expect(summary.last7Days.sessionCount).toBe(2);
+  expect(summary.tasks.find(task=>task.title==='Sample task')).toMatchObject({progress:'2/40',reviewCount:1,stuck:true});
+  expect(errors).toEqual([]);
+ }finally{await desktop.close();}
 });
 
 test('Windows build hides Apple features, keeps header actions clear of the caption buttons and fits small screens',async()=>{
