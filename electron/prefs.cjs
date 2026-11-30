@@ -52,7 +52,8 @@ function pickPreferences(input) {
 
 function withDefaults(preferences = {}) {
   const result = { ...preferences };
-  for (const [key, spec] of Object.entries(SPEC)) if (!valid(spec, result[key])) result[key] = spec.fallback;
+  for (const [key, spec] of Object.entries(SPEC))
+    if (!valid(spec, result[key])) result[key] = spec.fallback;
   return result;
 }
 
