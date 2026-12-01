@@ -1,17 +1,9 @@
 import { useState } from 'react';
-import {
-  Coffee,
-  Keyboard,
-  ListOrdered,
-  SlidersHorizontal,
-  Target,
-  Timer,
-  Volume2,
-} from 'lucide-react';
 import type { Snapshot, StudyPreferences } from './types';
 import { errors } from './utils';
 import { playSound } from './sound';
-import './features.css';
+import { isMac } from './platform';
+import { Segmented } from './ui';
 
 const api = window.focusdesk;
 type Patch = Partial<StudyPreferences>;
@@ -26,7 +18,7 @@ const PRESETS: {
   {
     id: 'pomodoro',
     name: '뽀모도로형',
-    description: '25분 집중, 5분 휴식을 반복해요. 4번마다 길게 쉬어요.',
+    description: '25분 집중, 5분 휴식을 반복해요. 끝나면 다음 업무를 제안해요.',
     values: {
       defaultMode: 'pomo',
       defaultMinutes: 25,
@@ -38,15 +30,12 @@ const PRESETS: {
       autoStartBreak: true,
       autoStartNext: false,
       freeCapMinutes: 0,
-      dailyGoalType: 'sessions',
-      dailyGoalTarget: 8,
-      dailyGoalMin: 1,
     },
   },
   {
     id: 'quota',
     name: '할당량형',
-    description: '시간표 없이 오늘 끝낼 업무를 큐에 담아 하나씩 끝내요.',
+    description: '오늘 큐에 담은 업무를 하나씩 끝내요. 끝나면 어디까지 했는지 물어요.',
     values: {
       defaultMode: 'free',
       overtime: true,
@@ -55,9 +44,6 @@ const PRESETS: {
       autoStartBreak: false,
       autoStartNext: false,
       freeCapMinutes: 120,
-      dailyGoalType: 'tasks',
-      dailyGoalTarget: 4,
-      dailyGoalMin: 1,
     },
   },
   {
@@ -69,20 +55,15 @@ const PRESETS: {
       overtime: true,
       breakMode: 'off',
       freeCapMinutes: 0,
-      dailyGoalType: 'time',
-      dailyGoalTarget: 180,
-      dailyGoalMin: 0,
     },
   },
 ];
 // Choosing a mode sets the defaults that differ between the two; each can still be changed.
 export function modeDefaults(mode: 'study' | 'work'): Patch {
   return mode === 'work'
-    ? { useMode: 'work', taskSort: 'due', queueSort: 'priority' }
-    : { useMode: 'study', taskSort: 'recent', queueSort: 'added' };
+    ? { useMode: 'work', taskSort: 'due' }
+    : { useMode: 'study', taskSort: 'priority' };
 }
-const GOAL_UNITS = { none: '', time: '분', sessions: '세션', tasks: '개' };
-
 function Toggle({
   label,
   hint,
@@ -181,16 +162,66 @@ function NumberSetting({
   );
 }
 
+// Hours are typed, minutes are stored. Half hours are fine: "1.5".
+function HoursSetting({
+  label,
+  minutes,
+  max,
+  onCommit,
+}: {
+  label: string;
+  minutes: number;
+  max: number;
+  onCommit: (minutes: number) => void;
+}) {
+  const shown = String(Math.round((minutes / 60) * 100) / 100);
+  const [text, setText] = useState(shown);
+  const commit = () => {
+    const next = Math.round(Number(text) * 60);
+    if (/^\d{1,2}(\.\d{1,2})?$/.test(text) && next >= 0 && next <= max) {
+      if (next !== minutes) onCommit(next);
+      else setText(shown);
+    } else setText(shown);
+  };
+  return (
+    <label className="study-field">
+      <span>{label}</span>
+      <div className="study-number">
+        <input
+          aria-label={label}
+          inputMode="decimal"
+          value={text}
+          onChange={(event) => setText(event.target.value.replace(/[^\d.]/g, '').slice(0, 5))}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.currentTarget.blur();
+          }}
+        />
+        <em>시간</em>
+      </div>
+    </label>
+  );
+}
+
+const APPEARANCES: [StudyPreferences['appearance'], string][] = [
+  ['light', '밝게'],
+  ['dark', '어둡게'],
+  ['system', '시스템 설정 따름'],
+];
+
+/** `main` is the page of choices most people make once; `detail` holds every other option. */
 export default function StudySettings({
   data,
   onError,
+  page,
 }: {
   data: Snapshot;
   onError: (message: string) => void;
+  page: 'main' | 'detail';
 }) {
   const settings = data.settings,
     work = settings.useMode === 'work';
-  const update = (patch: Patch) => {
+  const update = (patch: Patch & { notifications?: boolean }) => {
     void api.command('settings:update', patch).catch((error) => onError(errors(error)));
   };
   // Number fields are keyed by their saved value so a preset or another window refreshes what is typed.
@@ -211,50 +242,121 @@ export default function StudySettings({
       onCommit={(value) => update({ [key]: value })}
     />
   );
-  return (
-    <section
-      className="settings-section study-settings"
-      aria-label={work ? '작업 방식' : '공부 방식'}
-    >
-      <div className="study-mode" role="group" aria-label="사용 방식">
-        <span>
-          사용 방식
-          <small>
-            {work ? '업무: 마감과 중요도 순으로 정리해요.' : '공부: 분량과 회독을 함께 기록해요.'}
-          </small>
-        </span>
-        <button type="button" aria-pressed={!work} onClick={() => update(modeDefaults('study'))}>
-          공부
-        </button>
-        <button type="button" aria-pressed={work} onClick={() => update(modeDefaults('work'))}>
-          업무
-        </button>
-      </div>
-      <div className="study-heading">
-        <SlidersHorizontal size={16} />
-        <div>
-          <h3>{work ? '작업 방식' : '공부 방식'}</h3>
-          <p>하나를 고르면 아래 옵션이 한 번에 맞춰져요. 고른 뒤에도 하나씩 바꿀 수 있어요.</p>
+  const goal = settings.dailyGoalType === 'time' ? settings.dailyGoalTarget : 0,
+    floor = goal ? Math.min(goal, settings.dailyGoalMin) : 0;
+  if (page === 'main')
+    return (
+      <section className="study-settings" aria-label={work ? '작업 방식' : '공부 방식'}>
+        <h3>{work ? '작업 방식' : '공부 방식'}</h3>
+        <p className="form-hint">
+          프리셋을 고르면 타이머와 휴식 옵션이 한 번에 맞춰져요. 고른 뒤에도 ‘타이머와 휴식’에서
+          하나씩 바꿀 수 있어요.
+        </p>
+        <div className="study-presets" role="group" aria-label="방식 프리셋">
+          {PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              aria-pressed={settings.studyStyle === preset.id}
+              onClick={() => update({ ...preset.values, studyStyle: preset.id })}
+            >
+              <strong>{preset.name}</strong>
+              <span>{preset.description}</span>
+            </button>
+          ))}
         </div>
-      </div>
-      <div className="study-presets" role="group" aria-label="방식 프리셋">
-        {PRESETS.map((preset) => (
-          <button
-            key={preset.id}
-            type="button"
-            aria-pressed={settings.studyStyle === preset.id}
-            onClick={() => update({ ...preset.values, studyStyle: preset.id })}
-          >
-            <strong>{preset.name}</strong>
-            <span>{preset.description}</span>
-          </button>
-        ))}
-      </div>
-
-      <h4>
-        <Timer size={13} />
-        타이머
-      </h4>
+        <div className="study-grid goal-grid">
+          <HoursSetting
+            key={`goal:${goal}`}
+            label="하루 목표"
+            minutes={goal}
+            max={1440}
+            onCommit={(minutes) =>
+              update(
+                minutes
+                  ? {
+                      dailyGoalType: 'time',
+                      dailyGoalTarget: minutes,
+                      dailyGoalMin: Math.min(floor, minutes),
+                    }
+                  : { dailyGoalType: 'none' },
+              )
+            }
+          />
+          <HoursSetting
+            key={`floor:${floor}:${goal}`}
+            label="최소선"
+            minutes={floor}
+            max={goal}
+            onCommit={(minutes) => update({ dailyGoalMin: minutes })}
+          />
+          <div className="study-field">
+            <span>용도</span>
+            <Segmented
+              label="사용 방식"
+              value={work ? 'work' : 'study'}
+              options={[
+                ['study', '공부용'],
+                ['work', '업무용'],
+              ]}
+              onChange={(value) => update(modeDefaults(value))}
+            />
+          </div>
+        </div>
+        <p className="form-hint">
+          하루 목표를 0으로 두면 목표선 없이 누적 시간만 보여요. 최소선은 “이만큼만 해도 된 날”의
+          기준이에요.{' '}
+          {work
+            ? '업무용은 분량·회독·막힘 칸을 숨겨요.'
+            : '공부용은 분량·회독·막힘 칸을 함께 보여요.'}
+        </p>
+        <div className="setting-row">
+          <span>
+            세션 종료 · 마감 알림
+            <small>
+              집중 완료 · 오늘 마감 · 지난 마감을 {isMac ? 'Mac' : 'Windows'} 알림으로 알려요.
+            </small>
+          </span>
+          <Segmented
+            label="세션 종료 알림"
+            value={settings.notifications ? 'on' : 'off'}
+            options={[
+              ['on', '켬'],
+              ['off', '끔'],
+            ]}
+            onChange={(value) => update({ notifications: value === 'on' })}
+          />
+        </div>
+        <h3>모양</h3>
+        <div className="appearance-options" role="group" aria-label="모양">
+          {APPEARANCES.map(([value, label]) => (
+            <button
+              type="button"
+              key={value}
+              className={`appearance-${value}`}
+              aria-pressed={settings.appearance === value}
+              onClick={() => update({ appearance: value })}
+            >
+              <span className="appearance-preview" aria-hidden="true">
+                {value === 'system' ? (
+                  <>
+                    <i>18</i>
+                    <i>42</i>
+                  </>
+                ) : (
+                  <i>18:42</i>
+                )}
+              </span>
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+        <p className="form-hint">누르면 바로 적용돼요.</p>
+      </section>
+    );
+  return (
+    <section className="study-settings" aria-label="타이머와 휴식">
+      <h3>타이머</h3>
       <div className="study-grid">
         <Choice
           label="기본 측정 방식"
@@ -284,11 +386,7 @@ export default function StudySettings({
         checked={settings.overtime}
         onChange={(value) => update({ overtime: value })}
       />
-
-      <h4>
-        <Coffee size={13} />
-        휴식
-      </h4>
+      <h3>휴식</h3>
       <div className="study-grid">
         <Choice
           label="휴식 방식"
@@ -324,11 +422,7 @@ export default function StudySettings({
           />
         </>
       )}
-
-      <h4>
-        <Volume2 size={13} />
-        알림음
-      </h4>
+      <h3>알림음</h3>
       <div className="study-grid">
         <Choice
           label="소리"
@@ -364,11 +458,7 @@ export default function StudySettings({
           </label>
         )}
       </div>
-
-      <h4>
-        <ListOrdered size={13} />
-        기록
-      </h4>
+      <h3>기록</h3>
       <div className="study-grid">
         {number('idleMinutes', '자리 비움 자동 일시정지 (0은 끔)', 0, 60, '분')}
         <Choice
@@ -385,53 +475,13 @@ export default function StudySettings({
         자리 비움은 키보드와 마우스 입력이 없을 때 멈추고 그 시간을 기록에서 빼요. 책으로 공부할
         때는 꺼 두세요. 하루 시작 시각 전의 기록은 전날로 집계돼요.
       </p>
-
-      <h4>
-        <Target size={13} />
-        하루 목표
-      </h4>
-      <div className="study-grid">
-        <Choice
-          label="목표 기준"
-          value={settings.dailyGoalType}
-          options={[
-            ['none', '목표 없음'],
-            ['time', '집중 시간'],
-            ['sessions', '세션 수'],
-            ['tasks', '완료한 업무 수'],
-          ]}
-          onChange={(value) =>
-            update({
-              dailyGoalType: value,
-              dailyGoalTarget: value === 'time' ? 180 : value === 'sessions' ? 8 : 4,
-              dailyGoalMin: value === 'time' ? 0 : 1,
-            })
-          }
-        />
-        {settings.dailyGoalType !== 'none' && (
-          <>
-            {number('dailyGoalTarget', '목표', 1, 1440, GOAL_UNITS[settings.dailyGoalType])}
-            {number(
-              'dailyGoalMin',
-              '최소선 (0은 없음)',
-              0,
-              1440,
-              GOAL_UNITS[settings.dailyGoalType],
-            )}
-          </>
-        )}
-      </div>
       <Toggle
         label="못 끝낸 큐 업무를 다음 날로 넘기기"
         hint="‘여유되면’ 업무는 넘기지 않아요. 끄면 그날 큐는 그날로 끝나요."
         checked={settings.queueCarryOver}
         onChange={(value) => update({ queueCarryOver: value })}
       />
-
-      <h4>
-        <Keyboard size={13} />
-        데스크톱
-      </h4>
+      <h3>데스크톱</h3>
       <Toggle
         label="전역 단축키"
         hint={`일시정지·계속 ${data.shortcuts.toggle.replace('CommandOrControl', 'Ctrl')} · 종료 ${data.shortcuts.stop.replace('CommandOrControl', 'Ctrl')} · 미니 타이머 ${data.shortcuts.widget.replace('CommandOrControl', 'Ctrl')}`}

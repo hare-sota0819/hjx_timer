@@ -1,6 +1,7 @@
 const { DatabaseSync } = require('node:sqlite');
 const { randomUUID } = require('node:crypto');
 const { pickPreferences } = require('./prefs.cjs');
+const MARKS = ['square', 'circle', 'triangle', 'diamond', 'squareOutline', 'circleOutline'];
 
 class Store {
   constructor(path) {
@@ -21,6 +22,14 @@ class Store {
         .some((column) => column.name === 'archived')
     )
       this.db.exec('ALTER TABLE projects ADD COLUMN archived INTEGER NOT NULL DEFAULT 0');
+    // The shape drawn before a project's name. Empty means "not chosen yet" and is filled in on read.
+    if (
+      !this.db
+        .prepare('PRAGMA table_info(projects)')
+        .all()
+        .some((column) => column.name === 'mark')
+    )
+      this.db.exec("ALTER TABLE projects ADD COLUMN mark TEXT NOT NULL DEFAULT ''");
     const taskColumns = this.db
       .prepare('PRAGMA table_info(tasks)')
       .all()
@@ -118,28 +127,33 @@ class Store {
     return this.db
       .prepare('SELECT * FROM projects ORDER BY createdAt,id')
       .all()
-      .map((p) => ({
-        ...p,
-        archived: !!p.archived,
-        isInbox: p.id === this.getSetting('reminderProjectId'),
-      }));
+      .map((p, index) => {
+        const isInbox = p.id === this.getSetting('reminderProjectId');
+        // Projects from before marks existed take turns through the shapes; the inbox is an empty square.
+        const mark = MARKS.includes(p.mark) ? p.mark : isInbox ? 'squareOutline' : MARKS[index % 4];
+        return { ...p, mark, archived: !!p.archived, isInbox };
+      });
   }
-  addProject({ name, color = '#ac9ae6' }) {
+  addProject({ name, color = '', mark = '' }) {
+    const taken = new Set(this.projects().map((p) => p.mark));
     const project = {
       id: randomUUID(),
       name: name.trim(),
       color,
+      mark: MARKS.includes(mark) ? mark : MARKS.find((item) => !taken.has(item)) || MARKS[0],
       createdAt: Date.now(),
       archived: false,
     };
     this.db
-      .prepare('INSERT INTO projects(id,name,color,createdAt) VALUES(?,?,?,?)')
-      .run(project.id, project.name, project.color, project.createdAt);
+      .prepare('INSERT INTO projects(id,name,color,createdAt,mark) VALUES(?,?,?,?,?)')
+      .run(project.id, project.name, project.color, project.createdAt, project.mark);
     return project;
   }
-  updateProject(id, { name, color }) {
+  updateProject(id, { name, color, mark }) {
     const old = this.projects().find((p) => p.id === id);
-    this.db.prepare('UPDATE projects SET name=?, color=? WHERE id=?').run(name.trim(), color, id);
+    this.db
+      .prepare('UPDATE projects SET name=?, color=?, mark=? WHERE id=?')
+      .run(name.trim(), color, MARKS.includes(mark) ? mark : old?.mark || MARKS[0], id);
     if (old && old.name !== name.trim())
       for (const task of this.tasks().filter((t) => t.projectId === id && t.managedReminder))
         this.updateTask(task.id, { dirty: true });
@@ -228,9 +242,7 @@ class Store {
     try {
       next.reminderLinks = drafts.map((link) => ({
         listId: link.listId,
-        projectId:
-          link.projectId ||
-          this.addProject({ name: link.newProjectName.trim(), color: '#d6ab79' }).id,
+        projectId: link.projectId || this.addProject({ name: link.newProjectName.trim() }).id,
       }));
       for (const link of next.reminderLinks) {
         const previous = (old.reminderLinks || []).find((x) => x.listId === link.listId)?.projectId;
@@ -465,6 +477,16 @@ class Store {
     };
     this.addSession(session);
     return session;
+  }
+  // The day's queue runs in the order given: each task gets the next position.
+  setQueueOrder(ids) {
+    if (!Array.isArray(ids) || ids.length > 500 || new Set(ids).size !== ids.length)
+      throw new Error('진행 정보를 확인해 주세요.');
+    const tasks = ids.map((id) => this.task(id));
+    if (tasks.some((task) => !task || !task.queueDay)) throw new Error('업무를 찾을 수 없어요.');
+    const base = Date.now() - ids.length;
+    const update = this.db.prepare('UPDATE tasks SET queuedAt=? WHERE id=?');
+    ids.forEach((id, index) => update.run(base + index, id));
   }
   // Time plans say when the user means to work on a task. They are intentions, never focus time.
   plans() {

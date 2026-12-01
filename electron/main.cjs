@@ -12,6 +12,7 @@ const {
   dialog,
   globalShortcut,
   clipboard,
+  nativeTheme,
 } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -106,6 +107,8 @@ else {
         mainWindow: () => mainWindow,
         testing,
       });
+      applyAppearance();
+      nativeTheme.on('updated', syncChrome);
       setupIPC();
       createMain();
       createTray();
@@ -144,6 +147,23 @@ else {
       console.error(error);
       app.quit();
     });
+}
+// The window chrome follows the chosen appearance: ink for the caption buttons, paper behind the page.
+const ink = () => (nativeTheme.shouldUseDarkColors ? '#f2f2f2' : '#111111');
+const paper = (panel = false) =>
+  nativeTheme.shouldUseDarkColors ? (panel ? '#161616' : '#0e0e0e') : panel ? '#ffffff' : '#f3f3f3';
+function applyAppearance() {
+  const wanted = withDefaults(store.getSetting('preferences', {})).appearance;
+  if (nativeTheme.themeSource !== wanted) nativeTheme.themeSource = wanted;
+  syncChrome();
+}
+function syncChrome() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.setBackgroundColor(paper());
+    if (!isMac)
+      mainWindow.setTitleBarOverlay({ color: '#00000000', symbolColor: ink(), height: 48 });
+  }
+  if (widget && !widget.isDestroyed()) widget.setBackgroundColor(paper(true));
 }
 function snapshot() {
   const base = store.snapshot();
@@ -236,7 +256,7 @@ function createMain() {
         minWidth: Math.min(1000, area.width),
         minHeight: Math.min(720, area.height),
         titleBarStyle: 'hidden',
-        titleBarOverlay: { color: '#00000000', symbolColor: '#b8b5c6', height: 57 },
+        titleBarOverlay: { color: '#00000000', symbolColor: ink(), height: 48 },
         icon: iconFile,
       };
   // Reopen where the window was left, unless that monitor is gone.
@@ -259,7 +279,7 @@ function createMain() {
     ...restored,
     show: false,
     title: 'archive',
-    backgroundColor: '#18181d',
+    backgroundColor: paper(),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -305,21 +325,21 @@ function showWidget() {
         (d) =>
           saved.x >= d.workArea.x &&
           saved.y >= d.workArea.y &&
-          saved.x + 320 <= d.workArea.x + d.workArea.width &&
-          saved.y + 40 <= d.workArea.y + d.workArea.height,
+          saved.x + 240 <= d.workArea.x + d.workArea.width &&
+          saved.y + 88 <= d.workArea.y + d.workArea.height,
       )
       ? saved
-      : { x: area.x + area.width - 336, y: isMac ? area.y + 12 : area.y + area.height - 52 };
+      : { x: area.x + area.width - 256, y: isMac ? area.y + 12 : area.y + area.height - 100 };
   widget = new BrowserWindow({
-    width: 320,
-    height: 40,
+    width: 240,
+    height: 88,
     x: candidate.x,
     y: candidate.y,
     resizable: false,
     minimizable: false,
     maximizable: false,
     frame: false,
-    transparent: true,
+    backgroundColor: paper(true),
     hasShadow: true,
     skipTaskbar: true,
     alwaysOnTop: true,
@@ -473,9 +493,11 @@ function setupIPC() {
         case 'project:add':
         case 'project:update': {
           const name = text(p.name, 100);
-          const color = /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : '#ac9ae6';
-          if (command === 'project:add') result = store.addProject({ name, color });
-          else store.updateProject(text(p.id), { name, color });
+          // No colour is the default; a chosen one is always stored as #rrggbb.
+          const color = /^#[0-9a-f]{6}$/i.test(p.color) ? p.color.toLowerCase() : '';
+          const mark = typeof p.mark === 'string' ? p.mark : '';
+          if (command === 'project:add') result = store.addProject({ name, color, mark });
+          else store.updateProject(text(p.id), { name, color, mark });
           break;
         }
         case 'project:archive':
@@ -541,7 +563,7 @@ function setupIPC() {
           if (!widget || widget.isDestroyed()) break;
           const active = timer.snapshot();
           Menu.buildFromTemplate([
-            { label: '메인 앱 열기', click: showMain },
+            { label: '메인 창 열기', click: showMain },
             { type: 'separator' },
             {
               label: active?.status === 'running' ? '일시정지' : '계속하기',
@@ -549,8 +571,21 @@ function setupIPC() {
               click: () => (active?.status === 'running' ? timer.pause() : timer.resume()),
             },
             { label: '세션 종료', enabled: !!active, click: () => stopSession() },
+            {
+              label: '+5분 연장',
+              enabled: active?.mode === 'pomo' && active.targetSeconds + 300 <= 14400,
+              click: () => timer.extend(5),
+            },
+            {
+              label: '다음 업무 시작',
+              enabled: !!extras.nextQueued(),
+              click: () => {
+                extras.startNext();
+                broadcast();
+              },
+            },
             { type: 'separator' },
-            { label: '위젯 숨기기', click: () => widget?.close() },
+            { label: '미니 타이머 닫기', click: () => widget?.close() },
           ]).popup({ window: widget });
           break;
         }
@@ -576,6 +611,7 @@ function setupIPC() {
         case 'settings:update':
           result = store.updatePreferences(p);
           extras.applyPrefs();
+          applyAppearance();
           break;
         case 'apple:connect':
           result = await apple.connect();

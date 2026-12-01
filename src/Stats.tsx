@@ -1,30 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Copy, FileJson, FileSpreadsheet, Flame, FolderSync } from 'lucide-react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import type { Session, Snapshot } from './types';
 import {
-  activeDays,
   aiMarkdown,
   aiSummary,
   exportFiles,
-  formatDuration,
-  insights,
   sessionsCsv,
   shiftDay,
-  streak,
   studyDay,
   summarize,
 } from './statistics';
-import { errors, segments } from './utils';
-import './features.css';
+import { errors, fromDay, hm, secondsInDay, segments, shortDay, span, timeOf } from './utils';
+import { Mark, Segmented } from './ui';
 
 const api = window.focusdesk;
-const RANGES = [
-  { days: 7, label: '7일' },
-  { days: 30, label: '30일' },
-  { days: 84, label: '12주' },
-];
 const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'];
-
 /** Keeps the auto-export folder current: it is rewritten shortly after records or tasks change. */
 export function useAutoExport(data: Snapshot | null) {
   const signature = data?.settings.autoExportDir
@@ -50,6 +39,15 @@ export function useAutoExport(data: Snapshot | null) {
   }, [signature]);
 }
 
+/** "이번 주는 지난주보다 1시간 40분 더 집중했어요." — one sentence, measured to the minute. */
+function compare(seconds: number, before: number, subject: string, other: string, joiner: string) {
+  const now = Math.floor(seconds / 60),
+    then = Math.floor(before / 60);
+  if (!now && !then) return `${subject} 아직 집중 기록이 없어요.`;
+  if (now === then) return `${subject} ${other}${joiner} 같은 시간 집중했어요.`;
+  return `${subject} ${other}보다 ${span(Math.abs(now - then) * 60)} ${now > then ? '더' : '덜'} 집중했어요.`;
+}
+
 export default function Stats({
   data,
   now,
@@ -61,9 +59,10 @@ export default function Stats({
   onToast: (message: string) => void;
   onError: (message: string) => void;
 }) {
-  const [range, setRange] = useState(7);
   const startHour = data.settings.dayStartHour,
     today = studyDay(now, startHour);
+  const [unit, setUnit] = useState<'day' | 'week'>('week'),
+    [anchor, setAnchor] = useState(today);
   // The session being timed counts too, refreshed once a minute. Exports stay limited to finished sessions.
   const minute = Math.floor(now / 60000) * 60000;
   const source = useMemo(() => {
@@ -81,45 +80,54 @@ export default function Stats({
     };
     return { ...data, sessions: [live, ...data.sessions] };
   }, [data.sessions, data.tasks, data.projects, data.timer?.id, data.timer?.status, minute]);
-  const view = useMemo(() => {
-    const current = summarize(source, shiftDay(today, -(range - 1)), today, startHour),
-      previous = summarize(
-        source,
-        shiftDay(today, -(2 * range - 1)),
-        shiftDay(today, -range),
-        startHour,
-      );
-    const streakDays = streak(activeDays(source.sessions, startHour), today);
+  const settings = data.settings,
+    goal = settings.dailyGoalType === 'time' ? settings.dailyGoalTarget * 60 : 0,
+    floor = goal ? Math.min(goal, settings.dailyGoalMin * 60) : 0;
+  // Weeks run Monday to Sunday.
+  const monday = shiftDay(anchor, -((fromDay(anchor).getDay() + 6) % 7)),
+    thisWeek = monday === shiftDay(today, -((fromDay(today).getDay() + 6) % 7));
+  const week = useMemo(() => {
+    const days = Array.from({ length: 7 }, (_, index) => {
+      const day = shiftDay(monday, index);
+      return { day, future: day > today, summary: summarize(source, day, day, startHour) };
+    });
+    const total = summarize(source, monday, shiftDay(monday, 6), startHour);
+    // Against last week, only the same stretch of days is compared while this week is still running.
+    const reach = thisWeek ? (fromDay(today).getDay() + 6) % 7 : 6;
+    const before = summarize(
+      source,
+      shiftDay(monday, -7),
+      shiftDay(monday, -7 + reach),
+      startHour,
+    ).totalSeconds;
+    return { days, total, before };
+  }, [source, monday, today, startHour, thisWeek]);
+  const dayView = useMemo(() => {
+    const summary = summarize(source, anchor, anchor, startHour),
+      before = summarize(source, shiftDay(anchor, -1), shiftDay(anchor, -1), startHour);
+    const sessions = source.sessions.filter(
+      (session) => studyDay(session.startedAt, startHour) === anchor,
+    );
+    const longest = [...sessions].sort((a, b) => b.seconds - a.seconds)[0],
+      first = [...sessions].sort((a, b) => a.startedAt - b.startedAt)[0];
+    const byTask = new Map<string, number>();
+    for (const session of source.sessions) {
+      const seconds = secondsInDay(session, anchor);
+      if (seconds > 0) byTask.set(session.taskId, (byTask.get(session.taskId) || 0) + seconds);
+    }
     return {
-      current,
-      previous,
-      streakDays,
-      grid: summarize(source, shiftDay(today, -83), today, startHour).days,
-      notes: insights(current, previous, streakDays),
+      summary,
+      before: before.totalSeconds,
+      sessions,
+      longest,
+      first,
+      tasks: [...byTask].sort((a, b) => b[1] - a[1]),
     };
-  }, [source, range, today, startHour]);
-  const { current, grid } = view;
-  // Twelve weeks read better as weekly totals than as 84 thin bars.
-  const bars =
-    range === 84
-      ? Array.from({ length: 12 }, (_, week) => {
-          const days = current.days.slice(week * 7, week * 7 + 7);
-          return {
-            label: days[0].day.slice(5).replace('-', '.'),
-            seconds: days.reduce((sum, day) => sum + day.seconds, 0),
-          };
-        })
-      : current.days.map((day) => ({
-          label: day.day.slice(5).replace('-', '.'),
-          seconds: day.seconds,
-        }));
-  const barMax = Math.max(1, ...bars.map((bar) => bar.seconds)),
-    gridMax = Math.max(1, ...grid.map((day) => day.seconds)),
-    heatMax = Math.max(1, ...current.heat.flat());
-  const [y, m, d] = grid[0].day.split('-').map(Number),
-    gridOffset = (new Date(y, m - 1, d).getDay() + 6) % 7;
-  const level = (value: number, max: number) =>
-    value <= 0 ? 0 : Math.min(4, Math.ceil((value / max) * 4));
+  }, [source, anchor, startHour]);
+  const projectOf = (id: string) => data.projects.find((project) => project.id === id);
+  const shown = unit === 'week' ? week.total : dayView.summary;
+  const columns = week.total.byProject.slice(0, 3);
+  const scale = goal || Math.max(1, ...week.days.map((item) => item.summary.totalSeconds));
   const save = async (name: string, content: string) => {
     try {
       const result = await api.command<{ path: string } | null>('export:save', { name, content });
@@ -128,165 +136,216 @@ export default function Stats({
       onError(errors(error));
     }
   };
-  const numbers = [
-    ['총 집중', formatDuration(current.totalSeconds)],
-    ['기록한 날', `${current.activeDays}일`],
-    [
-      '하루 평균',
-      formatDuration(current.activeDays ? current.totalSeconds / current.activeDays : 0),
-    ],
-    ['세션', `${current.sessionCount}개`],
-    ['평균 세션', formatDuration(current.averageSessionSeconds)],
-    ['최장 세션', formatDuration(current.longestSessionSeconds)],
-  ];
+  const dayLabel = fromDay(anchor).toLocaleDateString('ko-KR', {
+    month: 'long',
+    day: 'numeric',
+    weekday: 'long',
+  });
+  const left = goal - dayView.summary.totalSeconds;
   return (
     <div className="stats-view">
-      <div className="stats-toolbar">
-        <div className="stats-ranges" role="group" aria-label="통계 기간">
-          {RANGES.map((item) => (
-            <button
-              key={item.days}
-              aria-pressed={range === item.days}
-              onClick={() => setRange(item.days)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-        <span className="stats-streak">
-          <Flame size={13} />
-          {view.streakDays}일 연속
-        </span>
+      <div className="view-heading">
+        <h1 className="visually-hidden">통계</h1>
+        <Segmented
+          label="통계 기간"
+          value={unit}
+          options={[
+            ['day', '일'],
+            ['week', '주'],
+          ]}
+          onChange={setUnit}
+        />
+        <button
+          className="step"
+          aria-label={unit === 'week' ? '이전 주' : '이전 날'}
+          onClick={() => setAnchor(shiftDay(anchor, unit === 'week' ? -7 : -1))}
+        >
+          ‹
+        </button>
+        <b>
+          {unit === 'week' ? `${shortDay(monday)} – ${shortDay(shiftDay(monday, 6))}` : dayLabel}
+        </b>
+        <button
+          className="step"
+          aria-label={unit === 'week' ? '다음 주' : '다음 날'}
+          disabled={(unit === 'week' ? shiftDay(monday, 7) : shiftDay(anchor, 1)) > today}
+          onClick={() => setAnchor(shiftDay(anchor, unit === 'week' ? 7 : 1))}
+        >
+          ›
+        </button>
+        {anchor !== today && (
+          <button className="link" onClick={() => setAnchor(today)}>
+            {unit === 'week' ? '이번 주' : '오늘'}
+          </button>
+        )}
       </div>
-      <section className="stats-numbers" aria-label="기간 요약">
-        {numbers.map(([label, value]) => (
-          <div key={label}>
-            <span>{label}</span>
-            <strong>{value}</strong>
-          </div>
-        ))}
+      <section aria-label="한 줄 요약">
+        <p className="stats-sentence">
+          {unit === 'week'
+            ? thisWeek
+              ? compare(week.total.totalSeconds, week.before, '이번 주는', '지난주', '와')
+              : compare(week.total.totalSeconds, week.before, '이 주는', '그 전 주', '와')
+            : anchor === today
+              ? compare(dayView.summary.totalSeconds, dayView.before, '오늘은', '어제', '와')
+              : compare(dayView.summary.totalSeconds, dayView.before, '이날은', '전날', '과')}
+        </p>
+        <p className="stats-sub">
+          {unit === 'week'
+            ? `${thisWeek ? '이번 주' : '이 주'} ${span(week.total.totalSeconds)} · ${thisWeek ? '지난주 같은 요일까지' : '그 전 주'} ${span(week.before)}`
+            : `${anchor === today ? '오늘' : '이날'} ${span(dayView.summary.totalSeconds)} · ${anchor === today ? '어제' : '전날'} ${span(dayView.before)}${
+                goal && anchor === today
+                  ? left > 0
+                    ? ` · 하루 목표까지 ${span(left)} 남음`
+                    : ' · 하루 목표 달성'
+                  : ''
+              }`}
+        </p>
       </section>
-      {view.notes.length > 0 && (
-        <section className="stats-card" aria-label="한 줄 요약">
-          <h2>한 줄 요약</h2>
-          <ul className="stats-notes">
-            {view.notes.map((note) => (
-              <li key={note}>{note}</li>
+      {unit === 'week' ? (
+        <section
+          className="stats-week"
+          aria-label="요일별 집중 시간"
+          style={
+            {
+              '--stats-columns': `76px minmax(0, 1fr) ${'50px '.repeat(columns.length)}56px`,
+            } as CSSProperties
+          }
+        >
+          <div className="stats-row head">
+            <span>요일</span>
+            <span>
+              {goal
+                ? `하루 목표 ${span(goal)}${floor && floor < goal ? ` (점선 최소선 ${span(floor)})` : ''}`
+                : '집중 시간'}
+            </span>
+            {columns.map((project) => (
+              <span className="cell" key={project.id} title={project.name}>
+                <Mark project={projectOf(project.id)} />
+              </span>
             ))}
-          </ul>
+            <span className="cell">합계</span>
+          </div>
+          {week.days.map(({ day, future, summary }, index) => (
+            <div
+              className={`stats-row${day === today ? ' today' : ''}${future ? ' future' : ''}`}
+              key={day}
+            >
+              <span>
+                {WEEKDAYS[index]} {shortDay(day)}
+              </span>
+              <div className="stats-bar">
+                <i style={{ width: `${Math.min(1, summary.totalSeconds / scale) * 100}%` }} />
+                {goal > 0 && floor > 0 && floor < goal && (
+                  <u className="floor" style={{ left: `${(floor / goal) * 100}%` }} />
+                )}
+                {goal > 0 && <u className="target" />}
+              </div>
+              {columns.map((project) => (
+                <span className="cell" key={project.id}>
+                  {future
+                    ? '—'
+                    : hm(summary.byProject.find((item) => item.id === project.id)?.seconds || 0)}
+                </span>
+              ))}
+              <b className="cell">{future ? '—' : hm(summary.totalSeconds)}</b>
+            </div>
+          ))}
+          <div className="stats-row total">
+            <b>합계</b>
+            <span className="quiet">
+              {goal
+                ? `${floor && floor < goal ? `최소선 넘긴 날 ${week.days.filter((item) => item.summary.totalSeconds >= floor).length}일 · ` : ''}목표 채운 날 ${week.days.filter((item) => item.summary.totalSeconds >= goal).length}일`
+                : `기록한 날 ${week.total.activeDays}일 · 세션 ${week.total.sessionCount}개`}
+            </span>
+            {columns.map((project) => (
+              <b className="cell" key={project.id}>
+                {hm(project.seconds)}
+              </b>
+            ))}
+            <b className="cell">{hm(week.total.totalSeconds)}</b>
+          </div>
+        </section>
+      ) : (
+        <section className="stats-tiles" aria-label="기간 요약">
+          <div>
+            <small>집중 세션</small>
+            <b>{dayView.sessions.length}개</b>
+          </div>
+          <div>
+            <small>가장 긴 세션</small>
+            {dayView.longest ? (
+              <>
+                <b>{span(dayView.longest.seconds)}</b>{' '}
+                <span className="quiet">
+                  {timeOf(dayView.longest.startedAt)}–{timeOf(dayView.longest.endedAt)}
+                </span>
+              </>
+            ) : (
+              <b>—</b>
+            )}
+          </div>
+          <div>
+            <small>첫 시작</small>
+            <b>{dayView.first ? timeOf(dayView.first.startedAt) : '—'}</b>
+          </div>
         </section>
       )}
-      <section className="stats-card" aria-label="기간별 집중 시간">
-        <h2>{range === 84 ? '주별 집중 시간' : '날짜별 집중 시간'}</h2>
-        <div className="stats-bars">
-          {bars.map((bar, index) => (
-            <div key={bar.label} title={`${bar.label} · ${formatDuration(bar.seconds)}`}>
-              <i style={{ height: `${(bar.seconds / barMax) * 100}%` }} />
-              <span>{bars.length <= 12 || index % 5 === 0 ? bar.label : ''}</span>
-            </div>
-          ))}
+      <section aria-label="프로젝트별">
+        <div className="section-header">
+          <h2>프로젝트별 비율</h2>
         </div>
-      </section>
-      <div className="stats-columns">
-        <section className="stats-card" aria-label="프로젝트별">
-          <h2>프로젝트별</h2>
-          {current.byProject.length ? (
-            current.byProject.map((item) => (
-              <div className="stats-row" key={item.id}>
-                <span>
-                  <i style={{ background: item.color }} />
-                  {item.name}
-                </span>
-                <b>{formatDuration(item.seconds)}</b>
-                <div>
-                  <em
-                    style={{
-                      width: `${(item.seconds / current.totalSeconds) * 100}%`,
-                      background: item.color,
-                    }}
-                  />
-                </div>
+        {shown.byProject.length === 0 && <p className="quiet-empty">첫 세션부터 채워질 거예요.</p>}
+        {shown.byProject.map((project) => {
+          const share = shown.totalSeconds ? project.seconds / shown.totalSeconds : 0,
+            real = projectOf(project.id);
+          return (
+            <div className="project-stat" key={project.id}>
+              <Mark project={real} />
+              <span className="row-title">{real?.isInbox ? '미분류' : project.name}</span>
+              <div className="stat-track">
+                <i style={{ width: `${share * 100}%`, background: real?.color || undefined }} />
               </div>
-            ))
-          ) : (
-            <p className="quiet-empty">이 기간에 기록이 없어요.</p>
-          )}
-        </section>
-        <section className="stats-card" aria-label="태그별">
-          <h2>태그별</h2>
-          {current.byTag.length ? (
-            current.byTag.slice(0, 8).map((item) => (
-              <div className="stats-row" key={item.tag}>
-                <span>#{item.tag}</span>
-                <b>{formatDuration(item.seconds)}</b>
-                <div>
-                  <em style={{ width: `${(item.seconds / current.totalSeconds) * 100}%` }} />
-                </div>
-              </div>
-            ))
-          ) : (
-            <p className="quiet-empty">태그가 달린 기록이 없어요.</p>
-          )}
-        </section>
-      </div>
-      <section className="stats-card" aria-label="요일과 시간대">
-        <h2>
-          언제 집중했나 <small>요일 × 시간대</small>
-        </h2>
-        <div className="stats-heat">
-          {current.heat.map((row, weekday) => (
-            <div key={weekday}>
-              <span>{WEEKDAYS[weekday]}</span>
-              {row.map((seconds, hour) => (
-                <i
-                  key={hour}
-                  data-level={level(seconds, heatMax)}
-                  title={`${WEEKDAYS[weekday]} ${hour}시 · ${formatDuration(seconds)}`}
-                />
-              ))}
+              <span className="cell">{hm(project.seconds)}</span>
+              <b className="cell">{Math.round(share * 100)}%</b>
             </div>
-          ))}
-          <div className="stats-heat-axis">
-            <span />
-            {Array.from({ length: 24 }, (_, hour) => (
-              <i key={hour}>{hour % 6 === 0 ? hour : ''}</i>
-            ))}
+          );
+        })}
+      </section>
+      {unit === 'day' && dayView.tasks.length > 0 && (
+        <section className="stats-tasks" aria-label="업무별">
+          <div className="section-header">
+            <h2>업무별</h2>
           </div>
+          {dayView.tasks.map(([id, seconds]) => {
+            const task = data.tasks.find((item) => item.id === id);
+            return (
+              <div className="stats-task" key={id}>
+                <Mark project={projectOf(task?.projectId || '')} />
+                <span className="row-title">{task?.title || '보관한 업무'}</span>
+                <span className="row-end">{span(seconds)}</span>
+              </div>
+            );
+          })}
+        </section>
+      )}
+      <section className="stats-export" aria-label="내보내기">
+        <div className="section-header">
+          <h2>내보내기</h2>
+          <span>스프레드시트 · 스크립트 · AI용</span>
         </div>
-      </section>
-      <section className="stats-card" aria-label="최근 12주">
-        <h2>최근 12주</h2>
-        <div className="stats-grid">
-          {Array.from({ length: gridOffset }, (_, index) => (
-            <i key={`pad${index}`} className="empty" />
-          ))}
-          {grid.map((day) => (
-            <i
-              key={day.day}
-              data-level={level(day.seconds, gridMax)}
-              title={`${day.day} · ${formatDuration(day.seconds)}`}
-            />
-          ))}
-        </div>
-      </section>
-      <section className="stats-card stats-export" aria-label="내보내기">
-        <h2>
-          내보내기 <small>스프레드시트 · 스크립트 · AI용</small>
-        </h2>
-        <p>
+        <p className="view-note">
           이 화면은 사람이 보는 통계예요. 아래 파일은 다른 프로그램이나 AI가 읽기 좋게 만든
           기록이에요.
         </p>
         <div className="stats-export-buttons">
           <button
-            className="secondary"
+            className="button"
             onClick={() => void save(`archive-sessions-${today}.csv`, sessionsCsv(data, startHour))}
           >
-            <FileSpreadsheet size={14} />
             세션 CSV
           </button>
           <button
-            className="secondary"
+            className="button"
             onClick={() =>
               void save(
                 `archive-summary-${today}.json`,
@@ -294,11 +353,10 @@ export default function Stats({
               )
             }
           >
-            <FileJson size={14} />
             AI용 JSON
           </button>
           <button
-            className="secondary"
+            className="button"
             onClick={() => {
               void api.command('export:copy', { text: aiMarkdown(data, data.settings, now) }).then(
                 () => onToast('AI용 요약을 복사했어요.'),
@@ -306,12 +364,10 @@ export default function Stats({
               );
             }}
           >
-            <Copy size={14} />
             AI용 요약 복사
           </button>
         </div>
         <div className="stats-auto">
-          <FolderSync size={15} />
           <span>
             자동 내보내기
             <small>
@@ -320,7 +376,7 @@ export default function Stats({
           </span>
           {data.settings.autoExportDir ? (
             <button
-              className="text-button"
+              className="link"
               onClick={() =>
                 void api
                   .command('settings:update', { autoExportDir: '' })
@@ -331,7 +387,7 @@ export default function Stats({
             </button>
           ) : (
             <button
-              className="text-button"
+              className="link"
               onClick={() =>
                 void api.command('export:pickDir').catch((error) => onError(errors(error)))
               }

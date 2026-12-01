@@ -1,16 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import {
-  ArrowRight,
-  BriefcaseBusiness,
-  Check,
-  ChevronLeft,
-  GraduationCap,
-  LoaderCircle,
-} from 'lucide-react';
 import type { Preferences } from './types';
 import { errors, dayKey, goalCountdown } from './utils';
 import { GuidePage, guidePages } from './UsageGuide';
-import './onboarding.css';
 
 export type WelcomeProfile = {
   username: string;
@@ -20,7 +11,7 @@ export type WelcomeProfile = {
 };
 const steps = [
   '사용자 이름',
-  '사용 방식',
+  '용도',
   '나의 목표',
   '프로젝트 만들기',
   '집중 시간 측정',
@@ -71,23 +62,11 @@ export default function Onboarding({
   }
   return (
     <div className="onboarding-shell">
-      <header className="welcome-titlebar">
-        <span>archive</span>
-        <small>v5</small>
-      </header>
+      <header className="welcome-titlebar" />
       <div className="welcome-layout">
         <aside className="welcome-sidebar">
-          <div className="welcome-mark" />
-          <h1>
-            나의 시간을
-            <br />
-            쌓아가는 공간.
-          </h1>
-          <p>
-            이름을 정하고,
-            <br />
-            나에게 맞는 작업공간을 준비해요.
-          </p>
+          <b className="welcome-brand">archive</b>
+          <p>나의 시간을 쌓아가는 공간.</p>
           <ol aria-label="첫 실행 설정 단계">
             {steps.map((title, index) => (
               <li
@@ -95,9 +74,7 @@ export default function Onboarding({
                 className={index === step ? 'current' : index < step ? 'finished' : ''}
                 aria-current={index === step ? 'step' : undefined}
               >
-                <span>
-                  {index < step ? <Check size={12} /> : String(index + 1).padStart(2, '0')}
-                </span>
+                <span>{String(index + 1).padStart(2, '0')}</span>
                 {title}
               </li>
             ))}
@@ -111,8 +88,7 @@ export default function Onboarding({
         <form className="welcome-form" onSubmit={(event) => void next(event)}>
           <main className="welcome-content" ref={content}>
             <p className="welcome-step">
-              GET STARTED · {String(step + 1).padStart(2, '0')} /{' '}
-              {String(steps.length).padStart(2, '0')}
+              처음 설정 · {step + 1} / {steps.length}
             </p>
             {step === 0 ? (
               <section className="welcome-fields">
@@ -155,18 +131,16 @@ export default function Onboarding({
                     aria-pressed={useMode === 'study'}
                     onClick={() => setUseMode('study')}
                   >
-                    <GraduationCap size={20} />
-                    <strong>공부</strong>
-                    <span>과목과 시험 준비. 분량과 회독을 함께 기록해요.</span>
+                    <strong>공부용</strong>
+                    <span>과목과 시험 준비. 분량·회독·막힘 칸을 함께 보여요.</span>
                   </button>
                   <button
                     type="button"
                     aria-pressed={useMode === 'work'}
                     onClick={() => setUseMode('work')}
                   >
-                    <BriefcaseBusiness size={20} />
-                    <strong>업무</strong>
-                    <span>일과 프로젝트. 마감과 중요도 순으로 정리해요.</span>
+                    <strong>업무용</strong>
+                    <span>일과 프로젝트. 마감순으로 정리하고 공부 칸은 숨겨요.</span>
                   </button>
                 </div>
               </section>
@@ -233,7 +207,7 @@ export default function Onboarding({
                     setStep(step - 1);
                   }}
                 >
-                  <ChevronLeft size={15} />
+                  <span aria-hidden="true">‹ </span>
                   이전
                 </button>
               )}
@@ -254,9 +228,8 @@ export default function Onboarding({
                 className="primary"
                 disabled={busy || !name || (step === 1 && !useMode) || (step === 2 && !goalValid)}
               >
-                {busy ? <LoaderCircle size={15} className="spin" /> : null}
                 {step === steps.length - 1 ? '내 작업공간 열기' : '다음'}
-                <ArrowRight size={15} />
+                <span aria-hidden="true"> ›</span>
               </button>
             </div>
           </footer>

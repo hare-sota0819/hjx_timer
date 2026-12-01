@@ -124,7 +124,8 @@ function exportRecords(store) {
     .map((p) => ({
       id: p.id,
       name: p.isInbox ? '가져온 미분류 업무' : p.name,
-      color: p.color,
+      // Older versions require a colour, so a project without one travels as plain grey.
+      color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : '#808080',
       createdAt: p.createdAt,
       archived: p.archived,
     }));

@@ -1,7 +1,10 @@
 export type Project = {
   id: string;
   name: string;
+  /** '' when no colour was chosen, otherwise #rrggbb. */
   color: string;
+  /** The shape drawn before the project's name. */
+  mark: string;
   createdAt: number;
   archived: boolean;
   isInbox: boolean;
@@ -69,6 +72,7 @@ export type ReminderLink = { listId: string; projectId: string };
 // Study options. The main process fills in defaults, so these are always present in a snapshot.
 export type StudyPreferences = {
   useMode: '' | 'study' | 'work';
+  appearance: 'system' | 'light' | 'dark';
   studyStyle: '' | 'pomodoro' | 'quota' | 'free';
   defaultMode: 'pomo' | 'free';
   defaultMinutes: number;
@@ -150,3 +154,19 @@ declare global {
     focusdesk: API;
   }
 }
+
+/** The window opened over the workspace, if any. */
+export type DialogState =
+  | { type: 'task'; task?: Task; projectId?: string }
+  | { type: 'project'; project?: Project }
+  | { type: 'addSession' }
+  | { type: 'plan'; taskId?: string }
+  | { type: 'planDetail'; plan: Plan }
+  | { type: 'editSession'; session: Session }
+  | { type: 'deleteSession'; session: Session }
+  | { type: 'goal' }
+  | { type: 'settings' }
+  | { type: 'profile' }
+  | { type: 'guide' }
+  | { type: 'schedule'; task: Task }
+  | null;

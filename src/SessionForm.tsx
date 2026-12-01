@@ -1,5 +1,4 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { Clock3, LoaderCircle } from 'lucide-react';
 import type { Session, Snapshot } from './types';
 import { dayKey, duration, errors, recordDay } from './utils';
 
@@ -171,10 +170,7 @@ export default function SessionForm({
         </label>
       </div>
       <div className="manual-session-duration" aria-live="polite">
-        <span>
-          <Clock3 size={15} />
-          집중 시간
-        </span>
+        <span>집중 시간</span>
         <strong>
           {validDates && endedAt > startedAt ? duration((endedAt - startedAt) / 1000) : '—'}
         </strong>
@@ -195,7 +191,7 @@ export default function SessionForm({
           취소
         </button>
         <button className="primary" disabled={busy || !!validation || !hasTask}>
-          {busy && <LoaderCircle className="spin" size={15} />}기록 저장
+          기록 저장
         </button>
       </div>
     </form>

@@ -135,3 +135,24 @@ export function sortTasks<T extends Pick<Task, 'priority' | 'dueDate'>>(
     (a, b) => (order === 'priority' ? b.priority - a.priority : 0) || compareDue(a, b),
   );
 }
+
+/** "1시간 40분", "1시간", "51분": a length of time as it is read aloud. */
+export function span(seconds: number) {
+  const minutes = Math.floor(Math.max(0, seconds) / 60),
+    hours = Math.floor(minutes / 60);
+  if (!hours) return `${minutes}분`;
+  return minutes % 60 ? `${hours}시간 ${minutes % 60}분` : `${hours}시간`;
+}
+/** "1:47": hours and minutes for narrow columns. */
+export function hm(seconds: number) {
+  const minutes = Math.floor(Math.max(0, seconds) / 60);
+  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
+}
+/** "12.05" from a day key. */
+export function shortDay(key: string) {
+  return key.slice(5).replace('-', '.');
+}
+/** "12.05 · D-4" */
+export function dueText(date: string) {
+  return `${shortDay(date)} · ${dueLabel(date)}`;
+}
