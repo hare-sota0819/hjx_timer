@@ -881,6 +881,8 @@ test('study options, timer extras, the day queue, session edits, statistics and 
     // The daily goal is typed in hours and stored in minutes.
     await settings.getByLabel('하루 목표').fill('4');
     await settings.getByLabel('하루 목표').press('Enter');
+    // The floor cannot be higher than the goal, so the goal has to be saved first.
+    await expect.poll(async () => (await snapshot()).settings.dailyGoalTarget).toBe(240);
     await settings.getByLabel('최소선').fill('1.5');
     await settings.getByLabel('최소선').press('Enter');
     await settings.getByRole('button', { name: '타이머와 휴식', exact: true }).click();

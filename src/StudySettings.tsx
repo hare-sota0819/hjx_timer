@@ -284,7 +284,7 @@ export default function StudySettings({
             }
           />
           <HoursSetting
-            key={`floor:${floor}:${goal}`}
+            key={`floor:${floor}`}
             label="최소선"
             minutes={floor}
             max={goal}
