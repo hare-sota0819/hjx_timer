@@ -863,7 +863,7 @@ export function TasksView({
               </button>
               {study &&
                 (t.progressTotal ? (
-                  <span className="amount">
+                  <span className="amount cell-extra">
                     {t.progressDone}/{t.progressTotal}
                     <i>
                       <i
@@ -874,13 +874,13 @@ export function TasksView({
                     </i>
                   </span>
                 ) : (
-                  <span className="quiet">—</span>
+                  <span className="quiet cell-extra">—</span>
                 ))}
               {study &&
                 (t.reviewCount ? (
-                  <span>{t.reviewCount}회독</span>
+                  <span className="cell-extra">{t.reviewCount}회독</span>
                 ) : (
-                  <span className="quiet">—</span>
+                  <span className="quiet cell-extra">—</span>
                 ))}
               {t.dueDate ? (
                 t.dueDate < calendarDay ? (
@@ -891,7 +891,7 @@ export function TasksView({
               ) : (
                 <span className="quiet">마감 없음</span>
               )}
-              <span>{hm(ctx.taskSeconds(t.id))}</span>
+              <span className="cell-extra">{hm(ctx.taskSeconds(t.id))}</span>
               <button
                 className="button small"
                 aria-label={`${t.title} 시작`}
@@ -900,7 +900,7 @@ export function TasksView({
                 시작
               </button>
               <button
-                className="link"
+                className="link cell-extra"
                 aria-label={`${t.title} 수정`}
                 onClick={() => ctx.open({ type: 'task', task: t })}
               >

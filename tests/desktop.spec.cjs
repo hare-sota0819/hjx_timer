@@ -1145,6 +1145,80 @@ test('study options, timer extras, the day queue, session edits, statistics and 
   }
 });
 
+test('a narrow window folds up: the project list becomes a drawer, then workspace and timer take turns', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-narrow-'));
+  testWorkspace(dir);
+  const narrow = await electron.launch({
+    args: [path.resolve('.')],
+    env: { ...process.env, FOCUSDESK_TEST: '1', FOCUSDESK_DATA_DIR: dir },
+  });
+  try {
+    const win = await narrow.firstWindow();
+    await win.waitForLoadState('domcontentloaded');
+    const resize = (width, height) =>
+      narrow.evaluate(
+        ({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setContentSize(...size),
+        [width, height],
+      );
+    const size = () => win.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    // Nothing may be pushed out sideways, in the page or in any of its scrolling parts.
+    const fits = () =>
+      win.evaluate(() =>
+        [
+          document.documentElement,
+          ...document.querySelectorAll('.titlebar, .main-nav, .main-view, .insights'),
+        ].every((element) => element.scrollWidth <= element.clientWidth + 1),
+      );
+    // Under 1040px wide the project list is a drawer; the workspace and the timer stay side by side.
+    await resize(900, 640);
+    await expect.poll(async () => (await size()).width).toBeLessThan(1040);
+    await expect(win.locator('.sidebar')).toBeHidden();
+    await win.getByRole('button', { name: '프로젝트', exact: true }).click();
+    await expect(win.locator('.sidebar')).toBeVisible();
+    await win.locator('.task-tree-row', { hasText: 'Sample task' }).click();
+    await expect(win.locator('.sidebar')).toBeHidden();
+    const panel = win.getByRole('region', { name: '집중 타이머' });
+    await expect(panel).toBeVisible();
+    await expect(win.locator('.day-header h1')).toBeVisible();
+    expect(await fits()).toBe(true);
+    // Under 720px they take turns, switched from the bar at the bottom. A chosen task shows its timer.
+    await resize(380, 560);
+    await expect.poll(async () => (await size()).width).toBeLessThan(420);
+    const small = await size();
+    await expect(panel).toBeVisible();
+    await expect(win.locator('.main-content')).toBeHidden();
+    const start = await panel.getByRole('button', { name: '시작', exact: true }).boundingBox();
+    expect(start.x).toBeGreaterThanOrEqual(0);
+    expect(start.x + start.width).toBeLessThanOrEqual(small.width);
+    expect(await fits()).toBe(true);
+    const turns = win.getByRole('navigation', { name: '화면 전환' });
+    await expect(turns.getByRole('button', { name: '집중 타이머' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await turns.getByRole('button', { name: '작업공간' }).click();
+    await expect(win.locator('.day-header h1')).toBeVisible();
+    await expect(panel).toBeHidden();
+    for (const name of ['모든 업무', '통계', '보관한 업무', '타임라인']) {
+      await win.getByRole('button', { name, exact: true }).click();
+      expect(await fits()).toBe(true);
+    }
+    // Dialogs stay inside the window too.
+    await win.getByRole('button', { name: settingsName, exact: true }).click();
+    const box = await win.getByRole('dialog', { name: settingsName }).boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(small.width);
+    expect(box.y + box.height).toBeLessThanOrEqual(small.height);
+    await win.getByRole('dialog').getByRole('button', { name: '닫기' }).click();
+    await turns.getByRole('button', { name: '집중 타이머' }).click();
+    await expect(panel).toBeVisible();
+    await expect(win.locator('.main-content')).toBeHidden();
+    await win.screenshot({ path: 'test-results/archive-narrow.png' });
+  } finally {
+    await narrow.close();
+  }
+});
+
 test('Windows build hides Apple features, keeps header actions clear of the caption buttons and fits small screens', async () => {
   test.skip(isMac, 'macOS keeps the Apple integration and traffic-light title bar');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-windows-'));

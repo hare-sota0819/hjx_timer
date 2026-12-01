@@ -148,6 +148,9 @@ else {
       app.quit();
     });
 }
+// The layout folds down to a single column, so the window may be made narrow enough to sit
+// beside another app.
+const MIN_SIZE = { width: 360, height: 420 };
 // The window chrome follows the chosen appearance: ink for the caption buttons, paper behind the page.
 const ink = () => (nativeTheme.shouldUseDarkColors ? '#f2f2f2' : '#111111');
 const paper = (panel = false) =>
@@ -245,16 +248,16 @@ function createMain() {
     ? {
         width: 1440,
         height: 960,
-        minWidth: 1000,
-        minHeight: 720,
+        minWidth: MIN_SIZE.width,
+        minHeight: MIN_SIZE.height,
         titleBarStyle: 'hiddenInset',
         trafficLightPosition: { x: 20, y: 20 },
       }
     : {
         width: Math.min(1440, area.width),
         height: Math.min(960, area.height),
-        minWidth: Math.min(1000, area.width),
-        minHeight: Math.min(720, area.height),
+        minWidth: Math.min(MIN_SIZE.width, area.width),
+        minHeight: Math.min(MIN_SIZE.height, area.height),
         titleBarStyle: 'hidden',
         titleBarOverlay: { color: '#00000000', symbolColor: ink(), height: 48 },
         icon: iconFile,

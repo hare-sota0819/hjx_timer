@@ -71,6 +71,8 @@ export default function App() {
     [view, setView] = useState<'timeline' | 'tasks' | 'stats' | 'archive'>('timeline'),
     [busy, setBusy] = useState(false),
     [showPastCompleted, setShowPastCompleted] = useState(false),
+    // In a narrow window the project list is a drawer opened from the header.
+    [showSidebar, setShowSidebar] = useState(false),
     // The session that just ended: its summary stays in the panel until something else starts.
     [finished, setFinished] = useState<Session | null>(null);
   const timerMemory = useRef<{ last: TimerState | null; ended: TimerState | null }>({
@@ -177,6 +179,14 @@ export default function App() {
     media.addEventListener('change', apply);
     return () => media.removeEventListener('change', apply);
   }, [appearance]);
+  useEffect(() => {
+    if (!showSidebar) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowSidebar(false);
+    };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [showSidebar]);
   useAutoExport(isWidget ? null : data);
   async function run<T = unknown>(name: string, payload?: unknown): Promise<T | undefined> {
     try {
@@ -273,6 +283,7 @@ export default function App() {
     if (t.id !== selectedId) setFinished(null);
     setSelectedId(t.id);
     setShowTimer(true);
+    setShowSidebar(false);
     setOpenFolders((old) => new Set([...old, t.projectId]));
   }
   // "시작" in a list: open the task, and start it straight away when nothing else is being timed.
@@ -374,7 +385,10 @@ export default function App() {
     },
     selectTask: (task) => void selectTask(task),
     startTask: (task) => void startTask(task),
-    open: setDialog,
+    open: (next) => {
+      setShowSidebar(false);
+      setDialog(next);
+    },
     run,
     toast: setToast,
     taskSeconds,
@@ -389,8 +403,17 @@ export default function App() {
     ['archive', '보관한 업무'],
   ];
   return (
-    <div className={`desktop-app${showTimer ? '' : ' panel-closed'}`}>
+    <div
+      className={`desktop-app${showTimer ? '' : ' panel-closed'}${showSidebar ? ' sidebar-open' : ''}`}
+    >
       <header className="titlebar">
+        <button
+          className="button small sidebar-toggle"
+          aria-expanded={showSidebar}
+          onClick={() => setShowSidebar(!showSidebar)}
+        >
+          프로젝트
+        </button>
         <button
           className="workspace-name"
           aria-label="사용자 명 수정"
@@ -434,7 +457,7 @@ export default function App() {
             </button>
           )}
           <button
-            className="button small"
+            className="button small mini-button"
             title="항상 위에 떠 있는 작은 타이머"
             onClick={() => void run('widget:show')}
           >
@@ -462,6 +485,11 @@ export default function App() {
             return next;
           })
         }
+      />
+      <button
+        className="sidebar-backdrop"
+        aria-label="프로젝트 목록 닫기"
+        onClick={() => setShowSidebar(false)}
       />
       <main className="main-content">
         <nav className="main-nav" aria-label="화면">
@@ -615,6 +643,25 @@ export default function App() {
           집중 타이머 열기{current ? ` · ${chip}` : ''}
         </button>
       )}
+      {/* In a single-column window the workspace and the timer take turns; this is the switch. */}
+      <nav className="fold-switch" aria-label="화면 전환">
+        <button aria-pressed={!(showTimer && selected)} onClick={() => setShowTimer(false)}>
+          작업공간
+        </button>
+        <button
+          aria-pressed={!!(showTimer && selected)}
+          disabled={!selected}
+          title={selected ? undefined : '업무를 선택하면 열려요'}
+          onClick={() => setShowTimer(true)}
+        >
+          집중 타이머
+          {current && (
+            <b className={`chip ${current.status === 'running' ? 'chip-fill' : 'chip-line'}`}>
+              {chip}
+            </b>
+          )}
+        </button>
+      </nav>
       {error && (
         <div className="error-banner" role="alert">
           <span>{error}</span>
