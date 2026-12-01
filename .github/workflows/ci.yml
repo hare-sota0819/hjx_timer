@@ -61,6 +61,17 @@ jobs:
         env:
           ELECTRON_DISABLE_SANDBOX: 1
 
+      # A pull request can be tried before it is merged: the build that just passed the
+      # tests is kept for a week under the run's "Artifacts".
+      - name: Keep the Windows build for preview
+        if: runner.os == 'Windows' && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: archive-windows-preview
+          path: release/archive-win32-x64/
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Keep traces and screenshots of failed desktop tests
         if: failure()
         uses: actions/upload-artifact@v7
