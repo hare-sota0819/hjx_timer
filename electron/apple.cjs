@@ -136,7 +136,7 @@ class AppleBridge {
       if (prefs.reminderListId) {
         let projectId = this.store.getSetting('reminderProjectId');
         if (!this.store.projects().some((p) => p.id === projectId && !p.archived)) {
-          projectId = this.store.addProject({ name: '미리알림', color: '#92b7a0' }).id;
+          projectId = this.store.addProject({ name: '미리알림' }).id;
           this.store.setSetting('reminderProjectId', projectId);
         }
         routes.push({ listId: prefs.reminderListId, projectId });

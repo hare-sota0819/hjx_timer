@@ -43,6 +43,40 @@ function createExtras({
       hour12: false,
     });
   const prefs = () => withDefaults(store.getSetting('preferences', {}));
+  const pad = (value) => String(value).padStart(2, '0');
+  // The record day, as the renderer counts it: hours before the day start belong to the day before.
+  const today = () => {
+    const date = new Date(now() - prefs().dayStartHour * 3600000);
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  };
+  // The first unfinished task in today's queue that is not the one being timed.
+  function nextQueued(skip = '') {
+    const p = prefs(),
+      day = today(),
+      projects = new Map(store.projects().map((project) => [project.id, project]));
+    return store
+      .tasks()
+      .filter(
+        (task) =>
+          !task.archived &&
+          !task.completed &&
+          task.id !== timer.state?.taskId &&
+          task.id !== skip &&
+          projects.get(task.projectId) &&
+          !projects.get(task.projectId).archived &&
+          (task.queueDay === day ||
+            (p.queueCarryOver && !!task.queueDay && task.queueDay < day && task.priority > 0)),
+      )
+      .sort((a, b) => a.queuedAt - b.queuedAt)[0];
+  }
+  function startNext(skip = '') {
+    const task = nextQueued(skip);
+    if (!task) throw new Error('오늘 큐에 남은 업무가 없어요.');
+    const p = prefs();
+    if (timer.state) stopSession();
+    clearBreak();
+    return timer.start(task.id, p.defaultMode, p.defaultMinutes);
+  }
 
   function onSessionEnd(session, { completed = false } = {}) {
     const p = prefs();
@@ -193,6 +227,11 @@ function createExtras({
       case 'break:skip':
         clearBreak();
         return { result: null };
+      case 'queue:order':
+        store.setQueueOrder(p.ids);
+        return { result: null };
+      case 'queue:next':
+        return { result: startNext(String(p.skip || '')) };
       case 'session:update':
         return { result: store.updateSessionTimes(String(p.id || ''), p.startedAt, p.endedAt) };
       case 'task:extras':
@@ -258,6 +297,8 @@ function createExtras({
     tick,
     snapshot,
     applyPrefs,
+    nextQueued,
+    startNext,
     command,
     dispose: () => {
       if (!testing) globalShortcut.unregisterAll();

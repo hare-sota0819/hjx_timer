@@ -1,0 +1,551 @@
+import { useState } from 'react';
+import type { Session, Task } from './types';
+import type { Ctx } from './Workspace';
+import { isMac } from './platform';
+import { Importance, Mark, Segmented, Stuck, TimerDigits } from './ui';
+import { dayQueue } from './queue';
+import {
+  clock,
+  countdownStep,
+  completionDay,
+  dueText,
+  duration,
+  shortDay,
+  span,
+  timeOf,
+} from './utils';
+
+/** The right-hand panel: one task, its clock, and what is left of it. */
+export default function TimerPanel({
+  ctx,
+  task,
+  mode,
+  setMode,
+  minutes,
+  setMinutes,
+  validMinutes,
+  seconds,
+  target,
+  busy,
+  finished,
+  clearFinished,
+  toggleTimer,
+  switchAndStart,
+  startNext,
+  collapse,
+  onTag,
+  showTasks,
+}: {
+  ctx: Ctx;
+  task: Task;
+  mode: 'pomo' | 'free';
+  setMode: (mode: 'pomo' | 'free') => void;
+  minutes: string;
+  setMinutes: (minutes: string) => void;
+  validMinutes: boolean;
+  /** Remaining seconds of a pomodoro, or elapsed seconds of a free session. */
+  seconds: number;
+  target: number;
+  busy: boolean;
+  /** The session that just ended, while its summary is still showing. */
+  finished: Session | null;
+  clearFinished: () => void;
+  toggleTimer: () => void;
+  switchAndStart: () => void;
+  startNext: () => void;
+  collapse: () => void;
+  onTag: (tag: string) => void;
+  showTasks: () => void;
+}) {
+  const { data, current, today, run } = ctx;
+  const settings = data.settings,
+    project = ctx.project(task),
+    study = settings.useMode !== 'work';
+  const own = current?.taskId === task.id,
+    other = !!current && !own,
+    otherTask = other ? data.tasks.find((t) => t.id === current.taskId) : undefined;
+  const [stepTitle, setStepTitle] = useState('');
+  const extras = (patch: Record<string, unknown>) =>
+    void run('task:extras', { id: task.id, ...patch });
+  const queue = dayQueue(data, today, today),
+    queued = queue.some((t) => t.id === task.id),
+    // "Next" always means moving on from the task on screen.
+    next = queue.find((t) => !t.completed && t.id !== task.id && t.id !== current?.taskId);
+  const summary = finished && finished.taskId === task.id && !current ? finished : null;
+
+  const step = countdownStep(seconds, target),
+    display = settings.clockDisplay;
+  const digits =
+    display === 'hidden'
+      ? '· · ·'
+      : clock(
+          mode === 'pomo'
+            ? display === 'elapsed'
+              ? target - step.remaining
+              : step.remaining
+            : seconds,
+        );
+  const caption = !own ? (
+    '시작 전'
+  ) : current.status === 'paused' ? (
+    <>
+      <b>일시정지</b> <span className="quiet">· 멈춘 시간은 기록에서 빠져요</span>
+    </>
+  ) : display === 'hidden' ? (
+    '숫자 숨김 · 측정 중'
+  ) : current.overtimeFrom ? (
+    `목표 ${Math.round(current.overtimeFrom / 60)}분 넘김 · 계속 측정 중`
+  ) : mode === 'pomo' ? (
+    `뽀모도로 ${Math.round(target / 60)}분 중 ${display === 'elapsed' ? '지난 시간' : '남은 시간'}`
+  ) : (
+    `경과 시간 · ${settings.freeCapMinutes ? `${settings.freeCapMinutes}분에 알림` : '제한 없음'}`
+  );
+
+  const head = (
+    <>
+      <div className="timer-panel-top">
+        <Mark project={project} />
+        <span>
+          {ctx.projectName(task)}
+          {task.dueDate &&
+            !task.completed &&
+            ` · ${dueText(task.dueDate).replace(' · ', ' 마감 · ')}`}
+        </span>
+        <button className="link push" aria-label="타이머 접기" onClick={collapse}>
+          접기
+        </button>
+      </div>
+      <div className="timer-task-name">
+        <h2 className={task.completed ? 'struck' : ''} title={task.title}>
+          {task.title}
+        </h2>
+        {task.completed ? <b>완료</b> : <Importance task={task} />}
+        {!task.completed && task.stuck && <Stuck />}
+        <button
+          className="link push"
+          aria-label="선택한 업무 수정"
+          onClick={() => ctx.open({ type: 'task', task })}
+        >
+          수정
+        </button>
+      </div>
+      {(task.tags.length > 0 || task.reminderId) && (
+        <div className="tags">
+          {task.tags.map((tag) => (
+            <button key={tag} title="누르면 이 태그로 검색" onClick={() => onTag(tag)}>
+              #{tag}
+            </button>
+          ))}
+          {task.reminderId && (
+            <span className="linked-label push">
+              미리알림 연결됨{task.dirty ? ' · 변경 대기' : ''}
+            </span>
+          )}
+        </div>
+      )}
+    </>
+  );
+
+  if (task.completed)
+    return (
+      <section className="timer-panel" aria-label="집중 타이머">
+        {head}
+        <p className="timer-info">
+          {completionDay(task) ? `${shortDay(completionDay(task))} 완료 · ` : ''}누적{' '}
+          {span(ctx.taskSeconds(task.id))}
+          {study && task.progressTotal > 0 && ` · ${task.progressDone}/${task.progressTotal}`}
+          {study && task.reviewCount > 0 && ` · ${task.reviewCount}회독`}
+        </p>
+        <div className="timer-buttons">
+          <button className="button primary large" disabled>
+            시작
+          </button>
+          <button
+            className="button large side wide"
+            disabled={busy}
+            onClick={() => void run('task:complete', { id: task.id, completed: false })}
+          >
+            완료 취소
+          </button>
+        </div>
+        {task.notes && <p className="task-notes">메모 · {task.notes}</p>}
+      </section>
+    );
+
+  const rest = data.rest,
+    pending = data.pendingRest;
+  return (
+    <section className="timer-panel" aria-label="집중 타이머">
+      {head}
+      {rest && (
+        <div className="panel-strip rest-banner" role="status">
+          <b className="chip chip-fill">
+            {clock(Math.max(0, rest.remainingSeconds - (ctx.now - rest.serverNow) / 1000))}
+          </b>
+          <span>{rest.long ? '긴 휴식' : '휴식'} 중 · 끝나면 알려 드려요</span>
+          <button className="link" onClick={() => void run('break:skip')}>
+            건너뛰기
+          </button>
+        </div>
+      )}
+      {!rest && pending && (
+        <div className="panel-strip rest-banner" role="status">
+          <span>
+            {pending.long ? '긴 휴식' : '휴식'} {Math.round(pending.seconds / 60)}분
+          </span>
+          <button className="link" aria-label="휴식 시작" onClick={() => void run('break:start')}>
+            휴식 시작
+          </button>
+          <button
+            className="link"
+            aria-label="휴식 건너뛰기"
+            onClick={() => void run('break:skip')}
+          >
+            건너뛰기
+          </button>
+        </div>
+      )}
+      {summary ? (
+        <>
+          <TimerDigits
+            text={clock(
+              summary.mode === 'pomo'
+                ? Math.max(0, summary.targetSeconds - summary.seconds)
+                : summary.seconds,
+            )}
+          />
+          <p className="timer-caption">
+            <b>
+              {summary.seconds < 60 ? duration(summary.seconds) : span(summary.seconds)} 집중을
+              기록했어요
+            </b>{' '}
+            <span className="quiet">
+              · {timeOf(summary.startedAt)}–{timeOf(summary.endedAt)}
+            </span>
+          </p>
+          {study && task.progressTotal > 0 && (
+            <label className="panel-strip progress-ask">
+              <span>어디까지 했나요?</span>
+              <input
+                aria-label="끝낸 분량"
+                inputMode="numeric"
+                key={`${task.id}:${task.progressDone}`}
+                defaultValue={task.progressDone}
+                onBlur={(event) => {
+                  const done = Math.min(
+                    task.progressTotal,
+                    Number(event.target.value.replace(/\D/g, '')) || 0,
+                  );
+                  if (done !== task.progressDone) extras({ progressDone: done });
+                  else event.target.value = String(done);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') event.currentTarget.blur();
+                }}
+              />
+              <span>/ {task.progressTotal}</span>
+            </label>
+          )}
+          {next && (
+            <>
+              <p className="next-label">오늘 큐 다음 업무</p>
+              <div className="next-task">
+                <Mark project={ctx.project(next)} />
+                <b className="row-title">{next.title}</b>
+                <Importance task={next} />
+                {next.stuck && <Stuck />}
+              </div>
+            </>
+          )}
+          <div className="timer-buttons">
+            {next ? (
+              <button className="button primary large" disabled={busy} onClick={startNext}>
+                다음 업무 시작
+              </button>
+            ) : (
+              <button className="button primary large" onClick={showTasks}>
+                업무 고르기
+              </button>
+            )}
+            <button
+              className="button large side wide"
+              disabled={busy || (mode === 'pomo' && !validMinutes)}
+              onClick={toggleTimer}
+            >
+              {mode === 'pomo' && validMinutes ? `${Number(minutes)}분 ` : ''}한 번 더
+            </button>
+          </div>
+          <button className="link back-to-timer" onClick={clearFinished}>
+            시간·방식 바꿔서 시작하기
+          </button>
+        </>
+      ) : other ? (
+        <>
+          <button
+            className="panel-strip running-elsewhere"
+            onClick={() => otherTask && ctx.selectTask(otherTask)}
+          >
+            <b className={`chip ${current.status === 'running' ? 'chip-fill' : 'chip-line'}`}>
+              {ctx.chip}
+            </b>
+            <span>
+              지금 “{otherTask?.title || '다른 업무'}”{' '}
+              {current.status === 'running' ? '측정 중' : '일시정지'}
+            </span>
+            <u>가기</u>
+          </button>
+          <TimerDigits text={digits} muted />
+          <div className="timer-buttons">
+            <button
+              className="button primary large"
+              disabled={busy || (mode === 'pomo' && !validMinutes)}
+              onClick={switchAndStart}
+            >
+              이 업무로 전환해 시작
+            </button>
+          </div>
+          <p className="timer-hint">
+            전환하면 지금 재던 기록을 저장하고 이 업무를 {mode === 'pomo' ? `${minutes}분 ` : ''}
+            {mode === 'pomo' ? '뽀모도로' : '자율 측정'}로 시작해요.
+          </p>
+        </>
+      ) : (
+        <>
+          <Segmented
+            label="측정 모드"
+            className="mode-toggle"
+            value={mode}
+            disabled={own}
+            options={[
+              ['pomo', '뽀모도로'],
+              ['free', '자율 측정'],
+            ]}
+            onChange={setMode}
+          />
+          {mode === 'pomo' && (
+            <div className="duration-control">
+              <label htmlFor="session-minutes">이번 세션</label>
+              <input
+                id="session-minutes"
+                aria-label="집중 시간 (분)"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={3}
+                value={own ? Math.round(current.targetSeconds / 60) : minutes}
+                disabled={own}
+                onChange={(e) => {
+                  if (/^\d{0,3}$/.test(e.target.value)) setMinutes(e.target.value);
+                }}
+              />
+              <span>{own ? '분 · 진행 중에는 잠김' : '분 (1–240분)'}</span>
+              {!own && !validMinutes && (
+                <small className="field-error">1–240분으로 입력해 주세요.</small>
+              )}
+            </div>
+          )}
+          <TimerDigits
+            text={digits}
+            muted={own && current.status === 'paused'}
+            remaining={mode === 'pomo' ? step.remaining : undefined}
+          />
+          <p className="timer-caption">{caption}</p>
+          <div className="timer-buttons">
+            <button
+              className="button primary large"
+              disabled={busy || (mode === 'pomo' && !own && !validMinutes)}
+              onClick={toggleTimer}
+            >
+              {own ? (current.status === 'running' ? '일시정지' : '계속') : '시작'}
+            </button>
+            <button
+              className="button large side"
+              aria-label="세션 종료"
+              disabled={!own || busy}
+              onClick={() => void run('timer:stop')}
+            >
+              종료
+            </button>
+            {mode === 'pomo' && (
+              <button
+                className="button large side"
+                aria-label="5분 연장"
+                disabled={!own || busy}
+                onClick={() => void run('timer:extend', { minutes: 5 })}
+              >
+                +5분
+              </button>
+            )}
+          </div>
+          {!own && (
+            <p className="timer-hint">
+              {mode === 'pomo'
+                ? '끝나면 알려 드려요. 일시정지한 시간은 기록에서 빠져요.'
+                : '끝낼 때까지 재요. 일시정지한 시간은 기록에서 빠져요.'}
+            </p>
+          )}
+        </>
+      )}
+      <div className="task-total">
+        <span>이 업무 오늘 {span(ctx.dayTaskSeconds(task.id))}</span>
+        <span>누적 {span(ctx.taskSeconds(task.id))}</span>
+      </div>
+      {study && (
+        <div className="task-progress" aria-label="업무 진행">
+          <div>
+            <small>분량</small>
+            <span className="stepper">
+              <button
+                aria-label="분량 하나 줄이기"
+                disabled={task.progressDone <= 0}
+                onClick={() => extras({ progressStep: -1 })}
+              >
+                −
+              </button>
+              <b>{task.progressDone}</b>
+              <i>/</i>
+              <input
+                aria-label="전체 분량"
+                inputMode="numeric"
+                key={`${task.id}:${task.progressTotal}`}
+                defaultValue={task.progressTotal || ''}
+                placeholder="전체"
+                onBlur={(event) => {
+                  const total = Number(event.target.value.replace(/\D/g, '')) || 0;
+                  if (total !== task.progressTotal)
+                    extras({ progressTotal: Math.min(100000, total) });
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') event.currentTarget.blur();
+                }}
+              />
+              <button
+                aria-label="분량 하나 늘리기"
+                disabled={!!task.progressTotal && task.progressDone >= task.progressTotal}
+                onClick={() => extras({ progressStep: 1 })}
+              >
+                +
+              </button>
+            </span>
+          </div>
+          <div>
+            <small>회독</small>
+            <span className="stepper">
+              <button
+                aria-label="회독 하나 줄이기"
+                disabled={task.reviewCount <= 0}
+                onClick={() => extras({ reviewStep: -1 })}
+              >
+                −
+              </button>
+              <b>{task.reviewCount}회독</b>
+              <button aria-label="회독 하나 늘리기" onClick={() => extras({ reviewStep: 1 })}>
+                +
+              </button>
+            </span>
+          </div>
+          <button
+            className="stuck-toggle"
+            aria-label="막힘"
+            aria-pressed={task.stuck}
+            onClick={() => extras({ stuck: !task.stuck })}
+          >
+            <small>막힘</small>
+            <span>
+              <i className={`box${task.stuck ? ' on' : ''}`} />
+              {task.stuck ? '표시됨' : '표시'}
+            </span>
+          </button>
+        </div>
+      )}
+      <div className="task-steps" role="group" aria-label="업무 단계">
+        <div className="task-steps-heading">
+          <span>단계 나누기</span>
+          <span>
+            {task.steps.filter((item) => item.done).length} / {task.steps.length}
+          </span>
+        </div>
+        {task.steps.map((item) => (
+          <div className={`task-step${item.done ? ' done' : ''}`} key={item.id}>
+            <button
+              role="checkbox"
+              aria-checked={item.done}
+              aria-label={`${item.title} ${item.done ? '완료 취소' : '완료'}`}
+              onClick={() => extras({ toggleStep: item.id })}
+            >
+              <i className={`box${item.done ? ' on' : ''}`} />
+              <span>{item.title}</span>
+            </button>
+            <button
+              className="step-remove"
+              aria-label={`${item.title} 단계 삭제`}
+              onClick={() => extras({ removeStep: item.id })}
+            >
+              ×
+            </button>
+          </div>
+        ))}
+        {task.steps.length < 30 && (
+          <input
+            aria-label="단계 추가"
+            placeholder="+ 단계 추가"
+            maxLength={200}
+            value={stepTitle}
+            onChange={(event) => setStepTitle(event.target.value)}
+            onKeyDown={(event) => {
+              const title = stepTitle.trim();
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing && title) {
+                setStepTitle('');
+                extras({ addStep: title });
+              }
+            }}
+          />
+        )}
+      </div>
+      {task.notes && (
+        <p className="task-notes" title={task.notes}>
+          메모 · {task.notes}
+        </p>
+      )}
+      <div className="timer-task-actions">
+        <button
+          className="button"
+          onClick={() => {
+            extras({ queueDay: queued ? '' : today });
+            if (!queued) ctx.toast('오늘 큐에 담았어요.');
+          }}
+        >
+          {queued ? '오늘 큐에서 빼기' : '오늘 큐에 담기'}
+        </button>
+        <button className="button" disabled={busy || !next} onClick={startNext}>
+          다음 업무 시작
+        </button>
+        <button
+          className="button quiet"
+          disabled={busy}
+          onClick={() => void run('task:complete', { id: task.id, completed: true })}
+        >
+          업무 완료
+        </button>
+        {isMac ? (
+          <button className="button quiet" onClick={() => ctx.open({ type: 'schedule', task })}>
+            작업 시간 예약
+          </button>
+        ) : (
+          <button
+            className="button quiet"
+            onClick={() => ctx.open({ type: 'plan', taskId: task.id })}
+          >
+            시간 계획
+          </button>
+        )}
+      </div>
+      {task.postponed > 0 && (
+        <p className="timer-hint">
+          {task.queueDay > today ? `${shortDay(task.queueDay)} 큐로 미뤄 둔 업무예요 · ` : ''}
+          {task.postponed}번 미룸
+        </p>
+      )}
+    </section>
+  );
+}

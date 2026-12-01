@@ -1,5 +1,4 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { CalendarDays, LoaderCircle } from 'lucide-react';
 import type { Snapshot } from './types';
 import { dayKey, duration, errors, fromDay, recordDay } from './utils';
 
@@ -138,10 +137,7 @@ export default function PlanForm({
         </select>
       </label>
       <div className="manual-session-duration" aria-live="polite">
-        <span>
-          <CalendarDays size={15} />
-          계획한 시간
-        </span>
+        <span>계획한 시간</span>
         <strong>
           {Number.isFinite(startAt)
             ? `${timeText(startAt)} – ${timeText(endAt)} · ${duration(minutes * 60)}`
@@ -163,7 +159,6 @@ export default function PlanForm({
           취소
         </button>
         <button className="primary" disabled={busy || !valid}>
-          {busy && <LoaderCircle className="spin" size={15} />}
           계획 저장
         </button>
       </div>

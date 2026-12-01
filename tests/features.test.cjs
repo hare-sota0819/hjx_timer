@@ -878,3 +878,113 @@ test('exports list the time plans for the coming week', async () => {
     [],
   );
 });
+
+test('projects carry a shape mark; colour is optional', () => {
+  const store = new Store(':memory:', { seed: false });
+  const first = store.addProject({ name: 'One' }),
+    second = store.addProject({ name: 'Two' }),
+    chosen = store.addProject({ name: 'Three', color: '#398ad6', mark: 'diamond' });
+  assert.equal(first.color, '');
+  // Each new project takes the first shape not in use yet.
+  assert.equal(first.mark, 'square');
+  assert.equal(second.mark, 'circle');
+  assert.deepEqual([chosen.mark, chosen.color], ['diamond', '#398ad6']);
+  store.updateProject(first.id, { name: 'One', color: '#cd605a', mark: 'circleOutline' });
+  // An unknown shape keeps the one already saved.
+  store.updateProject(second.id, { name: 'Two renamed', color: '', mark: 'star' });
+  // Projects made in the same millisecond have no fixed order, so they are read by name.
+  const byName = () => Object.fromEntries(store.projects().map((p) => [p.name, [p.mark, p.color]]));
+  assert.deepEqual(byName(), {
+    One: ['circleOutline', '#cd605a'],
+    'Two renamed': ['circle', ''],
+    Three: ['diamond', '#398ad6'],
+  });
+  // Projects saved before marks existed are given one when read, a different one each.
+  store.db.prepare("UPDATE projects SET mark=''").run();
+  assert.deepEqual(
+    store
+      .projects()
+      .map((p) => p.mark)
+      .sort(),
+    ['circle', 'square', 'triangle'],
+  );
+});
+
+test("today's queue keeps the order it is given", () => {
+  const f = fixture();
+  const second = f.store.addTask({ projectId: f.project.id, title: 'Second' }),
+    third = f.store.addTask({ projectId: f.project.id, title: 'Third' });
+  for (const task of [f.task, second, third])
+    f.store.updateTaskExtras(task.id, { queueDay: '2026-12-01' });
+  f.store.setQueueOrder([third.id, f.task.id, second.id]);
+  const order = () =>
+    f.store
+      .tasks()
+      .filter((task) => task.queueDay)
+      .sort((a, b) => a.queuedAt - b.queuedAt)
+      .map((task) => task.title);
+  assert.deepEqual(order(), ['Third', 'Task', 'Second']);
+  assert.throws(() => f.store.setQueueOrder([third.id, third.id]), /진행 정보/);
+  const loose = f.store.addTask({ projectId: f.project.id, title: 'Not queued' });
+  assert.throws(() => f.store.setQueueOrder([loose.id]), /업무를 찾을 수 없어요/);
+  assert.deepEqual(order(), ['Third', 'Task', 'Second']);
+});
+
+test('the next queued task skips finished work, the task on screen and optional leftovers', async () => {
+  const f = extrasFixture({ defaultMode: 'pomo', defaultMinutes: 25 });
+  const day = (offset = 0) => {
+    const date = new Date(f.now() + offset * 86400000);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  };
+  const second = f.store.addTask({ projectId: f.project.id, title: 'Second' }),
+    optional = f.store.addTask({ projectId: f.project.id, title: 'Optional' });
+  f.store.updateTaskExtras(f.task.id, { queueDay: day() });
+  f.store.updateTaskExtras(second.id, { queueDay: day() });
+  // Left over from yesterday: an optional task is dropped, not carried into today.
+  f.store.updateTaskExtras(optional.id, { queueDay: day(-1), priority: 0 });
+  f.store.setQueueOrder([f.task.id, second.id, optional.id]);
+  assert.equal(f.extras.nextQueued().id, f.task.id);
+  assert.equal(f.extras.nextQueued(f.task.id).id, second.id);
+  const started = (await f.extras.command('queue:next', { skip: f.task.id })).result;
+  assert.equal(f.timer.state.taskId, second.id);
+  assert.equal(started.taskId ?? f.timer.state.taskId, second.id);
+  assert.equal(f.timer.state.mode, 'pomo');
+  // The task being timed is never offered as its own next task.
+  assert.equal(f.extras.nextQueued(f.task.id), undefined);
+  f.timer.stop();
+  f.store.updateTask(second.id, { completed: true });
+  await assert.rejects(f.extras.command('queue:next', { skip: f.task.id }), /남은 업무가 없어요/);
+});
+
+test('appearance follows the system unless light or dark is chosen', () => {
+  assert.equal(withDefaults({}).appearance, 'system');
+  assert.deepEqual(pickPreferences({ appearance: 'dark' }), { appearance: 'dark' });
+  assert.throws(() => pickPreferences({ appearance: 'sepia' }));
+});
+
+test('moving records keeps a project mark and the absence of a colour', () => {
+  const { exportRecords, importRecords, previewRecords } = require('../electron/records.cjs');
+  const from = fixture();
+  const plain = from.store.addProject({ name: 'Plain', mark: 'triangle' });
+  const task = from.store.addTask({ projectId: plain.id, title: 'Moved' });
+  from.timer.start(task.id, 'free');
+  from.advance(120000);
+  from.timer.stop();
+  const doc = JSON.parse(JSON.stringify(exportRecords(from.store)));
+  // Versions without marks still read the file: a colour is always present.
+  assert.deepEqual(
+    doc.projects.map((p) => [p.name, p.color, p.colorless, p.mark]),
+    [['Plain', '#808080', true, 'triangle']],
+  );
+  const to = new Store(':memory:', { seed: false });
+  const preview = previewRecords(to.store ?? to, doc);
+  importRecords(
+    to,
+    doc,
+    preview.tasks.map((item) => ({ sourceTaskId: item.sourceTaskId ?? item.id, targetTaskId: '' })),
+  );
+  assert.deepEqual(
+    to.projects().map((p) => [p.name, p.color, p.mark]),
+    [['Plain', '', 'triangle']],
+  );
+});

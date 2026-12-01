@@ -40,6 +40,8 @@ function validateRecords(doc) {
     if (
       !string(p.name, 100) ||
       !/^#[0-9a-f]{6}$/i.test(p.color) ||
+      (p.mark !== undefined && !string(p.mark, 20)) ||
+      (p.colorless !== undefined && typeof p.colorless !== 'boolean') ||
       !timestamp(p.createdAt) ||
       typeof p.archived !== 'boolean'
     )
@@ -124,7 +126,10 @@ function exportRecords(store) {
     .map((p) => ({
       id: p.id,
       name: p.isInbox ? '가져온 미분류 업무' : p.name,
-      color: p.color,
+      // Older versions require a colour, so a project without one travels as plain grey and says so.
+      color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : '#808080',
+      ...(p.color ? {} : { colorless: true }),
+      mark: p.mark,
       createdAt: p.createdAt,
       archived: p.archived,
     }));
@@ -250,8 +255,17 @@ function importRecords(store, input, mappings) {
           if (!project) {
             project = { ...source };
             store.db
-              .prepare('INSERT INTO projects(id,name,color,createdAt,archived) VALUES(?,?,?,?,?)')
-              .run(project.id, project.name, project.color, project.createdAt, +project.archived);
+              .prepare(
+                'INSERT INTO projects(id,name,color,createdAt,archived,mark) VALUES(?,?,?,?,?,?)',
+              )
+              .run(
+                project.id,
+                project.name,
+                project.colorless ? '' : project.color.toLowerCase(),
+                project.createdAt,
+                +project.archived,
+                typeof project.mark === 'string' ? project.mark : '',
+              );
             newProjects.set(source.id, project);
             stats.createdProjects++;
           }

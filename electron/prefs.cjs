@@ -3,6 +3,8 @@
 const SPEC = {
   // What the app is used for. Empty on installs from before the question existed; treated as study.
   useMode: { type: 'enum', values: ['', 'study', 'work'], fallback: '' },
+  // Light, dark, or whatever the operating system is set to.
+  appearance: { type: 'enum', values: ['system', 'light', 'dark'], fallback: 'system' },
   studyStyle: { type: 'enum', values: ['', 'pomodoro', 'quota', 'free'], fallback: '' },
   defaultMode: { type: 'enum', values: ['pomo', 'free'], fallback: 'pomo' },
   defaultMinutes: { type: 'int', min: 1, max: 240, fallback: 30 },
