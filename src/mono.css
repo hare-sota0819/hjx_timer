@@ -2716,9 +2716,18 @@ button.panel-strip:hover .chip-fill {
     flex-wrap: wrap;
   }
 }
+/* The header keeps its three buttons however narrow the window gets: the goal goes first,
+   then the buttons tighten, and last the name gives way. */
 @media (max-width: 519px) {
-  .goal-button,
-  .mini-button {
+  .goal-button {
+    display: none;
+  }
+  .titlebar .button.small {
+    padding: 0 6px;
+  }
+}
+@media (max-width: 419px) {
+  .workspace-name {
     display: none;
   }
 }

@@ -1190,6 +1190,15 @@ test('a narrow window folds up: the project list becomes a drawer, then workspac
     const start = await panel.getByRole('button', { name: '시작', exact: true }).boundingBox();
     expect(start.x).toBeGreaterThanOrEqual(0);
     expect(start.x + start.width).toBeLessThanOrEqual(small.width);
+    // The header's buttons all stay, clear of the window controls.
+    for (const name of ['프로젝트', '미니 타이머', settingsName]) {
+      const button = await win
+        .locator('.titlebar')
+        .getByRole('button', { name, exact: true })
+        .boundingBox();
+      expect(button.x).toBeGreaterThanOrEqual(0);
+      expect(button.x + button.width).toBeLessThanOrEqual(small.width - (isMac ? 0 : 138));
+    }
     expect(await fits()).toBe(true);
     const turns = win.getByRole('navigation', { name: '화면 전환' });
     await expect(turns.getByRole('button', { name: '집중 타이머' })).toHaveAttribute(
