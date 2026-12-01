@@ -40,6 +40,7 @@ export type Ctx = {
   startTask: (task: Task) => void;
   open: (dialog: DialogState) => void;
   run: Run;
+  toast: (message: string) => void;
   taskSeconds: (id: string) => number;
   dayTaskSeconds: (id: string) => number;
   projectSeconds: (id: string) => number;
@@ -583,7 +584,7 @@ export function DayRecords({
           </button>
         </div>
         {current && liveSeconds > 0 && (
-          <div className="session-row live">
+          <div className="session-live">
             <button className="session-open" onClick={() => liveTask && ctx.selectTask(liveTask)}>
               <b>{timeOf(current.startedAt)}–지금</b>
               <Mark project={ctx.project(liveTask)} />

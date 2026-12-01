@@ -1,7 +1,7 @@
 {
   "name": "archive",
   "productName": "archive",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "A local-first desktop workspace for projects and focus sessions, with Apple reminders on macOS.",
   "main": "electron/main.cjs",

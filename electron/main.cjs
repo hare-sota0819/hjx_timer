@@ -415,7 +415,7 @@ function updateTray() {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: 'archive 열기', click: showMain },
-      { label: '플로팅 위젯', click: showWidget },
+      { label: '미니 타이머', click: showWidget },
       { type: 'separator' },
       {
         label: t?.status === 'running' ? '일시정지' : '계속하기',

@@ -10,7 +10,6 @@ import {
   completionDay,
   dueText,
   duration,
-  hm,
   shortDay,
   span,
   timeOf,
@@ -81,7 +80,7 @@ export default function TimerPanel({
       ? '· · ·'
       : clock(
           mode === 'pomo'
-            ? display === 'elapsed' && own
+            ? display === 'elapsed'
               ? target - step.remaining
               : step.remaining
             : seconds,
@@ -509,7 +508,13 @@ export default function TimerPanel({
         </p>
       )}
       <div className="timer-task-actions">
-        <button className="button" onClick={() => extras({ queueDay: queued ? '' : today })}>
+        <button
+          className="button"
+          onClick={() => {
+            extras({ queueDay: queued ? '' : today });
+            if (!queued) ctx.toast('오늘 큐에 담았어요.');
+          }}
+        >
           {queued ? '오늘 큐에서 빼기' : '오늘 큐에 담기'}
         </button>
         <button className="button" disabled={busy || !next} onClick={startNext}>
@@ -535,9 +540,10 @@ export default function TimerPanel({
           </button>
         )}
       </div>
-      {queued && task.postponed > 0 && (
+      {task.postponed > 0 && (
         <p className="timer-hint">
-          이 업무는 {task.postponed}번 미뤘어요. 누적 {hm(ctx.taskSeconds(task.id))}
+          {task.queueDay > today ? `${shortDay(task.queueDay)} 큐로 미뤄 둔 업무예요 · ` : ''}
+          {task.postponed}번 미룸
         </p>
       )}
     </section>

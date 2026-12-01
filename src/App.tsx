@@ -160,10 +160,23 @@ export default function App() {
         (s.taskId === ended.taskId && Math.abs(s.startedAt - ended.startedAt) < 2000),
     );
     if (session) {
-      setFinished(session);
+      // A session stopped within a minute was a false start; it gets no summary.
+      if (session.seconds >= 60) setFinished(session);
       memory.ended = null;
     }
   }, [data?.timer?.id, data?.sessions.length]);
+  // Light, dark, or whatever the system is set to; the stylesheet reads the result from the root element.
+  const appearance = data?.settings.appearance ?? 'system';
+  useEffect(() => {
+    const media = matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => {
+      document.documentElement.dataset.theme =
+        appearance === 'system' ? (media.matches ? 'dark' : 'light') : appearance;
+    };
+    apply();
+    media.addEventListener('change', apply);
+    return () => media.removeEventListener('change', apply);
+  }, [appearance]);
   useAutoExport(isWidget ? null : data);
   async function run<T = unknown>(name: string, payload?: unknown): Promise<T | undefined> {
     try {
@@ -363,6 +376,7 @@ export default function App() {
     startTask: (task) => void startTask(task),
     open: setDialog,
     run,
+    toast: setToast,
     taskSeconds,
     dayTaskSeconds,
     projectSeconds,
@@ -791,7 +805,7 @@ export default function App() {
               setToast(
                 dialog.project.archived
                   ? '프로젝트를 복원했어요.'
-                  : '프로젝트를 보관했어요. 아카이브에서 복원할 수 있어요.',
+                  : '프로젝트를 보관했어요. ‘보관한 업무’에서 복원할 수 있어요.',
               );
               setDialog(null);
             })
