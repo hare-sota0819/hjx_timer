@@ -110,9 +110,13 @@ test('create project/task, time a session, sync widget, persist after restart', 
   // The window is see-through around the rounded corners, and both fonts ship with the app.
   expect(layout.background).toBe('rgba(0, 0, 0, 0)');
   expect(layout.fonts).toEqual([true, true]);
-  // Minute 0 sits on the line; the minutes before it are not drawn, six after it are.
+  // Minute 0 sits on the line; the minutes before it are not drawn, and those after it fill the
+  // tape's half to the right with one to spare.
   await expect(widget.locator('.tape-cell.now .tape-label')).toHaveText('0');
-  await expect(widget.locator('.tape-label')).toHaveText(['0', '1', '2', '3', '4', '5', '6']);
+  const half = await widget.locator('.tape').evaluate((element) => element.clientWidth / 2);
+  await expect(widget.locator('.tape-label')).toHaveText(
+    Array.from({ length: Math.ceil(half / 48) + 2 }, (_, minute) => String(minute)),
+  );
   await expect(widget.locator('.sr-only')).toHaveText('0분 경과');
   const shift = () =>
     widget.evaluate(
@@ -1893,7 +1897,7 @@ test('the timer heading moves on to another task: same project, another project,
   }
 });
 
-test('the mini timer resizes, takes its own theme, stays inside the screen and switches work from its footer', async () => {
+test('the mini timer resizes like a window, takes any shape and its own theme, may hang off the screen and switches work from its footer', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-mini-'));
   testWorkspace(dir);
   const store = new Store(path.join(dir, 'focusdesk.sqlite'));
@@ -1918,7 +1922,7 @@ test('the mini timer resizes, takes its own theme, stays inside the screen and s
     const snapshot = () => win.evaluate(() => window.focusdesk.command('snapshot'));
     const opened = launched.waitForEvent('window');
     await win.getByRole('button', { name: '미니 타이머', exact: true }).click();
-    const mini = await opened;
+    let mini = await opened;
     await mini.waitForLoadState('domcontentloaded');
     mini.on('pageerror', (error) => errors.push(error.message));
     const bounds = () =>
@@ -1928,49 +1932,109 @@ test('the mini timer resizes, takes its own theme, stays inside the screen and s
         );
         return { ...found.getBounds(), top: found.isAlwaysOnTop() };
       });
-    const size = () =>
-      mini.evaluate(() => [innerWidth, innerHeight, document.documentElement.style.zoom]);
     expect(await bounds()).toMatchObject({ width: 440, height: 141, top: true });
     const menu = () => mini.evaluate(() => window.focusdesk.command('test:widget-menu'));
 
-    // Sizes from the ··· menu, the corner grip and Ctrl + wheel; the tape is zoomed to fit.
+    let tape = mini.locator('.tape-timer');
+    const resize = (edge, dx, dy) =>
+      mini.evaluate(
+        (args) =>
+          window.focusdesk.command('widget:resize', {
+            ...args,
+            from: { x: screenX, y: screenY, width: innerWidth, height: innerHeight },
+            save: true,
+          }),
+        { edge, dx, dy },
+      );
     await mini.getByRole('button', { name: '미니 타이머 메뉴' }).click();
     const items = await menu();
     expect(items[0]).toBe('타이머로 돌아가기');
-    expect(items.find((item) => item.label === '크기').items).toContain('✓ 100%');
+    expect(items).toContain('기본 크기로 되돌리기');
     expect(items.find((item) => item.label === '테마').items).toEqual([
       '✓ 어둡게',
       '밝게',
       '앱 모양 따라가기',
     ]);
-    await mini.evaluate(() => window.focusdesk.command('widget:scale', { scale: 0.6, save: true }));
-    await expect.poll(size).toEqual([264, 85, '0.6']);
-    expect((await snapshot()).settings.widgetScale).toBe(60);
-    const grip = await mini.locator('.tape-grip').boundingBox();
-    await mini.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    // Any edge drags like a window's frame: the right edge makes it longer, not bigger.
+    await expect(tape).toHaveAttribute('data-layout', 'strip');
+    expect(await mini.locator('.tape-edge').count()).toBe(8);
+    const right = await mini.locator('.tape-edge.e').boundingBox();
+    await mini.mouse.move(right.x + right.width / 2, right.y + right.height / 2);
     await mini.mouse.down();
-    await mini.mouse.move(grip.x + 80, grip.y + grip.height / 2, { steps: 4 });
+    await mini.mouse.move(right.x + right.width / 2 + 120, right.y + right.height / 2, {
+      steps: 4,
+    });
     await mini.mouse.up();
-    await expect.poll(async () => (await snapshot()).settings.widgetScale).toBeGreaterThan(70);
-    await mini.evaluate(() => window.focusdesk.command('widget:scale', { scale: 0.8, save: true }));
-    await expect.poll(size).toEqual([352, 113, '0.8']);
+    await expect.poll(async () => (await bounds()).width).toBe(560);
+    expect((await bounds()).height).toBe(141);
+    // The longer strip shows more minutes, at the same size.
+    await expect(tape).toHaveAttribute('data-layout', 'strip');
+    expect(await mini.evaluate(() => document.documentElement.style.zoom)).toBe('1');
+    // A corner sets both; square, the tape goes on top, drawn bigger, and the buttons under it.
+    const start = await bounds();
+    await resize('se', -200, 180);
+    await expect.poll(async () => (await bounds()).height).toBe(321);
+    expect(await bounds()).toMatchObject({ x: start.x, y: start.y, width: 360 });
+    await expect(tape).toHaveAttribute('data-layout', 'stack');
+    const label = mini.locator('.tape-label').first();
+    expect(
+      await label.evaluate((element) => parseFloat(getComputedStyle(element).fontSize)),
+    ).toBeGreaterThan(30);
+    const row = await mini.locator('.tape-area').boundingBox(),
+      buttons = await mini.locator('.tape-buttons').boundingBox();
+    expect(buttons.y).toBeGreaterThanOrEqual(row.y + row.height - 1);
+    // Nothing spills out of the window in either shape.
+    expect(
+      await mini.evaluate(
+        () =>
+          document.documentElement.scrollWidth <= innerWidth &&
+          document.documentElement.scrollHeight <= innerHeight,
+      ),
+    ).toBe(true);
+    // The left and top edges move the window too, keeping the opposite sides in place.
+    await resize('nw', 40, 41);
+    await expect.poll(async () => (await bounds()).width).toBe(320);
+    expect(await bounds()).toMatchObject({ x: start.x + 40, y: start.y + 41, height: 280 });
+    // Never smaller than a readable strip, never larger than a screen's worth.
+    await resize('se', -1000, -1000);
+    await expect.poll(async () => (await bounds()).width).toBe(180);
+    expect((await bounds()).height).toBe(80);
+    // Ctrl + wheel grows it keeping the shape; the menu and settings bring back the first size.
+    await mini.evaluate(() => window.focusdesk.command('widget:reset-size'));
+    await expect.poll(async () => (await bounds()).width).toBe(440);
     await mini.keyboard.down('Control');
     await mini.mouse.move(100, 40);
     await mini.mouse.wheel(0, -100);
     await mini.keyboard.up('Control');
-    await expect.poll(async () => (await snapshot()).settings.widgetScale).toBe(85);
-    // Settings take the size too, and it is kept within half to one and a half times.
+    await expect.poll(async () => (await bounds()).width).toBe(462);
+    expect((await bounds()).height).toBe(148);
+    // The size and place are kept for next time.
+    await resize('se', -80, 120);
+    await expect.poll(async () => (await bounds()).height).toBe(268);
+    const kept = await bounds();
+    await launched.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()
+        .find((w) => w.webContents.getURL().includes('widget'))
+        .close(),
+    );
+    await expect.poll(() => launched.windows().length).toBe(1);
+    const reopened = launched.waitForEvent('window');
+    await win.getByRole('button', { name: '미니 타이머', exact: true }).click();
+    mini = await reopened;
+    await mini.waitForLoadState('domcontentloaded');
+    mini.on('pageerror', (error) => errors.push(error.message));
+    tape = mini.locator('.tape-timer');
+    await expect.poll(bounds).toMatchObject({ ...kept, top: true });
+    await resize('se', 60, 0);
+    await expect.poll(async () => (await bounds()).width).toBe(442);
     await win.getByRole('button', { name: settingsName, exact: true }).click();
     const settings = win.getByRole('dialog', { name: settingsName });
     await settings.getByRole('button', { name: '타이머와 휴식', exact: true }).click();
-    await settings.getByLabel('크기', { exact: true }).selectOption('100');
-    await expect.poll(size).toEqual([440, 141, '1']);
-    await mini.evaluate(() => window.focusdesk.command('widget:scale', { scale: 9, save: true }));
-    await expect.poll(async () => (await snapshot()).settings.widgetScale).toBe(150);
-    await settings.getByLabel('크기', { exact: true }).selectOption('100');
+    await settings.getByRole('button', { name: '기본 크기로 되돌리기' }).click();
+    await expect.poll(async () => (await bounds()).width).toBe(440);
+    expect((await bounds()).height).toBe(141);
 
     // Its own theme and accent, apart from the app's appearance.
-    const tape = mini.locator('.tape-timer');
     await expect(tape).toHaveAttribute('data-theme', 'dark');
     const background = () => tape.evaluate((element) => getComputedStyle(element).backgroundColor);
     expect(await background()).toBe('rgb(17, 19, 22)');
@@ -1991,28 +2055,31 @@ test('the mini timer resizes, takes its own theme, stays inside the screen and s
     await settings.getByLabel('테마', { exact: true }).selectOption('dark');
     await settings.getByRole('button', { name: '닫기' }).click();
 
-    // Dropped past the screen's edge (or over the taskbar) it slides back inside and stays on top.
-    const area = await launched.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea);
-    await launched.evaluate(
-      ({ BrowserWindow }, at) => {
+    // It may hang off a screen's edge, or over the taskbar, and stays on top; pushed so far it
+    // would be lost, a strip of it comes back. Its top stays on the screen.
+    const display = await launched.evaluate(({ screen }) => screen.getPrimaryDisplay().bounds);
+    const drop = (at) =>
+      launched.evaluate(({ BrowserWindow }, at) => {
         const found = BrowserWindow.getAllWindows().find((w) =>
           w.webContents.getURL().includes('widget'),
         );
         found.setPosition(at.x, at.y);
         found.emit('moved');
-      },
-      { x: area.x + area.width - 100, y: area.y + area.height - 20 },
-    );
-    await expect
-      .poll(async () => {
-        const now = await bounds();
-        return (
-          now.x + now.width <= area.x + area.width &&
-          now.y + now.height <= area.y + area.height &&
-          now.top
-        );
-      })
-      .toBe(true);
+      }, at);
+    const edgeX = display.x + display.width - 100,
+      lowY = display.y + display.height - 60;
+    await drop({ x: edgeX, y: lowY });
+    await mini.waitForTimeout(200);
+    expect(await bounds()).toMatchObject({ x: edgeX, y: lowY, top: true });
+    await drop({ x: display.x + display.width + 500, y: display.y + display.height + 500 });
+    await expect.poll(bounds).toMatchObject({
+      x: display.x + display.width - 48,
+      y: display.y + display.height - 48,
+      top: true,
+    });
+    await drop({ x: display.x - 2000, y: display.y - 300 });
+    await expect.poll(bounds).toMatchObject({ x: display.x - 440 + 48, y: display.y });
+    await drop({ x: display.x + 40, y: display.y + 40 });
 
     // With nothing timed, the name picks a task from any project; the square does the same.
     await expect(mini.locator('.tape-subject')).toHaveText('업무 선택');
@@ -2039,6 +2106,31 @@ test('the mini timer resizes, takes its own theme, stays inside the screen and s
     );
     await expect.poll(async () => (await snapshot()).timer?.taskId).toBe(sample.id);
     expect((await snapshot()).timer.mode).toBe(state.settings.defaultMode);
+    // The minute on the line fades as the next one brightens, a little every moment.
+    await mini.waitForTimeout(2500);
+    const near = () =>
+      mini.evaluate(() =>
+        [0, 1].map((minute) =>
+          Number(
+            document
+              .querySelector(`.tape-cell[data-minute="${minute}"]`)
+              .style.getPropertyValue('--near'),
+          ),
+        ),
+      );
+    const [zero, one] = await near();
+    expect(zero).toBeGreaterThan(0.9);
+    expect(zero).toBeLessThan(1);
+    expect(one).toBeGreaterThan(0);
+    expect(zero + one).toBeCloseTo(1, 2);
+    const fade = (minute) =>
+      mini
+        .locator(`.tape-cell[data-minute="${minute}"] .tape-label`)
+        .evaluate((element) => Number(getComputedStyle(element).opacity));
+    expect(await fade(0)).toBeGreaterThan(await fade(2));
+    expect(await fade(1)).toBeGreaterThan(await fade(2));
+    await mini.waitForTimeout(600);
+    expect((await near())[1]).toBeGreaterThan(one);
     // The main window brings the task being timed into view.
     await expect(win.locator('.timer-task-name')).toContainText('Sample task');
     await expect(mini.getByRole('button', { name: '업무 바꾸기: Sample task' })).toBeVisible();
@@ -2074,6 +2166,72 @@ test('the mini timer resizes, takes its own theme, stays inside the screen and s
     await mini.screenshot({ path: 'test-results/archive-mini-footer.png' });
     await mini.getByRole('button', { name: '세션 종료' }).click();
     expect(errors).toEqual([]);
+  } finally {
+    await launched.close();
+  }
+});
+
+test('short sessions close together sit side by side without covering each other', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-lane-'));
+  testWorkspace(dir);
+  const past = new Date();
+  past.setDate(past.getDate() - 2);
+  const at = (hour, minute) =>
+    new Date(past.getFullYear(), past.getMonth(), past.getDate(), hour, minute).getTime();
+  const store = new Store(path.join(dir, 'focusdesk.sqlite'));
+  const task = store.tasks().find((t) => t.title === 'Sample task');
+  // The evening from the report: a long session, then two of a few minutes ten minutes apart.
+  for (const [from, to] of [
+    [at(11, 23), at(11, 48)],
+    [at(18, 3), at(19, 46)],
+    [at(19, 58), at(20, 4)],
+    [at(20, 14), at(20, 22)],
+  ])
+    store.addManualSession({ taskId: task.id, startedAt: from, endedAt: to });
+  store.close();
+  const launched = await electron.launch({
+    args: [path.resolve('.')],
+    env: { ...process.env, FOCUSDESK_TEST: '1', FOCUSDESK_DATA_DIR: dir },
+  });
+  try {
+    const win = await launched.firstWindow();
+    await win.waitForLoadState('domcontentloaded');
+    await launched.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setContentSize(1280, 860),
+    );
+    const pad = (value) => String(value).padStart(2, '0');
+    await setDate(
+      win,
+      '기록 날짜',
+      `${past.getFullYear()}-${pad(past.getMonth() + 1)}-${pad(past.getDate())}`,
+    );
+    const blocks = win.locator('.actual-lane .timeline-block');
+    await expect(blocks).toHaveCount(4);
+    const boxes = await blocks.evaluateAll((elements) =>
+      elements.map((element) => {
+        const box = element.getBoundingClientRect();
+        return { title: element.title, x: box.x, y: box.y, right: box.right, bottom: box.bottom };
+      }),
+    );
+    const lane = await win.locator('.actual-lane').boundingBox();
+    const find = (time) => boxes.find((box) => box.title.includes(time));
+    // No two blocks cover each other.
+    for (const [i, a] of boxes.entries())
+      for (const b of boxes.slice(i + 1))
+        expect(
+          a.x < b.right - 1 && b.x < a.right - 1 && a.y < b.bottom - 1 && b.y < a.bottom - 1,
+          `${a.title} / ${b.title}`,
+        ).toBe(false);
+    // The two short ones share the width; the rest of the day keeps all of it.
+    expect(find('19:58').right).toBeLessThanOrEqual(find('20:14').x + 1);
+    for (const time of ['11:23', '18:03'])
+      expect(Math.round(find(time).right - find(time).x)).toBe(Math.round(lane.width));
+    // The task's name stays readable in a half-width block.
+    const name = win
+      .locator('.actual-lane .timeline-block', { hasText: '20:14' })
+      .locator('.row-title');
+    expect(await name.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await win.screenshot({ path: 'test-results/archive-timeline-short.png' });
   } finally {
     await launched.close();
   }

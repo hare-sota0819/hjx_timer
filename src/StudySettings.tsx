@@ -505,15 +505,6 @@ export default function StudySettings({
       <h3>미니 타이머</h3>
       <div className="study-grid">
         <Choice
-          label="크기"
-          value={settings.widgetScale}
-          options={[50, 60, 70, 80, 90, 100, 120, 150].map((percent) => [
-            percent,
-            `${percent}%${percent === 100 ? ' (기본)' : ''}`,
-          ])}
-          onChange={(value) => update({ widgetScale: value })}
-        />
-        <Choice
           label="테마"
           value={settings.widgetTheme}
           options={[
@@ -541,10 +532,23 @@ export default function StudySettings({
           ))}
         </div>
       </div>
-      <p className="form-hint">
-        미니 타이머의 오른쪽 아래 모서리를 끌거나 Ctrl을 누른 채 휠을 돌려도 크기가 바뀌어요. ···
-        메뉴에서도 크기·테마·강조색을 고를 수 있어요.
-      </p>
+      <div className="study-field">
+        <span>크기와 모양</span>
+        <p className="form-hint">
+          창처럼 가장자리나 모서리를 끌어 크기와 모양을 바꿔요. 가로로 길면 한 줄로, 정사각형이나
+          세로로 길면 테이프를 위에 크게 놓아요. Ctrl을 누른 채 휠을 돌리면 모양은 그대로 크기만
+          바뀌어요.
+        </p>
+        <div>
+          <button
+            type="button"
+            className="link"
+            onClick={() => void window.focusdesk.command('widget:reset-size')}
+          >
+            기본 크기로 되돌리기
+          </button>
+        </div>
+      </div>
     </section>
   );
 }

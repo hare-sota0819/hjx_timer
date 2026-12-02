@@ -1,4 +1,10 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import type { Snapshot } from './types';
 import { elapsed, hm, recordDay, secondsInDay, segments } from './utils';
 
@@ -10,82 +16,113 @@ type Props = {
   clearError: () => void;
 };
 
-// One minute of tape, and how many minutes are kept either side of now.
-const CELL = 48,
-  RANGE = 6;
-// The design's width. The window may be scaled from half to one and a half times it.
-const WIDTH = 440,
-  MIN = 0.5,
-  MAX = 1.5;
+// One minute of tape at its first size.
+const CELL = 48;
 const api = window.focusdesk;
-const scaleTo = (scale: number, save: boolean) =>
-  void api.command('widget:scale', { scale: Math.min(MAX, Math.max(MIN, scale)), save });
 
 /**
- * The whole tape is drawn at the design's size and zoomed to fit the window, so every measure
- * keeps its proportion at any size. The corner grip and Ctrl + wheel resize the window.
+ * The window can take any shape. A wide one shows the strip it was designed as (440 × 141);
+ * a square or tall one stacks the tape over the buttons (280 × 200 at least). Either way
+ * everything is drawn at those measures and zoomed to the window, and what is left over goes
+ * to the tape: more minutes along a long strip, bigger numbers in a square.
  */
-function useScale() {
+type Layout = { kind: 'strip' | 'stack'; zoom: number; width: number; height: number; k: number };
+const STRIP = { width: 440, height: 141 },
+  STACK = { width: 280, height: 200 };
+function fit(width: number, height: number): Layout {
+  if (width / height >= 2.8) {
+    const zoom = height / STRIP.height;
+    return { kind: 'strip', zoom, width: width / zoom, height: height / zoom, k: 1 };
+  }
+  let zoom = width / STACK.width;
+  if (height / zoom < STACK.height) zoom = height / STACK.height;
+  const inner = { width: width / zoom, height: height / zoom };
+  // The tape gets the height the buttons and the task line leave, and keeps at least four
+  // minutes in view across the width.
+  const room = Math.min((inner.height - 122) / 72, (inner.width - 40) / (CELL * 4));
+  return { kind: 'stack', zoom, ...inner, k: Math.min(2.4, Math.max(0.75, room)) };
+}
+function useLayout() {
+  const [layout, setLayout] = useState(() => fit(innerWidth, innerHeight));
   useLayoutEffect(() => {
-    const fit = () => {
-      document.documentElement.style.zoom = String(innerWidth / WIDTH);
+    const apply = () => {
+      const next = fit(innerWidth, innerHeight);
+      document.documentElement.style.zoom = String(next.zoom);
+      setLayout(next);
     };
-    fit();
-    addEventListener('resize', fit);
-    return () => removeEventListener('resize', fit);
+    apply();
+    addEventListener('resize', apply);
+    return () => removeEventListener('resize', apply);
   }, []);
+  // Ctrl + wheel grows or shrinks it, keeping the shape.
   useEffect(() => {
     const wheel = (event: WheelEvent) => {
       if (!event.ctrlKey) return;
       event.preventDefault();
-      scaleTo(innerWidth / WIDTH + (event.deltaY < 0 ? 0.05 : -0.05), true);
+      void api.command('widget:scale', { factor: event.deltaY < 0 ? 1.05 : 1 / 1.05, save: true });
     };
     addEventListener('wheel', wheel, { passive: false });
     return () => removeEventListener('wheel', wheel);
   }, []);
+  return layout;
 }
 
-/** The bottom-right corner: drag it to resize the mini timer, keeping its shape. */
-function Grip() {
+const EDGES = ['n', 'e', 's', 'w', 'ne', 'se', 'sw', 'nw'] as const;
+/** Every edge and corner resizes the window, as a window's frame would. */
+function Edges() {
+  const drag = (edge: (typeof EDGES)[number]) => (event: ReactPointerEvent<HTMLSpanElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const handle = event.currentTarget,
+      from = { x: screenX, y: screenY, width: innerWidth, height: innerHeight },
+      startX = event.screenX,
+      startY = event.screenY;
+    handle.setPointerCapture(event.pointerId);
+    let frame = 0,
+      dx = 0,
+      dy = 0;
+    const send = (save: boolean) => void api.command('widget:resize', { edge, from, dx, dy, save });
+    const move = (next: PointerEvent) => {
+      dx = next.screenX - startX;
+      dy = next.screenY - startY;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => send(false));
+    };
+    const end = () => {
+      cancelAnimationFrame(frame);
+      handle.removeEventListener('pointermove', move);
+      send(true);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', end, { once: true });
+    handle.addEventListener('pointercancel', end, { once: true });
+  };
   return (
-    <span
-      className="tape-grip"
-      title="끌어서 크기 조절 · Ctrl+휠로도 바꿀 수 있어요"
-      onPointerDown={(event) => {
-        event.preventDefault();
-        const grip = event.currentTarget,
-          from = event.screenX,
-          width = innerWidth;
-        grip.setPointerCapture(event.pointerId);
-        let frame = 0,
-          scale = width / WIDTH;
-        const move = (next: PointerEvent) => {
-          scale = (width + next.screenX - from) / WIDTH;
-          cancelAnimationFrame(frame);
-          frame = requestAnimationFrame(() => scaleTo(scale, false));
-        };
-        const end = () => {
-          cancelAnimationFrame(frame);
-          scaleTo(scale, true);
-          grip.removeEventListener('pointermove', move);
-        };
-        grip.addEventListener('pointermove', move);
-        grip.addEventListener('pointerup', end, { once: true });
-        grip.addEventListener('pointercancel', end, { once: true });
-      }}
-    />
+    <>
+      {EDGES.map((edge) => (
+        <span
+          key={edge}
+          className={`tape-edge ${edge}`}
+          data-edge={edge}
+          title="끌어서 크기 조절"
+          onPointerDown={drag(edge)}
+        />
+      ))}
+    </>
   );
 }
 
 /**
  * A ruler of minutes that drifts left under a fixed line: the minute passing the line is the one
- * being worked in. Nothing on it changes but its position, 0.8px a second, so the time is there
- * when looked for and never pulls the eye. The minutes are rebuilt only when the minute turns.
+ * being worked in. It moves 0.8px a second, so the time is there when looked for and never pulls
+ * the eye. Each number brightens as it nears the line and fades as it leaves, so one minute hands
+ * over to the next gradually instead of switching at once.
  */
 function Tape({
   seconds,
   read,
   numbers,
+  k,
 }: {
   /** Seconds measured so far, as of the last render: decides which minutes are drawn. */
   seconds: number;
@@ -93,18 +130,39 @@ function Tape({
   read: () => number;
   /** Off when the settings hide the clock: the tape still moves, without its numbers. */
   numbers: boolean;
+  /** How much bigger than its first size the tape is drawn. */
+  k: number;
 }) {
   const strip = useRef<HTMLDivElement>(null),
-    reader = useRef(read);
+    tape = useRef<HTMLDivElement>(null),
+    reader = useRef(read),
+    cell = CELL * k;
   reader.current = read;
+  const [width, setWidth] = useState(360);
+  useLayoutEffect(() => {
+    const element = tape.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => setWidth(element.clientWidth));
+    observer.observe(element);
+    setWidth(element.clientWidth);
+    return () => observer.disconnect();
+  }, []);
   const place = (still: boolean) => {
     const minutes = Math.max(0, reader.current() / 60);
     // Asked for less motion, the tape steps once a minute instead of drifting.
-    const x = (still ? Math.floor(minutes) : minutes) * CELL;
-    const value = `translateX(${(-x).toFixed(2)}px)`;
-    // Paused, the value stays the same and nothing is redrawn.
-    if (strip.current && strip.current.style.transform !== value)
-      strip.current.style.transform = value;
+    const at = still ? Math.floor(minutes) : minutes;
+    const value = `translateX(${(-at * cell).toFixed(2)}px)`;
+    const element = strip.current;
+    if (!element) return;
+    // Paused, the values stay the same and nothing is redrawn.
+    if (element.style.transform !== value) element.style.transform = value;
+    for (const child of element.children as HTMLCollectionOf<HTMLElement>) {
+      const near = Math.max(0, 1 - Math.abs(Number(child.dataset.minute) - at)).toFixed(3);
+      if (child.dataset.near !== near) {
+        child.dataset.near = near;
+        child.style.setProperty('--near', near);
+      }
+    }
   };
   useLayoutEffect(() => place(matchMedia('(prefers-reduced-motion: reduce)').matches));
   useEffect(() => {
@@ -115,14 +173,17 @@ function Tape({
     });
     return () => cancelAnimationFrame(frame);
   }, []);
-  const minute = Math.floor(Math.max(0, seconds) / 60),
+  // Enough minutes either side of the line to fill the tape, however long it is.
+  const range = Math.ceil(width / 2 / cell) + 1,
+    minute = Math.floor(Math.max(0, seconds) / 60),
     cells = [];
-  for (let value = Math.max(0, minute - RANGE); value <= minute + RANGE; value++)
+  for (let value = Math.max(0, minute - range); value <= minute + range; value++)
     cells.push(
       <div
         key={value}
         className={`tape-cell${value === minute ? ' now' : ''}`}
-        style={{ left: value * CELL }}
+        data-minute={value}
+        style={{ left: value * cell }}
       >
         {numbers && <span className="tape-label">{value}</span>}
         <i className="tape-tick major" />
@@ -132,7 +193,7 @@ function Tape({
       </div>,
     );
   return (
-    <div className="tape" aria-hidden="true">
+    <div className="tape" ref={tape} aria-hidden="true" style={{ ['--k' as string]: k }}>
       <div className="tape-strip" ref={strip}>
         {cells}
       </div>
@@ -143,7 +204,7 @@ function Tape({
 
 /** The small always-on-top window: the tape, three controls, and the task being timed. */
 export default function MiniTimer({ data, now, error, command, clearError }: Props) {
-  useScale();
+  const layout = useLayout();
   const timer = data.timer;
   const task = data.tasks.find((item) => item.id === timer?.taskId),
     project = data.projects.find((item) => item.id === task?.projectId);
@@ -174,13 +235,24 @@ export default function MiniTimer({ data, now, error, command, clearError }: Pro
         data-accent={data.settings.widgetAccent}
         data-mode={timer?.mode || (rest ? 'rest' : 'ready')}
         data-status={timer?.status || (rest ? 'rest' : 'idle')}
+        data-layout={layout.kind}
+        style={{
+          width: layout.width,
+          height: layout.height,
+          // The resize edges stay six screen pixels wide at any zoom.
+          ['--edge' as string]: `${6 / layout.zoom}px`,
+          ['--corner' as string]: `${14 / layout.zoom}px`,
+        }}
       >
         <div className="tape-row">
-          <Tape
-            seconds={seconds}
-            read={() => measure(Date.now())}
-            numbers={data.settings.clockDisplay !== 'hidden'}
-          />
+          <div className="tape-area">
+            <Tape
+              seconds={seconds}
+              read={() => measure(Date.now())}
+              numbers={data.settings.clockDisplay !== 'hidden'}
+              k={layout.k}
+            />
+          </div>
           <div className="tape-buttons">
             <button
               className="tape-button"
@@ -260,7 +332,7 @@ export default function MiniTimer({ data, now, error, command, clearError }: Pro
           </span>
         </div>
         <span className="sr-only">{Math.floor(seconds / 60)}분 경과</span>
-        <Grip />
+        <Edges />
       </div>
     </div>
   );

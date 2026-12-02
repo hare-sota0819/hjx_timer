@@ -424,31 +424,134 @@ function keepOnTop() {
   widget.setAlwaysOnTop(true, isMac ? 'floating' : 'screen-saver');
   if (!isMac && widget.isVisible()) widget.moveTop();
 }
-// The mini timer: the tape design's widget, to the pixel, at the size the user chose.
-const WIDGET = { width: 440, height: 141 };
-function widgetSize(scale = withDefaults(store.getSetting('preferences', {})).widgetScale / 100) {
+/**
+ * The Windows taskbar is topmost too and comes up over anything when it is clicked, without the
+ * mini timer ever losing focus. While the timer reaches over the taskbar or a screen's edge it
+ * takes its place back every second; inside the usable area nothing needs doing.
+ */
+let topGuard = null;
+function guardTop() {
+  clearInterval(topGuard);
+  topGuard = null;
+  if (isMac) return;
+  topGuard = setInterval(() => {
+    if (!widget || widget.isDestroyed()) {
+      clearInterval(topGuard);
+      topGuard = null;
+      return;
+    }
+    if (!widget.isVisible()) return;
+    const bounds = widget.getBounds(),
+      area = screen.getDisplayMatching(bounds).workArea;
+    if (
+      bounds.x < area.x ||
+      bounds.y < area.y ||
+      bounds.x + bounds.width > area.x + area.width ||
+      bounds.y + bounds.height > area.y + area.height
+    )
+      widget.moveTop();
+  }, 1000);
+}
+// The mini timer is sized like a window: any edge or corner drags it to any shape between these.
+// Its layout follows the shape, a strip when wide and stacked when square or tall.
+const WIDGET = { width: 440, height: 141 },
+  WIDGET_MIN = { width: 180, height: 80 },
+  WIDGET_MAX = { width: 1600, height: 1200 },
+  // Pushed past a screen's edge, this much of it stays on the screen so it can be pulled back.
+  WIDGET_VISIBLE = 48;
+const clampSize = (value, min, max) => Math.round(Math.min(max, Math.max(min, value)));
+/** Keeps a part of the mini timer on the screen it is mostly on; the rest may hang off. */
+function reachable(bounds) {
+  const area = screen.getDisplayMatching(bounds).bounds;
   return {
-    width: Math.round(WIDGET.width * scale),
-    height: Math.round(WIDGET.height * scale),
+    ...bounds,
+    x: Math.min(
+      Math.max(bounds.x, area.x - bounds.width + WIDGET_VISIBLE),
+      area.x + area.width - WIDGET_VISIBLE,
+    ),
+    // The top stays on the screen: that is where it is picked up again.
+    y: Math.min(Math.max(bounds.y, area.y), area.y + area.height - WIDGET_VISIBLE),
   };
 }
-/** Resizes the mini timer from its top-left corner, keeping it on the screen it is on. */
-function scaleWidget(scale, save) {
-  if (!widget || widget.isDestroyed() || !Number.isFinite(scale)) return;
-  const clamped = Math.min(1.5, Math.max(0.5, scale)),
-    size = widgetSize(clamped),
-    [x, y] = widget.getPosition(),
-    area = screen.getDisplayMatching(widget.getBounds()).workArea;
-  widget.setBounds({
-    x: Math.max(area.x, Math.min(x, area.x + area.width - size.width)),
-    y: Math.max(area.y, Math.min(y, area.y + area.height - size.height)),
-    ...size,
-  });
+/** The size kept from last time; before sizes were kept, the old scale setting sets it. */
+function savedWidgetSize() {
+  const saved = store.getSetting('widgetBounds');
+  if (saved && Number.isFinite(saved.width) && Number.isFinite(saved.height))
+    return {
+      width: clampSize(saved.width, WIDGET_MIN.width, WIDGET_MAX.width),
+      height: clampSize(saved.height, WIDGET_MIN.height, WIDGET_MAX.height),
+    };
+  const scale = Number(store.getSetting('preferences', {})?.widgetScale) / 100;
+  const factor = Number.isFinite(scale) && scale >= 0.5 && scale <= 1.5 ? scale : 1;
+  return {
+    width: Math.round(WIDGET.width * factor),
+    height: Math.round(WIDGET.height * factor),
+  };
+}
+function saveWidgetBounds() {
+  if (!widget || widget.isDestroyed()) return;
+  store.setSetting('widgetBounds', widget.getBounds());
+}
+function setWidgetBounds(bounds, save) {
+  if (!widget || widget.isDestroyed()) return;
+  widget.setBounds(reachable(bounds));
   keepOnTop();
-  if (save) {
-    store.updatePreferences({ widgetScale: Math.round(clamped * 100) });
-    broadcast();
-  }
+  if (save) saveWidgetBounds();
+}
+/**
+ * Drags an edge or corner: `edge` names the sides that move (n, e, s, w), `from` is the window as
+ * the drag began, dx and dy how far the pointer has gone. The opposite sides stay where they are.
+ */
+function resizeWidget(edge, from, dx, dy, save) {
+  if (
+    !widget ||
+    widget.isDestroyed() ||
+    typeof edge !== 'string' ||
+    !/^[nesw]{1,2}$/.test(edge) ||
+    !from ||
+    ![from.x, from.y, from.width, from.height, dx, dy].every(Number.isFinite)
+  )
+    return;
+  let width = from.width,
+    height = from.height;
+  if (edge.includes('e')) width += dx;
+  if (edge.includes('w')) width -= dx;
+  if (edge.includes('s')) height += dy;
+  if (edge.includes('n')) height -= dy;
+  width = clampSize(width, WIDGET_MIN.width, WIDGET_MAX.width);
+  height = clampSize(height, WIDGET_MIN.height, WIDGET_MAX.height);
+  setWidgetBounds(
+    {
+      x: Math.round(edge.includes('w') ? from.x + from.width - width : from.x),
+      y: Math.round(edge.includes('n') ? from.y + from.height - height : from.y),
+      width,
+      height,
+    },
+    save,
+  );
+}
+/** Ctrl + wheel and the menu: a new size from the top-left corner, keeping the shape. */
+function scaleWidget(factor, save) {
+  if (!widget || widget.isDestroyed() || !Number.isFinite(factor)) return;
+  const bounds = widget.getBounds();
+  const ratio = Math.min(
+    Math.max(factor, WIDGET_MIN.width / bounds.width, WIDGET_MIN.height / bounds.height),
+    WIDGET_MAX.width / bounds.width,
+    WIDGET_MAX.height / bounds.height,
+  );
+  setWidgetBounds(
+    {
+      ...bounds,
+      width: Math.round(bounds.width * ratio),
+      height: Math.round(bounds.height * ratio),
+    },
+    save,
+  );
+}
+/** Back to the strip it was designed as, where it is; closed, it opens that size next time. */
+function resetWidgetSize() {
+  if (widget && !widget.isDestroyed()) setWidgetBounds({ ...widget.getBounds(), ...WIDGET }, true);
+  else store.setSetting('widgetBounds', { ...(store.getSetting('widgetBounds') || {}), ...WIDGET });
 }
 function showWidget() {
   if (widget && !widget.isDestroyed()) {
@@ -459,20 +562,21 @@ function showWidget() {
   }
   // Default corner: under the macOS menu bar, or above the Windows taskbar clear of other apps' caption buttons.
   const area = screen.getPrimaryDisplay().workArea,
-    size = widgetSize();
-  const saved = store.getSetting('widgetPosition');
+    size = savedWidgetSize();
+  const saved = store.getSetting('widgetBounds') || store.getSetting('widgetPosition');
+  // Where it was left, even hanging off an edge, as long as enough of it is on a screen still
+  // connected; otherwise the default corner.
+  const visible = (d) =>
+    Math.min(saved.x + size.width, d.bounds.x + d.bounds.width) - Math.max(saved.x, d.bounds.x) >=
+      WIDGET_VISIBLE &&
+    saved.y >= d.bounds.y &&
+    saved.y <= d.bounds.y + d.bounds.height - WIDGET_VISIBLE;
   const candidate =
     saved &&
-    screen
-      .getAllDisplays()
-      .some(
-        (d) =>
-          saved.x >= d.workArea.x &&
-          saved.y >= d.workArea.y &&
-          saved.x + size.width <= d.workArea.x + d.workArea.width &&
-          saved.y + size.height <= d.workArea.y + d.workArea.height,
-      )
-      ? saved
+    Number.isFinite(saved.x) &&
+    Number.isFinite(saved.y) &&
+    screen.getAllDisplays().some(visible)
+      ? { x: saved.x, y: saved.y }
       : {
           x: area.x + area.width - size.width - 16,
           y: isMac ? area.y + 12 : area.y + area.height - size.height - 12,
@@ -511,19 +615,20 @@ function showWidget() {
   });
   widget.on('moved', () => {
     if (!widget || widget.isDestroyed()) return;
-    // Dropped over the taskbar or past a screen edge, it slides back into the usable area: the
-    // taskbar is topmost too, and Windows would otherwise draw it over the timer.
+    // It may hang off a screen's edge, over the taskbar too (it stays above it); pushed so far
+    // that it would be lost, a strip of it is brought back.
     const bounds = widget.getBounds(),
-      area = screen.getDisplayMatching(bounds).workArea;
-    const x = Math.max(area.x, Math.min(bounds.x, area.x + area.width - bounds.width)),
-      y = Math.max(area.y, Math.min(bounds.y, area.y + area.height - bounds.height));
-    if (x !== bounds.x || y !== bounds.y) widget.setPosition(x, y);
-    store.setSetting('widgetPosition', { x, y });
+      kept = reachable(bounds);
+    if (kept.x !== bounds.x || kept.y !== bounds.y) widget.setPosition(kept.x, kept.y);
+    saveWidgetBounds();
     keepOnTop();
   });
   // Another app taking the focus can push a topmost window down on Windows; take the place back.
   widget.on('blur', keepOnTop);
+  guardTop();
   widget.on('closed', () => {
+    clearInterval(topGuard);
+    topGuard = null;
     widget = null;
     broadcast();
   });
@@ -749,15 +854,7 @@ function setupIPC() {
               },
             },
             { type: 'separator' },
-            {
-              label: '크기',
-              submenu: [50, 60, 70, 80, 90, 100, 120, 150].map((percent) => ({
-                label: `${percent}%`,
-                type: 'radio',
-                checked: withDefaults(store.getSetting('preferences', {})).widgetScale === percent,
-                click: () => scaleWidget(percent / 100, true),
-              })),
-            },
+            { label: '기본 크기로 되돌리기', click: resetWidgetSize },
             {
               label: '테마',
               submenu: [
@@ -833,11 +930,18 @@ function setupIPC() {
         case 'main:show':
           showMain();
           break;
-        // Dragging the corner sends sizes as it goes and saves the last one.
+        // Dragging an edge or a corner sends sizes as it goes and saves the last one.
+        case 'widget:resize':
+          if (event.sender.id !== widget?.webContents.id) break;
+          resizeWidget(p.edge, p.from, Number(p.dx), Number(p.dy), !!p.save);
+          return null;
         case 'widget:scale':
           if (event.sender.id !== widget?.webContents.id) break;
-          scaleWidget(Number(p.scale), !!p.save);
+          scaleWidget(Number(p.factor), !!p.save);
           return null;
+        case 'widget:reset-size':
+          resetWidgetSize();
+          break;
         case 'onboarding:done':
         case 'profile:update': {
           if (event.sender.id !== mainWindow?.webContents.id)
@@ -859,7 +963,6 @@ function setupIPC() {
           result = store.updatePreferences(p);
           extras.applyPrefs();
           applyAppearance();
-          if (p.widgetScale !== undefined) scaleWidget(result.widgetScale / 100, false);
           break;
         case 'apple:connect':
           result = await apple.connect();
