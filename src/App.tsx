@@ -10,6 +10,7 @@ import TemplateDialog, { DatesDialog } from './TemplateDialog';
 import TimerPanel from './TimerPanel';
 import TaskPicker, { SWITCH, type PickerState } from './TaskPicker';
 import GoogleSettings from './GoogleSettings';
+import CalendarView from './CalendarView';
 import ContextMenu, { menuPoint, type MenuState } from './ContextMenu';
 import { PeriodField } from './DateField';
 import { useDraft } from './draft';
@@ -104,7 +105,7 @@ export default function App() {
     [day, setDay] = useState(dayKey(new Date())),
     [dialog, setDialog] = useState<DialogState>(null),
     [search, setSearch] = useState(''),
-    [view, setView] = useState<'timeline' | 'tasks' | 'stats' | 'archive'>('timeline'),
+    [view, setView] = useState<'timeline' | 'calendar' | 'tasks' | 'stats' | 'archive'>('timeline'),
     [busy, setBusy] = useState(false),
     [showPastCompleted, setShowPastCompleted] = useState(false),
     // The project list as a drawer over the workspace: in a narrow window, or when it was put
@@ -122,6 +123,13 @@ export default function App() {
     [picker, setPicker] = useState<PickerState | null>(null),
     // The session that just ended: its summary stays in the panel until something else starts.
     [finished, setFinished] = useState<Session | null>(null);
+  // A session started outside this window (the mini timer, the queue) brings its task into view.
+  const timedTask = useRef<string | null>(null);
+  useEffect(() => {
+    const id = data?.timer?.taskId || null;
+    if (id && id !== timedTask.current && !isWidget) setSelectedId(id);
+    timedTask.current = id;
+  }, [data?.timer?.taskId]);
   const timerMemory = useRef<{ last: TimerState | null; ended: TimerState | null }>({
     last: null,
     ended: null,
@@ -476,11 +484,11 @@ export default function App() {
         document.querySelector<HTMLElement>('.sidebar .project-tree button')?.focus(),
       );
   };
-  const views = ['timeline', 'tasks', 'stats', 'archive'] as const;
+  const views = ['timeline', 'calendar', 'tasks', 'stats', 'archive'] as const;
   shortcut.current = (event) => {
     if (!(isMac ? event.metaKey : event.ctrlKey) || event.altKey || event.shiftKey) return;
     if (isWidget || !data.onboarded || dialog || overlayOpen()) return;
-    const digit = /^Digit([1-4])$/.exec(event.code);
+    const digit = /^Digit([1-5])$/.exec(event.code);
     if (event.code === 'KeyB') toggleSidebar(true);
     else if (event.code === 'KeyN') newTask();
     else if (event.code === 'KeyK' || event.code === 'KeyF') {
@@ -577,6 +585,7 @@ export default function App() {
   const summary = finished && data.sessions.some((s) => s.id === finished.id) ? finished : null;
   const tabs: [typeof view, string][] = [
     ['timeline', '타임라인'],
+    ['calendar', '달력'],
     ['tasks', '모든 업무'],
     ['stats', '통계'],
     ['archive', '보관한 업무'],
@@ -758,6 +767,14 @@ export default function App() {
               <Timeline ctx={ctx} />
               <DayRecords ctx={ctx} performed={performedTasks} sessions={sessionsToday} />
             </>
+          ) : view === 'calendar' ? (
+            <CalendarView
+              ctx={ctx}
+              openDay={(key) => {
+                setDay(key);
+                setView('timeline');
+              }}
+            />
           ) : view === 'tasks' ? (
             <TasksView
               ctx={ctx}
@@ -1658,7 +1675,7 @@ function SettingsDialog({
     }
   }
   return (
-    <Modal title={settingsLabel} onClose={close} size="wide">
+    <Modal title={settingsLabel} onClose={close} size="settings">
       <div className="settings-layout">
         <nav className="settings-menu" aria-label="설정 메뉴">
           {pages.map(([id, label]) => (
@@ -1667,7 +1684,8 @@ function SettingsDialog({
             </button>
           ))}
         </nav>
-        <div className="settings-content">
+        {/* Each page starts at its top; the window keeps its size and only this side scrolls. */}
+        <div className="settings-content" key={page}>
           {page === 'study' && <StudySettings data={data} onError={onError} page="main" />}
           {page === 'detail' && <StudySettings data={data} onError={onError} page="detail" />}
           {page === 'records' && <RecordTransfer data={data} />}
