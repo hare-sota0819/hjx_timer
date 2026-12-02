@@ -221,11 +221,14 @@ export default function MiniTimer({ data, now, error, command, clearError }: Pro
     secondsInDay({ segments: segments(timer, now) }, today);
   const running = timer?.status === 'running',
     paused = timer?.status === 'paused';
+  // The line under the tape names what is being timed: its project, then the task, with the
+  // pause and a pomodoro's length where they apply.
+  const projectName = timer && project ? (project.isInbox ? '미분류' : project.name) : '';
   const label = rest
     ? `${rest.long ? '긴 휴식' : '휴식'} · ${Math.ceil(restLeft(now) / 60)}분 남음`
     : !timer
       ? '업무 선택'
-      : `${paused ? '일시정지' : timer.mode === 'pomo' ? `${Math.round(timer.targetSeconds / 60)}분 목표` : '경과'} · ${task?.title || '집중 중'}`;
+      : `${task?.title || '집중 중'}${timer.mode === 'pomo' ? ` · ${Math.round(timer.targetSeconds / 60)}분 목표` : ''}${paused ? ' · 일시정지' : ''}`;
   return (
     <div className="mini-timer-window">
       <div
@@ -318,7 +321,13 @@ export default function MiniTimer({ data, now, error, command, clearError }: Pro
               className="tape-category"
               style={project?.color ? { background: project.color } : undefined}
             />
+            {projectName && <span className="tape-project-name">{projectName}</span>}
           </button>
+          {projectName && (
+            <span className="tape-dot" aria-hidden="true">
+              ·
+            </span>
+          )}
           <button
             className="tape-subject"
             aria-label={task ? `업무 바꾸기: ${task.title}` : '업무 고르기'}

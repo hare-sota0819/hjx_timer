@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const { Store } = require('../electron/store.cjs');
 const { startFakeGoogle, SCOPES } = require('./fake-google.cjs');
+const { fakeGitHub } = require('./fake-github.cjs');
+const { fakeRelease } = require('./make-zip.cjs');
 // Apple Reminders/Calendar and their settings exist only in the macOS build.
 const isMac = process.platform === 'darwin';
 const settingsName = isMac ? '설정 및 연동' : '설정';
@@ -90,7 +92,9 @@ test('create project/task, time a session, sync widget, persist after restart', 
   await widget.waitForLoadState('domcontentloaded');
   // The mini timer is the tape: a ruler of minutes drifting under a fixed line, 440×141.
   const tape = widget.locator('.tape-timer');
-  await expect(widget.locator('.tape-subject')).toHaveText('경과 · Timed task');
+  // The line under the tape names the project, then the task.
+  await expect(widget.locator('.tape-project-name')).toHaveText('Desktop test');
+  await expect(widget.locator('.tape-subject')).toHaveText('Timed task');
   await expect(tape).toHaveAttribute('data-mode', 'free');
   const miniBounds = await tape.boundingBox();
   expect([miniBounds.width, miniBounds.height]).toEqual([440, 141]);
@@ -136,7 +140,7 @@ test('create project/task, time a session, sync widget, persist after restart', 
   // …and stands still while paused, offering to resume.
   const resume = widget.getByRole('button', { name: '재개', exact: true });
   await expect(resume.locator('.tape-play')).toHaveCount(1);
-  await expect(widget.locator('.tape-subject')).toHaveText('일시정지 · Timed task');
+  await expect(widget.locator('.tape-subject')).toHaveText('Timed task · 일시정지');
   const held = await shift();
   await widget.waitForTimeout(700);
   expect(await shift()).toBe(held);
@@ -156,7 +160,7 @@ test('create project/task, time a session, sync widget, persist after restart', 
   await page.getByRole('button', { name: '시작', exact: true }).click();
   await expect(page.locator('.timer-digits')).toHaveText(/00:|01:/);
   await expect(tape).toHaveAttribute('data-mode', 'pomo');
-  await expect(widget.locator('.tape-subject')).toHaveText('1분 목표 · Timed task');
+  await expect(widget.locator('.tape-subject')).toHaveText('Timed task · 1분 목표');
   await widget.screenshot({ path: 'test-results/focusdesk-widget-pomodoro.png' });
   // With the clock hidden in settings the tape keeps moving without its numbers.
   await page.evaluate(() =>
@@ -2234,6 +2238,78 @@ test('short sessions close together sit side by side without covering each other
     await win.screenshot({ path: 'test-results/archive-timeline-short.png' });
   } finally {
     await launched.close();
+  }
+});
+
+test('a new version is found, downloaded, offered in the header and put in place on restart', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-update-'));
+  testWorkspace(dir);
+  // The app's own folder, as unpacked from the release ZIP.
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-installed-'));
+  fs.writeFileSync(path.join(target, 'archive.exe'), 'exe');
+  fs.mkdirSync(path.join(target, 'resources', 'app'), { recursive: true });
+  fs.writeFileSync(path.join(target, 'resources', 'app', 'package.json'), '{}');
+  const current = require('../package.json').version;
+  const release = { version: current, zip: fakeRelease(current) };
+  const github = await fakeGitHub(release);
+  const launched = await electron.launch({
+    args: [path.resolve('.')],
+    env: {
+      ...process.env,
+      FOCUSDESK_TEST: '1',
+      FOCUSDESK_DATA_DIR: dir,
+      ARCHIVE_UPDATE_BASE: github.base,
+      ARCHIVE_UPDATE_PLATFORM: 'win32',
+      ARCHIVE_UPDATE_TARGET: target,
+    },
+  });
+  try {
+    const win = await launched.firstWindow();
+    await win.waitForLoadState('domcontentloaded');
+    const errors = [];
+    win.on('pageerror', (error) => errors.push(error.message));
+    // Tests never look by themselves; nothing is shown until there is something new.
+    await expect(win.locator('.update-button')).toHaveCount(0);
+    expect(github.requests).toEqual([]);
+    await win.getByRole('button', { name: settingsName, exact: true }).click();
+    const settings = win.getByRole('dialog', { name: settingsName });
+    await settings.getByRole('button', { name: '업데이트', exact: true }).click();
+    await expect(settings.getByText(`지금 버전 ${current}`)).toBeVisible();
+    await expect(settings.getByLabel('자동으로 확인하고 내려받기')).toBeChecked();
+    await settings.getByRole('button', { name: '업데이트 확인' }).click();
+    await expect(settings.getByRole('status')).toContainText('최신 버전이에요');
+    // A newer one: downloaded, checked and kept; the header offers to restart into it.
+    Object.assign(release, { version: '99.0.0', zip: fakeRelease('99.0.0') });
+    await settings.getByRole('button', { name: '업데이트 확인' }).click();
+    await expect(settings.getByRole('status')).toContainText('99.0.0 버전을 받아 뒀어요');
+    const header = win.getByRole('button', { name: '새 버전 99.0.0 적용' });
+    await expect(header).toBeVisible();
+    expect(
+      fs.readFileSync(
+        path.join(dir, 'update', 'v99.0.0', `archive-win32-${process.arch}`, 'archive.exe'),
+        'utf8',
+      ),
+    ).toBe('exe 99.0.0');
+    await settings.getByRole('button', { name: '닫기' }).click();
+    await win.screenshot({ path: 'test-results/archive-update-ready.png' });
+    // Restarting writes the copy script for this app's folder (tests stop short of quitting).
+    await header.click();
+    await expect.poll(() => fs.existsSync(path.join(dir, 'update', 'apply.cmd'))).toBe(true);
+    expect(fs.readFileSync(path.join(dir, 'update', 'apply.cmd'), 'utf8')).toContain('robocopy');
+    // Turned off, it stops looking by itself; the setting is kept.
+    await win.getByRole('button', { name: settingsName, exact: true }).click();
+    await settings.getByRole('button', { name: '업데이트', exact: true }).click();
+    // The box follows the saved setting, which comes back a moment after the click.
+    await settings.getByLabel('자동으로 확인하고 내려받기').click();
+    await expect
+      .poll(() =>
+        win.evaluate(() => window.focusdesk.command('snapshot').then((s) => s.settings.autoUpdate)),
+      )
+      .toBe(false);
+    expect(errors).toEqual([]);
+  } finally {
+    await launched.close();
+    github.close();
   }
 });
 
