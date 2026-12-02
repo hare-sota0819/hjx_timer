@@ -526,6 +526,8 @@ test('exports give spreadsheets a CSV and assistants a self-describing summary',
   assert.ok(csv.startsWith('﻿study_day,start,end,focus_seconds'));
   const rows = csv.trim().split('\r\n');
   assert.equal(rows.length, 3);
+  assert.ok(rows[0].endsWith('task_completed,session_id,step'), 'the step is the last column');
+  assert.ok(rows[1].endsWith(',s1,'), 'a session with no step leaves it empty');
   assert.ok(
     rows[1].startsWith(
       '2026-11-02,2026-11-03 01:00:00,2026-11-03 02:00:00,3600,60.0,free,"수학, ""심화""",미적분,기말 복습,no,s1',
@@ -542,6 +544,7 @@ test('exports give spreadsheets a CSV and assistants a self-describing summary',
     title: '미적분',
     project: '수학, "심화"',
     tags: ['기말', '복습'],
+    startDate: null,
     dueDate: '2026-12-15',
     completed: false,
     totalFocusSeconds: 5100,
@@ -659,7 +662,7 @@ test('importance, postponing and steps are kept on the task', () => {
   );
   assert.throws(() => f.store.updateTaskExtras(f.task.id, { addStep: '   ' }), /단계 이름/);
   assert.throws(
-    () => f.store.updateTaskExtras(f.task.id, { addStep: 'x'.repeat(201) }),
+    () => f.store.updateTaskExtras(f.task.id, { addStep: 'x'.repeat(501) }),
     /단계 이름/,
   );
   for (let index = 1; index < 30; index += 1)
@@ -987,4 +990,171 @@ test('moving records keeps a project mark and the absence of a colour', () => {
     to.projects().map((p) => [p.name, p.color, p.mark]),
     [['Plain', '', 'triangle']],
   );
+});
+
+test('a task can have a first day, and its steps are rewritten like a list without losing ticks', () => {
+  const f = fixture();
+  const task = f.store.addTask({
+    projectId: f.project.id,
+    title: 'Period',
+    dueDate: '2026-12-10',
+    startDate: '2026-12-07',
+  });
+  assert.equal(f.store.task(task.id).startDate, '2026-12-07');
+  assert.equal(f.store.updateTask(task.id, { title: 'Renamed' }).startDate, '2026-12-07');
+  assert.equal(f.store.updateTask(task.id, { startDate: '' }).startDate, '');
+  let saved = f.store.updateTaskExtras(task.id, {
+    steps: [{ title: ' 23장 ' }, { title: '24장' }],
+  });
+  const [first, second] = saved.steps;
+  assert.deepEqual(
+    saved.steps.map((step) => step.title),
+    ['23장', '24장'],
+  );
+  f.store.updateTaskExtras(task.id, { toggleStep: first.id });
+  // Reworded, reordered and added to in one go: a step that keeps its id keeps its tick.
+  saved = f.store.updateTaskExtras(task.id, {
+    steps: [
+      { id: second.id, title: '24장\n그래프 문제 위주' },
+      { title: '새 단계' },
+      { id: first.id, title: '23장 다시' },
+    ],
+  });
+  assert.deepEqual(
+    saved.steps.map((step) => [step.title, step.done]),
+    [
+      ['24장\n그래프 문제 위주', false],
+      ['새 단계', false],
+      ['23장 다시', true],
+    ],
+  );
+  assert.equal(saved.steps[0].id, second.id);
+  assert.equal(saved.steps[2].id, first.id);
+  assert.throws(() => f.store.updateTaskExtras(task.id, { steps: [{ title: '  ' }] }), /단계 이름/);
+  assert.throws(
+    () =>
+      f.store.updateTaskExtras(task.id, {
+        steps: Array.from({ length: 31 }, (_, index) => ({ title: `${index}` })),
+      }),
+    /30개/,
+  );
+  assert.equal(f.store.task(task.id).steps.length, 3, 'a refused list changes nothing');
+});
+
+test('a session remembers the step it was spent on; finishing that step moves on to the next', async () => {
+  const f = extrasFixture();
+  let task = f.store.updateTaskExtras(f.task.id, {
+    steps: [{ title: 'A' }, { title: 'B' }, { title: 'C' }],
+  });
+  const [a, b, c] = task.steps;
+  f.timer.start(f.task.id, 'free');
+  assert.equal(f.timer.snapshot().stepId, '', 'choosing a step is optional');
+  f.advance(120000);
+  assert.equal(f.timer.stop().stepId, '');
+  f.store.updateTaskExtras(f.task.id, { activeStep: a.id });
+  f.timer.start(f.task.id, 'free');
+  assert.equal(f.timer.snapshot().stepId, a.id);
+  f.advance(120000);
+  // Ticking the step off mid-session lines up the next one, but this session was still spent on A.
+  task = f.store.updateTaskExtras(f.task.id, { toggleStep: a.id });
+  assert.equal(task.activeStep, b.id);
+  let session = f.timer.stop();
+  assert.deepEqual([session.stepId, session.stepTitle], [a.id, 'A']);
+  assert.deepEqual(
+    f.store.sessions().map((item) => item.stepTitle),
+    ['A', ''],
+  );
+  // Choosing another step while the clock runs relabels the session that is running.
+  f.timer.start(f.task.id, 'free');
+  assert.equal(f.timer.snapshot().stepId, b.id);
+  await f.extras.command('task:extras', { id: f.task.id, activeStep: c.id });
+  assert.equal(f.timer.snapshot().stepId, c.id);
+  f.advance(120000);
+  // The title is kept with the record, so it still reads after the step is gone.
+  f.store.updateTaskExtras(f.task.id, { steps: [{ id: c.id, title: 'C 고침' }] });
+  session = f.timer.stop();
+  assert.deepEqual([session.stepId, session.stepTitle], [c.id, 'C 고침']);
+  task = f.store.updateTaskExtras(f.task.id, { removeStep: c.id });
+  assert.equal(task.activeStep, '');
+  assert.equal(f.store.sessions()[0].stepTitle, 'C 고침');
+  assert.throws(() => f.store.updateTaskExtras(f.task.id, { activeStep: 'missing' }), /단계/);
+});
+
+test('projects and tasks stay where they are put; new ones go to the end', async () => {
+  const f = extrasFixture({ projectSort: 'name', listSort: 'due' });
+  const second = f.store.addProject({ name: 'Second' }),
+    third = f.store.addProject({ name: 'Third' });
+  const names = () => f.store.projects().map((project) => project.name);
+  const marks = Object.fromEntries(f.store.projects().map((project) => [project.id, project.mark]));
+  assert.deepEqual(names(), ['Test', 'Second', 'Third']);
+  f.store.setProjectOrder([third.id, f.project.id]);
+  assert.deepEqual(names(), ['Third', 'Test', 'Second'], 'the unnamed one keeps its place after');
+  assert.deepEqual(
+    Object.fromEntries(f.store.projects().map((project) => [project.id, project.mark])),
+    marks,
+    'moving a project never changes its shape',
+  );
+  assert.deepEqual(f.store.addProject({ name: 'Fourth' }).position, 4);
+  const b = f.store.addTask({ projectId: f.project.id, title: 'B' }),
+    c = f.store.addTask({ projectId: f.project.id, title: 'C' });
+  const titles = (projectId) =>
+    f.store
+      .tasks()
+      .filter((task) => task.projectId === projectId)
+      .sort((x, y) => x.position - y.position)
+      .map((task) => task.title);
+  assert.deepEqual(titles(f.project.id), ['Task', 'B', 'C']);
+  // Changing a task no longer lifts it to the top.
+  f.advance(5000);
+  f.store.updateTask(c.id, { title: 'C edited' });
+  assert.deepEqual(titles(f.project.id), ['Task', 'B', 'C edited']);
+  // Arranging by hand turns an automatic order into the hand-made one.
+  await f.extras.command('order:set', { tasks: { [f.project.id]: [c.id, f.task.id] } });
+  assert.deepEqual(titles(f.project.id), ['C edited', 'Task', 'B']);
+  assert.equal(f.extras.prefs().listSort, 'manual');
+  assert.equal(f.extras.prefs().projectSort, 'name', 'the project order was not touched');
+  await f.extras.command('order:set', { projects: [second.id] });
+  assert.equal(f.extras.prefs().projectSort, 'manual');
+  assert.equal(names()[0], 'Second');
+  // A task moved to another project goes to the end of that one.
+  f.store.addTask({ projectId: second.id, title: 'There' });
+  f.store.updateTask(b.id, { projectId: second.id });
+  assert.deepEqual(titles(second.id), ['There', 'B']);
+  assert.throws(() => f.store.setProjectOrder(['missing']), /순서/);
+  assert.throws(() => f.store.setTaskOrder(f.project.id, [b.id]), /순서/, 'B lives elsewhere now');
+  await assert.rejects(f.extras.command('order:set', { tasks: [] }), /순서/);
+});
+
+test('a goal can run over several days, and dates read as a period', async () => {
+  const utils = await import('../src/utils.ts');
+  const f = fixture();
+  assert.deepEqual(f.store.validateGoal(' 기말 ', '2026-12-15', '2026-12-21'), {
+    name: '기말',
+    date: '2026-12-15',
+    endDate: '2026-12-21',
+  });
+  assert.equal(f.store.validateGoal('기말', '2026-12-15', '2026-12-15').endDate, '');
+  assert.equal(f.store.validateGoal('기말', '2026-12-15').endDate, '');
+  assert.throws(() => f.store.validateGoal('기말', '2026-12-15', '2026-12-14'), /목표/);
+  assert.throws(() => f.store.validateGoal('기말', '2026-12-15', '2026-02-30'), /목표/);
+  const count = (today) => utils.goalCountdown('2026-12-15', today, '2026-12-21');
+  assert.deepEqual(
+    ['2026-12-02', '2026-12-15', '2026-12-17', '2026-12-21', '2026-12-24'].map(count),
+    ['D-13', 'D-day', '3일째', '7일째', 'D+3'],
+  );
+  assert.equal(utils.goalCountdown('2026-12-15', '2026-12-17'), 'D+2', 'one day: as before');
+  assert.equal(utils.goalPeriod('2026-12-15', '2026-12-21'), '12.15 ~ 12.21 · 7일');
+  const text = (startDate, dueDate) => utils.periodText({ startDate, dueDate }, '2026-12-02');
+  assert.equal(text('', ''), '');
+  assert.equal(text('2026-12-07', '2026-12-10'), '12.07–12.10 · 5일 뒤 시작');
+  assert.equal(text('2026-12-03', ''), '12.03부터 · 내일 시작');
+  assert.equal(text('2026-12-01', ''), '12.01부터');
+  assert.ok(utils.notStarted({ startDate: '2026-12-07' }, '2026-12-02'));
+  assert.ok(!utils.notStarted({ startDate: '2026-12-02' }, '2026-12-02'));
+  assert.ok(!utils.notStarted({ startDate: '' }, '2026-12-02'));
+  assert.equal(
+    utils.stepLabel({ steps: [{ id: 's', title: '23장\n메모', done: false }] }, 's', '옛 이름'),
+    '23장',
+  );
+  assert.equal(utils.stepLabel(undefined, 'gone', '옛 이름'), '옛 이름');
 });

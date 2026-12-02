@@ -8,6 +8,8 @@ export type Project = {
   createdAt: number;
   archived: boolean;
   isInbox: boolean;
+  /** Where it sits in the project list. */
+  position: number;
 };
 export type Task = {
   id: string;
@@ -16,6 +18,8 @@ export type Task = {
   notes: string;
   tags: string[];
   dueDate: string;
+  /** The first day it is meant to be worked on; '' when only a deadline was set. */
+  startDate: string;
   completed: boolean;
   completedAt: number | null;
   archived: boolean;
@@ -32,6 +36,10 @@ export type Task = {
   priority: number;
   postponed: number;
   steps: Step[];
+  /** The step the next session counts toward; '' when none was chosen. */
+  activeStep: string;
+  /** Where it sits inside its project. */
+  position: number;
 };
 export type Step = { id: string; title: string; done: boolean };
 export type Plan = { id: string; taskId: string; startAt: number; endAt: number };
@@ -45,10 +53,14 @@ export type Session = {
   endedAt: number;
   seconds: number;
   segments: Segment[];
+  /** The step it was spent on, if one was chosen. The title outlives the step itself. */
+  stepId: string;
+  stepTitle: string;
 };
 export type TimerState = {
   id: string;
   taskId: string;
+  stepId?: string;
   mode: 'pomo' | 'free';
   targetSeconds: number;
   startedAt: number;
@@ -99,12 +111,16 @@ export type StudyPreferences = {
   autoExportDir: string;
   queueSort: 'added' | 'priority';
   taskSort: 'recent' | 'priority' | 'due';
+  projectSort: 'manual' | 'name' | 'created';
+  listSort: 'manual' | 'due' | 'priority' | 'name' | 'recent';
 };
 export type Preferences = StudyPreferences & {
   username?: string;
   reminderLinks?: ReminderLink[];
   goalName?: string;
   goalDate?: string;
+  /** Set when the goal runs over several days; goalDate is then its first day. */
+  goalEndDate?: string;
   notifications: boolean;
   reminderListId: string;
   eventCalendarId: string;

@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { DateField } from './DateField';
 import type { Snapshot } from './types';
 import { dayKey, duration, errors, fromDay, recordDay } from './utils';
 
@@ -98,17 +99,10 @@ export default function PlanForm({
         </select>
       </label>
       <div className="form-grid plan-time-fields">
-        <label className="field">
+        <div className="field">
           <span>날짜</span>
-          <input
-            type="date"
-            aria-label="계획 날짜"
-            required
-            value={date}
-            disabled={busy}
-            onChange={(event) => setDate(event.target.value)}
-          />
-        </label>
+          <DateField label="계획 날짜" value={date} disabled={busy} onChange={setDate} />
+        </div>
         <label className="field">
           <span>시작</span>
           <input

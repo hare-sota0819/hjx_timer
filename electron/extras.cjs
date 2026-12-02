@@ -230,12 +230,33 @@ function createExtras({
       case 'queue:order':
         store.setQueueOrder(p.ids);
         return { result: null };
+      // The project list as it was arranged: the projects, and the tasks inside any of them.
+      case 'order:set': {
+        // Arranging by hand always wins: whatever automatic order was on gives way to this one.
+        if (p.projects !== undefined) {
+          store.setProjectOrder(p.projects);
+          store.updatePreferences({ projectSort: 'manual' });
+        }
+        if (p.tasks !== undefined) {
+          if (!p.tasks || typeof p.tasks !== 'object' || Array.isArray(p.tasks))
+            throw new Error('업무 순서를 확인해 주세요.');
+          for (const [projectId, ids] of Object.entries(p.tasks))
+            store.setTaskOrder(projectId, ids);
+          store.updatePreferences({ listSort: 'manual' });
+        }
+        return { result: null };
+      }
       case 'queue:next':
         return { result: startNext(String(p.skip || '')) };
       case 'session:update':
         return { result: store.updateSessionTimes(String(p.id || ''), p.startedAt, p.endedAt) };
-      case 'task:extras':
-        return { result: store.updateTaskExtras(String(p.id || ''), p) };
+      case 'task:extras': {
+        const result = store.updateTaskExtras(String(p.id || ''), p);
+        // Choosing a step while this task is being timed relabels the session that is running.
+        if (p.activeStep !== undefined && timer.state?.taskId === result.id)
+          timer.setStep(result.activeStep);
+        return { result };
+      }
       case 'plan:add':
         return {
           result: store.addPlan({

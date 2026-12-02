@@ -466,8 +466,11 @@ function taskInput(p) {
   const title = text(p.title);
   if (!store.projects().some((x) => x.id === p.projectId && !x.archived))
     throw new Error('프로젝트를 선택해 주세요.');
-  const date = p.dueDate || '';
+  const date = p.dueDate || '',
+    start = p.startDate || '';
   if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('마감일을 확인해 주세요.');
+  if (start && !/^\d{4}-\d{2}-\d{2}$/.test(start)) throw new Error('시작일을 확인해 주세요.');
+  if (start && date && start > date) throw new Error('시작일은 마감일보다 늦을 수 없어요.');
   if (
     typeof p.notes !== 'string' ||
     p.notes.length > 20000 ||
@@ -482,6 +485,8 @@ function taskInput(p) {
     notes: p.notes,
     tags: [...new Set(p.tags.map((x) => x.trim()).filter(Boolean))],
     dueDate: date,
+    // A start on the deadline itself says nothing more than the deadline does.
+    startDate: start === date ? '' : start,
   };
 }
 function setupIPC() {
@@ -603,11 +608,12 @@ function setupIPC() {
           break;
         }
         case 'goal:update': {
-          const { name, date } = store.validateGoal(p.name, p.date);
+          const { name, date, endDate } = store.validateGoal(p.name, p.date, p.endDate ?? '');
           store.setSetting('preferences', {
             ...store.getSetting('preferences', {}),
             goalName: name,
             goalDate: date,
+            goalEndDate: endDate,
           });
           break;
         }

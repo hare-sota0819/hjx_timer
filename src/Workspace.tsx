@@ -1,6 +1,23 @@
-import type { CSSProperties, ReactNode } from 'react';
-import type { DialogState, Plan, Project, Session, Snapshot, Task, TimerState } from './types';
-import { isMac } from './platform';
+import {
+  useState,
+  type CSSProperties,
+  type DragEvent,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
+import type {
+  DialogState,
+  Plan,
+  Preferences,
+  Project,
+  Session,
+  Snapshot,
+  Task,
+  TimerState,
+} from './types';
+import type { MenuEntry } from './ContextMenu';
+import { DateField } from './DateField';
+import { isMac, keyLabel } from './platform';
 import { Importance, Mark, Segmented, Stuck } from './ui';
 import { dayQueue } from './queue';
 import { shiftDay as shiftKey } from './statistics';
@@ -9,16 +26,18 @@ import {
   completionDay,
   dayKey,
   dayRange,
-  dueText,
   fromDay,
   getDayStartHour,
   hm,
+  notStarted,
+  periodText,
   recordDay,
   secondsInDay,
   segments,
   shortDay,
   sortTasks,
   span,
+  stepLabel,
   timeOf,
 } from './utils';
 
@@ -39,6 +58,8 @@ export type Ctx = {
   selectTask: (task: Task) => void;
   startTask: (task: Task) => void;
   open: (dialog: DialogState) => void;
+  /** Opens a menu at the pointer, for a right-click or a menu button. */
+  menu: (event: MouseEvent, label: string, items: MenuEntry[]) => void;
   run: Run;
   toast: (message: string) => void;
   taskSeconds: (id: string) => number;
@@ -69,25 +90,208 @@ function TaskMeta({ ctx, task }: { ctx: Ctx; task: Task }) {
 }
 const tagsText = (task: Task) => task.tags.map((tag) => `#${tag}`).join(' ');
 
+/** A project's tasks in the order the list is set to. Finished ones sink to the bottom. */
+export function arrangeTasks(tasks: Task[], order: Preferences['listSort']) {
+  const list = [...tasks];
+  if (order === 'manual') list.sort((a, b) => a.position - b.position);
+  else if (order === 'due') list.sort((a, b) => compareDue(a, b) || a.position - b.position);
+  else if (order === 'priority')
+    list.sort((a, b) => b.priority - a.priority || compareDue(a, b) || a.position - b.position);
+  else if (order === 'name') list.sort((a, b) => a.title.localeCompare(b.title, 'ko'));
+  // 'recent' keeps the order tasks arrive in: most recently changed first.
+  return list.sort((a, b) => +a.completed - +b.completed);
+}
+export function arrangeProjects(projects: Project[], order: Preferences['projectSort']) {
+  if (order === 'name') return [...projects].sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  if (order === 'created') return [...projects].sort((a, b) => a.createdAt - b.createdAt);
+  return projects;
+}
+const PROJECT_ORDERS: [Preferences['projectSort'], string][] = [
+  ['manual', '직접 정한 순서'],
+  ['name', '이름순'],
+  ['created', '만든 순'],
+];
+const TASK_ORDERS: [Preferences['listSort'], string][] = [
+  ['manual', '직접 정한 순서'],
+  ['due', '마감순'],
+  ['priority', '중요도순'],
+  ['name', '이름순'],
+  ['recent', '최근 고친 순'],
+];
+
 export function Sidebar({
   ctx,
   projects,
   tasksOf,
   openFolders,
   toggleFolder,
+  onCollapse,
 }: {
   ctx: Ctx;
   projects: Project[];
   tasksOf: (project: Project) => Task[];
   openFolders: Set<string>;
   toggleFolder: (id: string) => void;
+  /** Puts the list away; absent while it is already a drawer. */
+  onCollapse?: () => void;
 }) {
-  const { data, current, selectedId } = ctx;
+  const { data, current, selectedId, today } = ctx;
+  const settings = data.settings,
+    calendarDay = dayKey(new Date(ctx.now));
+  // What is being dragged, and the row it would land before or after.
+  const [drag, setDrag] = useState<{ kind: 'project' | 'task'; id: string; home: string } | null>(
+      null,
+    ),
+    [over, setOver] = useState<{ id: string; after: boolean } | null>(null);
+  const shown = arrangeProjects(projects, settings.projectSort),
+    listed = (project: Project) => arrangeTasks(tasksOf(project), settings.listSort);
+  const queue = dayQueue(data, today, today);
+  const moved = (ids: string[], id: string, target: string, after: boolean) => {
+    const rest = ids.filter((item) => item !== id);
+    rest.splice(rest.indexOf(target) + (after ? 1 : 0), 0, id);
+    return rest;
+  };
+  // Moving anything by hand makes the arrangement on screen the saved one, with that item in its
+  // new place. The main process switches the list to the hand-made order in the same step.
+  const placeProject = (id: string, target: string, after: boolean) =>
+    void ctx.run('order:set', {
+      projects: moved(
+        shown.map((p) => p.id),
+        id,
+        target,
+        after,
+      ),
+    });
+  const placeTask = (project: Project, id: string, target: string, after: boolean) => {
+    const tasks: Record<string, string[]> = {};
+    if (settings.listSort !== 'manual')
+      for (const other of projects) tasks[other.id] = listed(other).map((t) => t.id);
+    tasks[project.id] = moved(
+      listed(project).map((t) => t.id),
+      id,
+      target,
+      after,
+    );
+    void ctx.run('order:set', { tasks });
+  };
+  const dropClass = (id: string) =>
+    `${drag?.id === id ? ' dragging' : ''}${over?.id === id ? (over.after ? ' drop-after' : ' drop-before') : ''}`;
+  const hover = (event: DragEvent<HTMLElement>, id: string) => {
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = 'move';
+    const rect = event.currentTarget.getBoundingClientRect(),
+      after = event.clientY > rect.top + rect.height / 2;
+    if (over?.id !== id || over.after !== after) setOver({ id, after });
+  };
+  const endDrag = () => {
+    setDrag(null);
+    setOver(null);
+  };
+  const sortMenu = (event: MouseEvent) =>
+    ctx.menu(event, '목록 정렬', [
+      { heading: '프로젝트 순서' },
+      ...PROJECT_ORDERS.map(([value, label]) => ({
+        label,
+        checked: settings.projectSort === value,
+        onSelect: () => void ctx.run('settings:update', { projectSort: value }),
+      })),
+      null,
+      { heading: '업무 순서' },
+      ...TASK_ORDERS.map(([value, label]) => ({
+        label,
+        checked: settings.listSort === value,
+        onSelect: () => void ctx.run('settings:update', { listSort: value }),
+      })),
+    ]);
+  const projectMenu = (event: MouseEvent, project: Project) => {
+    const at = shown.indexOf(project);
+    ctx.menu(event, project.name, [
+      { label: '프로젝트 수정', onSelect: () => ctx.open({ type: 'project', project }) },
+      { label: '업무 추가', onSelect: () => ctx.open({ type: 'task', projectId: project.id }) },
+      null,
+      {
+        label: '위로 옮기기',
+        disabled: at <= 0,
+        onSelect: () => placeProject(project.id, shown[at - 1].id, false),
+      },
+      {
+        label: '아래로 옮기기',
+        disabled: at >= shown.length - 1,
+        onSelect: () => placeProject(project.id, shown[at + 1].id, true),
+      },
+      null,
+      {
+        label: '프로젝트 보관',
+        onSelect: () => {
+          void ctx.run('project:archive', { id: project.id, archived: true });
+          ctx.toast('프로젝트를 보관했어요. ‘보관한 업무’에서 복원할 수 있어요.');
+        },
+      },
+    ]);
+  };
+  const taskMenu = (event: MouseEvent, project: Project, task: Task) => {
+    const open = listed(project).filter((t) => !t.completed),
+      at = open.indexOf(task),
+      queued = queue.some((t) => t.id === task.id);
+    ctx.menu(event, task.title, [
+      { label: '수정', onSelect: () => ctx.open({ type: 'task', task }) },
+      ...(!task.completed && !current
+        ? [{ label: '바로 시작', onSelect: () => ctx.startTask(task) }]
+        : []),
+      ...(!task.completed
+        ? [
+            {
+              label: queued ? '오늘 큐에서 빼기' : '오늘 큐에 담기',
+              onSelect: () => {
+                void ctx.run('task:extras', { id: task.id, queueDay: queued ? '' : today });
+                if (!queued) ctx.toast('오늘 큐에 담았어요.');
+              },
+            },
+          ]
+        : []),
+      {
+        label: task.completed ? '완료 취소' : '업무 완료',
+        onSelect: () => void ctx.run('task:complete', { id: task.id, completed: !task.completed }),
+      },
+      ...(!task.completed
+        ? [
+            null,
+            {
+              label: '위로 옮기기',
+              disabled: at <= 0,
+              onSelect: () => placeTask(project, task.id, open[at - 1].id, false),
+            },
+            {
+              label: '아래로 옮기기',
+              disabled: at >= open.length - 1,
+              onSelect: () => placeTask(project, task.id, open[at + 1].id, true),
+            },
+          ]
+        : []),
+      null,
+      {
+        label: '보관',
+        onSelect: () => {
+          void ctx.run('task:archive', { id: task.id, archived: true });
+          ctx.toast('업무를 앱에서 보관했어요. 집중 기록은 유지돼요.');
+        },
+      },
+    ]);
+  };
   return (
     <aside className="sidebar">
       <div className="sidebar-heading">
         <span>프로젝트</span>
-        <span>오늘</span>
+        <button className="link" aria-haspopup="menu" title="목록 순서" onClick={sortMenu}>
+          정렬
+        </button>
+        {onCollapse && (
+          <button className="link" title={`목록 접기 (${keyLabel('B')})`} onClick={onCollapse}>
+            접기
+          </button>
+        )}
+        <span className="push">오늘</span>
       </div>
       <div className="project-tree">
         {projects.length === 0 && (
@@ -96,11 +300,33 @@ export function Sidebar({
             <span>+ 첫 프로젝트 만들기</span>
           </button>
         )}
-        {projects.map((p) => {
+        {shown.map((p) => {
           const open = openFolders.has(p.id);
           return (
-            <div className="project-group" key={p.id}>
-              <div className={`project-row${open ? ' open' : ''}`}>
+            <div
+              className={`project-group${dropClass(p.id)}`}
+              key={p.id}
+              onDragOver={(event) => {
+                if (drag?.kind === 'project' && drag.id !== p.id) hover(event, p.id);
+              }}
+              onDrop={(event) => {
+                if (drag?.kind !== 'project' || over?.id !== p.id) return;
+                event.preventDefault();
+                placeProject(drag.id, p.id, over.after);
+                endDrag();
+              }}
+            >
+              <div
+                className={`project-row${open ? ' open' : ''}`}
+                draggable
+                onDragStart={(event) => {
+                  event.dataTransfer.effectAllowed = 'move';
+                  event.dataTransfer.setData('text/plain', p.name);
+                  setDrag({ kind: 'project', id: p.id, home: '' });
+                }}
+                onDragEnd={endDrag}
+                onContextMenu={(event) => projectMenu(event, p)}
+              >
                 <button
                   className="project-toggle"
                   aria-expanded={open}
@@ -131,24 +357,55 @@ export function Sidebar({
                 </button>
               </div>
               {open &&
-                tasksOf(p).map((t) => (
-                  <button
-                    className={`task-tree-row${selectedId === t.id ? ' selected' : ''}${t.completed ? ' completed' : ''}`}
-                    key={t.id}
-                    onClick={() => ctx.selectTask(t)}
-                  >
-                    <span className="task-tree-title" title={t.title}>
-                      {t.title}
-                    </span>
-                    {current?.taskId === t.id ? (
-                      <ClockChip ctx={ctx} />
-                    ) : t.completed ? (
-                      <span className="task-tree-note">완료</span>
-                    ) : t.stuck ? (
-                      <Stuck />
-                    ) : null}
-                  </button>
-                ))}
+                listed(p).map((t) => {
+                  const waiting = !t.completed && notStarted(t, calendarDay);
+                  return (
+                    <button
+                      className={`task-tree-row${selectedId === t.id ? ' selected' : ''}${t.completed ? ' completed' : ''}${waiting ? ' upcoming' : ''}${dropClass(t.id)}`}
+                      key={t.id}
+                      draggable={!t.completed}
+                      onClick={() => ctx.selectTask(t)}
+                      onContextMenu={(event) => taskMenu(event, p, t)}
+                      onDragStart={(event) => {
+                        event.stopPropagation();
+                        event.dataTransfer.effectAllowed = 'move';
+                        event.dataTransfer.setData('text/plain', t.title);
+                        setDrag({ kind: 'task', id: t.id, home: p.id });
+                      }}
+                      onDragEnd={endDrag}
+                      onDragOver={(event) => {
+                        // Tasks are reordered inside their own project, among the unfinished ones.
+                        if (
+                          drag?.kind === 'task' &&
+                          drag.home === p.id &&
+                          drag.id !== t.id &&
+                          !t.completed
+                        )
+                          hover(event, t.id);
+                      }}
+                      onDrop={(event) => {
+                        if (drag?.kind !== 'task' || over?.id !== t.id) return;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        placeTask(p, drag.id, t.id, over.after);
+                        endDrag();
+                      }}
+                    >
+                      <span className="task-tree-title" title={t.title}>
+                        {t.title}
+                      </span>
+                      {current?.taskId === t.id ? (
+                        <ClockChip ctx={ctx} />
+                      ) : t.completed ? (
+                        <span className="task-tree-note">완료</span>
+                      ) : t.stuck ? (
+                        <Stuck />
+                      ) : waiting ? (
+                        <span className="task-tree-note">{shortDay(t.startDate)}부터</span>
+                      ) : null}
+                    </button>
+                  );
+                })}
               {open && !data.tasks.some((t) => t.projectId === p.id) && (
                 <button
                   className="empty-project"
@@ -199,23 +456,15 @@ export function DayHeader({
         <button className="step" aria-label="이전 날" onClick={() => setDay(shiftKey(day, -1))}>
           ‹
         </button>
-        <label className="date-picker" title="날짜 선택">
-          <h1>
+        <h1>
+          <DateField label="기록 날짜" className="date-heading" value={day} onChange={setDay}>
             {fromDay(day).toLocaleDateString('ko-KR', {
               month: 'long',
               day: 'numeric',
               weekday: 'long',
             })}
-          </h1>
-          <input
-            type="date"
-            aria-label="기록 날짜"
-            value={day}
-            onChange={(e) => {
-              if (e.target.value) setDay(e.target.value);
-            }}
-          />
-        </label>
+          </DateField>
+        </h1>
         <button className="step" aria-label="다음 날" onClick={() => setDay(shiftKey(day, 1))}>
           ›
         </button>
@@ -322,12 +571,16 @@ export function Timeline({ ctx }: { ctx: Ctx }) {
           start: Math.max(range.start, segment.start),
           end: Math.min(range.end, segment.end),
           title: task?.title || '보관한 업무',
-          note:
+          note: [
             session.mode === 'manual'
               ? '직접 추가'
               : session.mode === 'pomo'
                 ? '뽀모도로'
                 : '자율 측정',
+            stepLabel(task, session.stepId, session.stepTitle),
+          ]
+            .filter(Boolean)
+            .join(' · '),
           project: ctx.project(task),
           task,
         });
@@ -343,7 +596,12 @@ export function Timeline({ ctx }: { ctx: Ctx }) {
           start: Math.max(range.start, segment.start),
           end: Math.min(range.end, segment.end),
           title: task?.title || '집중 중',
-          note: !last ? '이어서 측정' : data.timer.status === 'running' ? '진행 중' : '일시정지',
+          note: [
+            !last ? '이어서 측정' : data.timer.status === 'running' ? '진행 중' : '일시정지',
+            stepLabel(task, data.timer.stepId),
+          ]
+            .filter(Boolean)
+            .join(' · '),
           tail: !last
             ? undefined
             : data.settings.clockDisplay === 'hidden'
@@ -519,12 +777,17 @@ export function DayRecords({
   const { data, day, today, current, now } = ctx;
   const liveSeconds = current ? secondsInDay({ segments: segments(current, now) }, day) : 0;
   const liveTask = data.tasks.find((t) => t.id === current?.taskId);
-  const kind = (session: Session) =>
-    session.mode === 'manual'
-      ? '직접 추가'
-      : session.mode === 'pomo'
-        ? `뽀모도로 ${Math.round(session.targetSeconds / 60)}분`
-        : '자율 측정';
+  const kind = (session: Session, task?: Task) =>
+    [
+      session.mode === 'manual'
+        ? '직접 추가'
+        : session.mode === 'pomo'
+          ? `뽀모도로 ${Math.round(session.targetSeconds / 60)}분`
+          : '자율 측정',
+      stepLabel(task, session.stepId, session.stepTitle),
+    ]
+      .filter(Boolean)
+      .join(' · ');
   return (
     <>
       <section className="day-task-history" aria-label="이날의 업무">
@@ -593,6 +856,7 @@ export function DayRecords({
                 {current.mode === 'pomo'
                   ? `뽀모도로 ${Math.round(current.targetSeconds / 60)}분`
                   : '자율 측정'}
+                {stepLabel(liveTask, current.stepId) && ` · ${stepLabel(liveTask, current.stepId)}`}
               </span>
               <b className="row-end">{span(liveSeconds)}</b>
             </button>
@@ -614,7 +878,7 @@ export function DayRecords({
                     </time>
                     <Mark project={ctx.project(task)} />
                     <span className="row-title">{task?.title || '보관한 업무'}</span>
-                    <span className="row-note">{kind(s)}</span>
+                    <span className="row-note">{kind(s, task)}</span>
                     <span className="row-end">{span(secondsInDay(s, day))}</span>
                   </button>
                   <button
@@ -818,12 +1082,10 @@ export function TasksView({
               </div>
               {list.map((t) => (
                 <TaskLine ctx={ctx} task={t} key={t.id}>
-                  {t.dueDate ? (
-                    t.dueDate < calendarDay ? (
-                      <b className="row-end">{dueText(t.dueDate)}</b>
-                    ) : (
-                      <span className="row-end">{dueText(t.dueDate)}</span>
-                    )
+                  {t.dueDate && t.dueDate < calendarDay ? (
+                    <b className="row-end">{periodText(t, calendarDay)}</b>
+                  ) : t.dueDate || t.startDate ? (
+                    <span className="row-end">{periodText(t, calendarDay)}</span>
                   ) : (
                     <span className="row-end quiet">마감 없음</span>
                   )}
@@ -838,7 +1100,7 @@ export function TasksView({
             <span>업무</span>
             {study && <span>분량</span>}
             {study && <span>회독</span>}
-            <span>마감</span>
+            <span>기간 · 마감</span>
             <span>누적</span>
             <span />
             <span />
@@ -882,12 +1144,10 @@ export function TasksView({
                 ) : (
                   <span className="quiet cell-extra">—</span>
                 ))}
-              {t.dueDate ? (
-                t.dueDate < calendarDay ? (
-                  <b>{dueText(t.dueDate)}</b>
-                ) : (
-                  <span>{dueText(t.dueDate)}</span>
-                )
+              {t.dueDate && t.dueDate < calendarDay ? (
+                <b>{periodText(t, calendarDay)}</b>
+              ) : t.dueDate || t.startDate ? (
+                <span>{periodText(t, calendarDay)}</span>
               ) : (
                 <span className="quiet">마감 없음</span>
               )}
@@ -1029,7 +1289,7 @@ export function SearchView({
             {ctx.projectName(t)}
             {t.tags.length > 0 && ` · ${tagsText(t)}`}
           </span>
-          {t.dueDate && <span className="row-end">{dueText(t.dueDate)}</span>}
+          {(t.dueDate || t.startDate) && <span className="row-end">{periodText(t)}</span>}
         </TaskLine>
       ))}
       {done.map((t) => (

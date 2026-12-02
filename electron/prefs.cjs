@@ -37,6 +37,14 @@ const SPEC = {
   // The day's queue in the order tasks were added, or with must-do tasks first.
   queueSort: { type: 'enum', values: ['added', 'priority'], fallback: 'added' },
   taskSort: { type: 'enum', values: ['recent', 'priority', 'due'], fallback: 'recent' },
+  // The project list: as arranged by hand, or kept in an order the app works out. Dragging
+  // anything while an automatic order is on turns that order into the hand-made one.
+  projectSort: { type: 'enum', values: ['manual', 'name', 'created'], fallback: 'manual' },
+  listSort: {
+    type: 'enum',
+    values: ['manual', 'due', 'priority', 'name', 'recent'],
+    fallback: 'manual',
+  },
 };
 
 function valid(spec, value) {

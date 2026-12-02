@@ -7,6 +7,10 @@ import Stats, { useAutoExport } from './Stats';
 import StudySettings, { modeDefaults } from './StudySettings';
 import TaskDialog from './TaskDialog';
 import TimerPanel from './TimerPanel';
+import ContextMenu, { menuPoint, type MenuState } from './ContextMenu';
+import { PeriodField } from './DateField';
+import { useDraft } from './draft';
+import { overlayOpen } from './overlay';
 import {
   ArchiveView,
   DayHeader,
@@ -30,7 +34,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { Project, Task, Session, Snapshot, DialogState, TimerState } from './types';
-import { isMac, deviceName, settingsLabel } from './platform';
+import { isMac, deviceName, keyLabel, settingsLabel } from './platform';
 import {
   clock,
   dayKey,
@@ -48,6 +52,7 @@ import {
   completionDay,
   taskVisibleOnDay,
   goalCountdown,
+  goalPeriod,
   recordDay,
   setDayStartHour,
   getDayStartHour,
@@ -55,6 +60,20 @@ import {
 } from './utils';
 const api = window.focusdesk;
 const isWidget = new URLSearchParams(location.search).has('widget');
+// Below this width the project list is a drawer; it must match the stylesheet.
+const NARROW = '(max-width: 1039px)';
+const HIDDEN_KEY = 'archive:sidebar-hidden';
+function useMedia(query: string) {
+  const [matches, setMatches] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const media = matchMedia(query),
+      update = () => setMatches(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, [query]);
+  return matches;
+}
 export default function App() {
   const [data, setData] = useState<Snapshot | null>(null),
     [error, setError] = useState(''),
@@ -71,8 +90,17 @@ export default function App() {
     [view, setView] = useState<'timeline' | 'tasks' | 'stats' | 'archive'>('timeline'),
     [busy, setBusy] = useState(false),
     [showPastCompleted, setShowPastCompleted] = useState(false),
-    // In a narrow window the project list is a drawer opened from the header.
-    [showSidebar, setShowSidebar] = useState(false),
+    // The project list as a drawer over the workspace: in a narrow window, or when it was put
+    // away. 'hover' is a look that goes away by itself; 'pinned' stays until it is closed.
+    [sidebar, setSidebar] = useState<false | 'hover' | 'pinned'>(false),
+    [sidebarHidden, setSidebarHidden] = useState(() => {
+      try {
+        return localStorage.getItem(HIDDEN_KEY) === '1';
+      } catch {
+        return false;
+      }
+    }),
+    [menu, setMenu] = useState<MenuState | null>(null),
     // The session that just ended: its summary stays in the panel until something else starts.
     [finished, setFinished] = useState<Session | null>(null);
   const timerMemory = useRef<{ last: TimerState | null; ended: TimerState | null }>({
@@ -80,6 +108,12 @@ export default function App() {
     ended: null,
   });
   const soundRef = useRef({ sound: 'system', volume: 60 });
+  const narrow = useMedia(NARROW),
+    drawer = narrow || sidebarHidden;
+  const toggleRef = useRef<HTMLButtonElement>(null),
+    searchRef = useRef<HTMLInputElement>(null),
+    hoverTimer = useRef<number | undefined>(undefined),
+    shortcut = useRef<(event: KeyboardEvent) => void>(() => {});
   // The day boundary and alert sound follow the settings in every snapshot, before anything renders from it.
   useEffect(() => {
     if (!api) {
@@ -180,13 +214,70 @@ export default function App() {
     return () => media.removeEventListener('change', apply);
   }, [appearance]);
   useEffect(() => {
-    if (!showSidebar) return;
+    if (!sidebar) return;
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowSidebar(false);
+      if (e.key === 'Escape' && !overlayOpen()) setSidebar(false);
     };
     document.addEventListener('keydown', key);
     return () => document.removeEventListener('keydown', key);
-  }, [showSidebar]);
+  }, [sidebar]);
+  // A drawer opened by resting the pointer on its button closes by itself, but only once the
+  // pointer is well clear of it: overshooting the edge by a little must not take the list away.
+  useEffect(() => {
+    if (sidebar !== 'hover') return;
+    const SLACK = 72;
+    let timer: number | undefined;
+    const near = (x: number, y: number) =>
+      // A menu opened from the list keeps it there.
+      overlayOpen() ||
+      [document.querySelector('.sidebar'), toggleRef.current].some((element) => {
+        const rect = element?.getBoundingClientRect();
+        return (
+          !!rect &&
+          x >= rect.left - SLACK &&
+          x <= rect.right + SLACK &&
+          y >= rect.top - SLACK &&
+          y <= rect.bottom + SLACK
+        );
+      });
+    const stay = () => {
+      clearTimeout(timer);
+      timer = undefined;
+    };
+    const leave = (after: number) => {
+      if (timer === undefined)
+        timer = window.setTimeout(
+          () => setSidebar((now) => (now === 'hover' ? false : now)),
+          after,
+        );
+    };
+    const move = (event: PointerEvent) =>
+      near(event.clientX, event.clientY) ? stay() : leave(280);
+    // Out of the window altogether, e.g. over the title bar: wait a little longer.
+    const out = () => leave(700);
+    document.addEventListener('pointermove', move);
+    document.documentElement.addEventListener('pointerleave', out);
+    return () => {
+      stay();
+      document.removeEventListener('pointermove', move);
+      document.documentElement.removeEventListener('pointerleave', out);
+    };
+  }, [sidebar]);
+  useEffect(() => {
+    if (!drawer) setSidebar(false);
+  }, [drawer]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(HIDDEN_KEY, sidebarHidden ? '1' : '0');
+    } catch {
+      /* the list simply comes back next time */
+    }
+  }, [sidebarHidden]);
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => shortcut.current(event);
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, []);
   useAutoExport(isWidget ? null : data);
   async function run<T = unknown>(name: string, payload?: unknown): Promise<T | undefined> {
     try {
@@ -196,13 +287,16 @@ export default function App() {
       return undefined;
     }
   }
+  /** Runs one action at a time and resolves to whether it went through. */
   async function act(fn: () => Promise<void>) {
-    if (busy) return;
+    if (busy) return false;
     setBusy(true);
     try {
       await fn();
+      return true;
     } catch (e) {
       setError(errors(e));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -283,7 +377,7 @@ export default function App() {
     if (t.id !== selectedId) setFinished(null);
     setSelectedId(t.id);
     setShowTimer(true);
-    setShowSidebar(false);
+    setSidebar(false);
     setOpenFolders((old) => new Set([...old, t.projectId]));
   }
   // "시작" in a list: open the task, and start it straight away when nothing else is being timed.
@@ -339,6 +433,52 @@ export default function App() {
     setDay(dayKey(date));
   }
   const openSettings = () => setDialog({ type: 'settings' });
+  const newTask = () =>
+    setDialog(
+      activeProjects.length
+        ? {
+            type: 'task',
+            projectId: (!project?.isInbox ? project?.id : undefined) || activeProjects[0]?.id,
+          }
+        : { type: 'project' },
+    );
+  // Ctrl+B (or the button): shows and hides the project list, whichever form it is in.
+  const toggleSidebar = (byKeyboard = false) => {
+    clearTimeout(hoverTimer.current);
+    if (!narrow) {
+      setSidebarHidden(!sidebarHidden);
+      setSidebar(false);
+      return;
+    }
+    const open = sidebar !== 'pinned';
+    setSidebar(open ? 'pinned' : false);
+    if (open && byKeyboard)
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLElement>('.sidebar .project-tree button')?.focus(),
+      );
+  };
+  const views = ['timeline', 'tasks', 'stats', 'archive'] as const;
+  shortcut.current = (event) => {
+    if (!(isMac ? event.metaKey : event.ctrlKey) || event.altKey || event.shiftKey) return;
+    if (isWidget || !data.onboarded || dialog || overlayOpen()) return;
+    const digit = /^Digit([1-4])$/.exec(event.code);
+    if (event.code === 'KeyB') toggleSidebar(true);
+    else if (event.code === 'KeyN') newTask();
+    else if (event.code === 'KeyK' || event.code === 'KeyF') {
+      // In a one-column window the search box is behind the timer.
+      if (!searchRef.current?.offsetParent) setShowTimer(false);
+      requestAnimationFrame(() => {
+        searchRef.current?.focus();
+        searchRef.current?.select();
+      });
+    } else if (event.code === 'Comma') openSettings();
+    else if (event.code === 'KeyE' && selected) setDialog({ type: 'task', task: selected });
+    else if (digit) {
+      setView(views[Number(digit[1]) - 1]);
+      setSearch('');
+    } else return;
+    event.preventDefault();
+  };
   if (isWidget)
     return (
       <MiniTimer
@@ -386,8 +526,12 @@ export default function App() {
     selectTask: (task) => void selectTask(task),
     startTask: (task) => void startTask(task),
     open: (next) => {
-      setShowSidebar(false);
+      setSidebar(false);
       setDialog(next);
+    },
+    menu: (event, label, items) => {
+      event.preventDefault();
+      setMenu({ ...menuPoint(event), label, items });
     },
     run,
     toast: setToast,
@@ -404,13 +548,22 @@ export default function App() {
   ];
   return (
     <div
-      className={`desktop-app${showTimer ? '' : ' panel-closed'}${showSidebar ? ' sidebar-open' : ''}`}
+      className={`desktop-app${showTimer ? '' : ' panel-closed'}${sidebar ? ' sidebar-open' : ''}${sidebar === 'pinned' ? ' sidebar-pinned' : ''}${sidebarHidden ? ' sidebar-hidden' : ''}`}
     >
       <header className="titlebar">
         <button
+          ref={toggleRef}
           className="button small sidebar-toggle"
-          aria-expanded={showSidebar}
-          onClick={() => setShowSidebar(!showSidebar)}
+          aria-expanded={!!sidebar}
+          title={`프로젝트 목록 (${keyLabel('B')})`}
+          onPointerEnter={(event) => {
+            // Resting on the button is enough; passing over it on the way elsewhere is not.
+            if (event.pointerType !== 'mouse' || sidebar) return;
+            clearTimeout(hoverTimer.current);
+            hoverTimer.current = window.setTimeout(() => setSidebar((now) => now || 'hover'), 120);
+          }}
+          onPointerLeave={() => clearTimeout(hoverTimer.current)}
+          onClick={() => toggleSidebar()}
         >
           프로젝트
         </button>
@@ -428,7 +581,7 @@ export default function App() {
             aria-label="목표 수정"
             title={
               data.settings.goalDate
-                ? `${data.settings.goalName} · ${data.settings.goalDate} · 눌러서 수정`
+                ? `${data.settings.goalName} · ${goalPeriod(data.settings.goalDate, data.settings.goalEndDate)} · 눌러서 수정`
                 : '목표명과 목표 날짜 설정'
             }
             onClick={() => setDialog({ type: 'goal' })}
@@ -437,7 +590,13 @@ export default function App() {
               <>
                 <span>목표</span>
                 <strong>{data.settings.goalName}</strong>
-                <b>{goalCountdown(data.settings.goalDate, dayKey(new Date(now)))}</b>
+                <b>
+                  {goalCountdown(
+                    data.settings.goalDate,
+                    dayKey(new Date(now)),
+                    data.settings.goalEndDate,
+                  )}
+                </b>
               </>
             ) : (
               <span>목표 설정</span>
@@ -463,7 +622,11 @@ export default function App() {
           >
             미니 타이머
           </button>
-          <button className="button small" onClick={openSettings}>
+          <button
+            className="button small"
+            title={`${settingsLabel} (${keyLabel(',')})`}
+            onClick={openSettings}
+          >
             {settingsLabel}
           </button>
         </div>
@@ -472,11 +635,9 @@ export default function App() {
         ctx={ctx}
         projects={activeProjects}
         tasksOf={(p) =>
-          allTasks
-            .filter((t) => t.projectId === p.id && visibleOnDay(t) && matching(t))
-            // Finished tasks sink to the bottom of their project.
-            .sort((a, b) => +a.completed - +b.completed)
+          allTasks.filter((t) => t.projectId === p.id && visibleOnDay(t) && matching(t))
         }
+        onCollapse={drawer ? undefined : () => setSidebarHidden(true)}
         openFolders={openFolders}
         toggleFolder={(id) =>
           setOpenFolders((old) => {
@@ -489,7 +650,7 @@ export default function App() {
       <button
         className="sidebar-backdrop"
         aria-label="프로젝트 목록 닫기"
-        onClick={() => setShowSidebar(false)}
+        onClick={() => setSidebar(false)}
       />
       <main className="main-content">
         <nav className="main-nav" aria-label="화면">
@@ -509,7 +670,9 @@ export default function App() {
           <div className="nav-tools">
             <div className="search-box">
               <input
+                ref={searchRef}
                 aria-label="업무 검색"
+                title={`검색 (${keyLabel('K')})`}
                 placeholder="업무, 태그 검색"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -523,17 +686,8 @@ export default function App() {
             <button
               className="button primary small"
               aria-label="새 업무"
-              onClick={() =>
-                setDialog(
-                  activeProjects.length
-                    ? {
-                        type: 'task',
-                        projectId:
-                          (!project?.isInbox ? project?.id : undefined) || activeProjects[0]?.id,
-                      }
-                    : { type: 'project' },
-                )
-              }
+              title={`새 업무 (${keyLabel('N')})`}
+              onClick={newTask}
             >
               + 새 업무
             </button>
@@ -792,25 +946,21 @@ export default function App() {
           projectId={dialog.projectId}
           data={data}
           close={() => setDialog(null)}
-          onSave={async (fields, progress) => {
-            await act(async () => {
+          notify={setToast}
+          onSave={(fields, progress) =>
+            act(async () => {
               const task = await api.command<Task>(dialog.task ? 'task:update' : 'task:add', {
                 ...fields,
                 ...(dialog.task ? { id: dialog.task.id } : {}),
               });
-              const { addSteps, removeSteps, ...numbers } = progress;
-              await api.command('task:extras', { id: task.id, ...numbers });
-              for (const removeStep of removeSteps)
-                await api.command('task:extras', { id: task.id, removeStep });
-              for (const addStep of addSteps)
-                await api.command('task:extras', { id: task.id, addStep });
+              await api.command('task:extras', { id: task.id, ...progress });
               setSelectedId(task.id);
               setShowTimer(true);
               setOpenFolders((old) => new Set([...old, task.projectId]));
               setDialog(null);
               setToast('업무를 저장했어요.');
-            });
-          }}
+            })
+          }
           onArchive={async () => {
             if (dialog.task) {
               await api.command('task:archive', { id: dialog.task.id, archived: true });
@@ -831,6 +981,7 @@ export default function App() {
             ).length
           }
           close={() => setDialog(null)}
+          notify={setToast}
           busy={busy}
           onSave={(fields) =>
             act(async () => {
@@ -902,11 +1053,13 @@ export default function App() {
         <GoalDialog
           name={data.settings.goalName || ''}
           date={data.settings.goalDate || ''}
+          end={data.settings.goalEndDate || ''}
           busy={busy}
           close={() => setDialog(null)}
-          save={(name, date) =>
+          notify={setToast}
+          save={(name, date, endDate) =>
             act(async () => {
-              await api.command('goal:update', { name, date });
+              await api.command('goal:update', { name, date, endDate });
               setDialog(null);
             })
           }
@@ -931,6 +1084,7 @@ export default function App() {
           busy={busy}
         />
       )}
+      {menu && <ContextMenu menu={menu} close={() => setMenu(null)} />}
     </div>
   );
 }
@@ -939,6 +1093,7 @@ function ProjectDialog({
   taskCount,
   sessionCount,
   close,
+  notify,
   busy,
   onSave,
   onArchive,
@@ -948,22 +1103,34 @@ function ProjectDialog({
   taskCount: number;
   sessionCount: number;
   close: () => void;
+  notify: (message: string) => void;
   busy: boolean;
-  onSave: (fields: { name: string; color: string; mark: string }) => Promise<void>;
-  onArchive: () => Promise<void>;
-  onDelete: () => Promise<void>;
+  onSave: (fields: { name: string; color: string; mark: string }) => Promise<boolean>;
+  onArchive: () => Promise<unknown>;
+  onDelete: () => Promise<unknown>;
 }) {
-  const [name, setName] = useState(project?.name || ''),
-    // A new project starts without a colour; its shape is picked for it unless one is chosen here.
-    [color, setColor] = useState(project?.color || ''),
-    [mark, setMark] = useState(project?.mark || ''),
-    [confirmDelete, setConfirmDelete] = useState(false);
+  // A new project starts without a colour; its shape is picked for it unless one is chosen here.
+  const draft = useDraft(project ? `project:${project.id}` : 'project:new', {
+    name: project?.name || '',
+    color: project?.color || '',
+    mark: project?.mark || '',
+  });
+  const { name, color, mark } = draft.value,
+    setName = (value: string) => draft.set({ name: value }),
+    setColor = (value: string) => draft.set({ color: value }),
+    setMark = (value: string) => draft.set({ mark: value });
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const custom = !!color && !SWATCHES.some(([, value]) => value === color);
+  const leave = () => {
+    if (draft.dirty) notify('쓰던 내용은 보관해 뒀어요. 다시 열면 이어서 쓸 수 있어요.');
+    close();
+  };
   return (
     <Modal
       title={confirmDelete ? '프로젝트 삭제' : project ? '프로젝트 수정' : '새 프로젝트'}
-      onClose={close}
+      onClose={leave}
       size="narrow"
+      guard={draft.dirty}
     >
       {confirmDelete ? (
         <div className="delete-confirmation">
@@ -990,9 +1157,17 @@ function ProjectDialog({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void onSave({ name, color, mark });
+            void onSave({ name, color, mark }).then((saved) => saved && draft.clear());
           }}
         >
+          {draft.restored && (
+            <p className="draft-note" role="status">
+              저장하지 않고 닫았던 내용을 불러왔어요.
+              <button type="button" className="link" onClick={draft.reset}>
+                지우고 처음부터
+              </button>
+            </p>
+          )}
           <label className="field">
             <span>프로젝트 이름</span>
             <input
@@ -1081,7 +1256,7 @@ function ProjectDialog({
             </div>
           )}
           <div className="modal-actions">
-            <button type="button" className="secondary" onClick={close}>
+            <button type="button" className="secondary" onClick={leave}>
               취소
             </button>
             <button className="primary" disabled={busy || !name.trim()}>
@@ -1102,7 +1277,7 @@ function ProfileDialog({
   username: string;
   busy: boolean;
   close: () => void;
-  save: (username: string) => Promise<void>;
+  save: (username: string) => Promise<unknown>;
 }) {
   const [name, setName] = useState(username);
   return (
@@ -1139,26 +1314,43 @@ function ProfileDialog({
 function GoalDialog({
   name,
   date,
+  end,
   busy,
   close,
+  notify,
   save,
 }: {
   name: string;
   date: string;
+  end: string;
   busy: boolean;
   close: () => void;
-  save: (name: string, date: string) => Promise<void>;
+  notify: (message: string) => void;
+  save: (name: string, date: string, end: string) => Promise<boolean>;
 }) {
-  const [goalName, setGoalName] = useState(name),
-    [goalDate, setGoalDate] = useState(date);
+  const draft = useDraft('goal', { name, date, end });
+  const { name: goalName, date: goalDate, end: goalEnd } = draft.value;
+  const leave = () => {
+    if (draft.dirty) notify('쓰던 내용은 보관해 뒀어요. 다시 열면 이어서 쓸 수 있어요.');
+    close();
+  };
+  const finish = (saved: boolean) => saved && draft.clear();
   return (
-    <Modal title="목표 설정" onClose={close}>
+    <Modal title="목표 설정" onClose={leave} guard={draft.dirty}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void save(goalName, goalDate);
+          void save(goalName, goalDate, goalEnd).then(finish);
         }}
       >
+        {draft.restored && (
+          <p className="draft-note" role="status">
+            저장하지 않고 닫았던 내용을 불러왔어요.
+            <button type="button" className="link" onClick={draft.reset}>
+              지우고 처음부터
+            </button>
+          </p>
+        )}
         <label className="field">
           <span>목표명</span>
           <input
@@ -1167,22 +1359,26 @@ function GoalDialog({
             maxLength={60}
             placeholder="예: 이번 달 책 한 권 읽기"
             value={goalName}
-            onChange={(e) => setGoalName(e.target.value)}
+            onChange={(e) => draft.set({ name: e.target.value })}
           />
         </label>
-        <label className="field">
-          <span>목표 날짜</span>
-          <input
-            type="date"
+        <div className="field">
+          <span>
+            목표 날짜 <small>며칠에 걸친 목표는 끝나는 날도</small>
+          </span>
+          <PeriodField
+            label="목표 날짜"
+            period={{ start: goalDate, end: goalEnd }}
+            primary="start"
+            names={{ start: '목표일', end: '끝나는 날' }}
             required
-            value={goalDate}
-            onChange={(e) => setGoalDate(e.target.value)}
+            onChange={(period) => draft.set({ date: period.start, end: period.end })}
           />
-        </label>
+        </div>
         {goalName.trim() && goalDate && (
           <div className="goal-preview">
             <strong>{goalName.trim()}</strong>
-            <b>{goalCountdown(goalDate, dayKey(new Date()))}</b>
+            <b>{goalCountdown(goalDate, dayKey(new Date()), goalEnd)}</b>
           </div>
         )}
         <div className="modal-actions">
@@ -1191,12 +1387,12 @@ function GoalDialog({
               type="button"
               className="muted-button"
               disabled={busy}
-              onClick={() => void save('', '')}
+              onClick={() => void save('', '', '').then(finish)}
             >
               목표 지우기
             </button>
           )}
-          <button type="button" className="secondary" onClick={close}>
+          <button type="button" className="secondary" onClick={leave}>
             취소
           </button>
           <button className="primary" disabled={busy || !goalName.trim() || !goalDate}>

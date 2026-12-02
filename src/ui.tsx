@@ -1,5 +1,6 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import type { Project, Task } from './types';
+import { overlayOpen } from './overlay';
 
 // A project is told apart by its shape first; colour is optional.
 export const MARKS = [
@@ -118,13 +119,18 @@ export function Modal({
   onClose,
   children,
   size = '',
+  guard = false,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   size?: '' | 'wide' | 'narrow';
+  /** Something has been typed: a stray click beside the window must not close it. */
+  guard?: boolean;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLDivElement>(null),
+    close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
     const old = document.activeElement as HTMLElement | null;
     const panel = ref.current;
@@ -135,7 +141,8 @@ export function Modal({
       ) ?? panel?.querySelector<HTMLElement>('button')
     )?.focus();
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      // A calendar or menu open on top takes Escape for itself.
+      if (e.key === 'Escape' && !overlayOpen()) close.current();
       if (e.key === 'Tab') {
         const els = Array.from(
           panel?.querySelectorAll<HTMLElement>(
@@ -163,7 +170,7 @@ export function Modal({
     <div
       className="modal-backdrop"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !guard && !overlayOpen()) onClose();
       }}
     >
       <div ref={ref} className={`modal ${size}`} role="dialog" aria-modal="true" aria-label={title}>

@@ -110,13 +110,43 @@ export function taskVisibleOnDay(task: Task, day: string, today: string, worked:
   return worked || completionDay(task) === day || (day === today && !task.completed);
 }
 
-export function goalCountdown(date: string, today: string) {
+/** Whole days from one day key to another. */
+export function daysBetween(from: string, to: string) {
   const asUTC = (key: string) => {
     const [y, m, d] = key.split('-').map(Number);
     return Date.UTC(y, m - 1, d);
   };
-  const days = Math.round((asUTC(date) - asUTC(today)) / 86400000);
-  return days === 0 ? 'D-day' : days > 0 ? `D-${days}` : `D+${-days}`;
+  return Math.round((asUTC(to) - asUTC(from)) / 86400000);
+}
+/** Counts down to the goal's first day, counts the days while it runs, then counts up from its last. */
+export function goalCountdown(date: string, today: string, end = '') {
+  const days = daysBetween(today, date);
+  if (days > 0) return `D-${days}`;
+  if (days === 0) return 'D-day';
+  if (end && end > date) {
+    if (today <= end) return `${-days + 1}일째`;
+    return `D+${daysBetween(end, today)}`;
+  }
+  return `D+${-days}`;
+}
+/** "12.15 ~ 12.21 · 7일" for a goal that runs over several days. */
+export function goalPeriod(date: string, end = '') {
+  return end && end > date
+    ? `${shortDay(date)} ~ ${shortDay(end)} · ${daysBetween(date, end) + 1}일`
+    : date;
+}
+/** Whether a task's first day is still ahead. Start days are calendar dates, like deadlines. */
+export function notStarted(task: Pick<Task, 'startDate'>, today = dayKey(new Date())) {
+  return !!task.startDate && task.startDate > today;
+}
+/** "12.05 · D-3", "12.02–12.05 · D-3", "12.05부터 · 3일 뒤 시작": when a task is to be done. */
+export function periodText(task: Pick<Task, 'startDate' | 'dueDate'>, today = dayKey(new Date())) {
+  const { startDate: start, dueDate: due } = task;
+  if (!start) return due ? dueText(due) : '';
+  const wait = daysBetween(today, start),
+    waiting = wait > 0 ? (wait === 1 ? '내일 시작' : `${wait}일 뒤 시작`) : '';
+  if (!due) return `${shortDay(start)}부터${waiting && ` · ${waiting}`}`;
+  return `${shortDay(start)}–${shortDay(due)} · ${waiting || dueLabel(due)}`;
 }
 
 // Must-do tasks first, then the earliest deadline; ties keep the order they came in.
@@ -155,4 +185,10 @@ export function shortDay(key: string) {
 /** "12.05 · D-4" */
 export function dueText(date: string) {
   return `${shortDay(date)} · ${dueLabel(date)}`;
+}
+/** The first line of the step a session was spent on; the saved title stands in once the step is gone. */
+export function stepLabel(task: Task | undefined, stepId = '', saved = '') {
+  if (!stepId && !saved) return '';
+  const title = task?.steps.find((step) => step.id === stepId)?.title || saved;
+  return title.split('\n')[0].trim();
 }
