@@ -10,6 +10,7 @@ import TemplateDialog, { DatesDialog } from './TemplateDialog';
 import TimerPanel from './TimerPanel';
 import TaskPicker, { SWITCH, type PickerState } from './TaskPicker';
 import GoogleSettings from './GoogleSettings';
+import UpdateSettings, { updateLine } from './UpdateSettings';
 import CalendarView from './CalendarView';
 import ContextMenu, { menuPoint, type MenuState } from './ContextMenu';
 import { PeriodField } from './DateField';
@@ -674,6 +675,24 @@ export default function App() {
                         : '동기화 대기'}
               </button>
             )
+          )}
+          {/* A new version: ready to put in place, or (on a Mac) out on GitHub. */}
+          {(data.update.status === 'ready' || data.update.status === 'available') && (
+            <button
+              className="button small update-button"
+              title={updateLine(data.update)}
+              onClick={() =>
+                void run(
+                  data.update.status === 'ready' && data.update.mode === 'auto'
+                    ? 'update:apply'
+                    : 'update:open',
+                )
+              }
+            >
+              {data.update.status === 'ready' && data.update.mode === 'auto'
+                ? `새 버전 ${data.update.latest} 적용`
+                : `새 버전 ${data.update.latest}`}
+            </button>
           )}
           <button
             className="button small mini-button"
@@ -1662,6 +1681,7 @@ function SettingsDialog({
     ...(isMac ? ([['apple', 'Apple 연동']] as [SettingsPage, string][]) : []),
     ['google', 'Google 캘린더'],
     ['records', '기록과 저장'],
+    ['update', '업데이트'],
   ];
   async function perform(fn: () => Promise<void>) {
     setBusy(true);
@@ -1690,6 +1710,7 @@ function SettingsDialog({
           {page === 'detail' && <StudySettings data={data} onError={onError} page="detail" />}
           {page === 'records' && <RecordTransfer data={data} />}
           {page === 'google' && <GoogleSettings data={data} />}
+          {page === 'update' && <UpdateSettings data={data} />}
           {isMac && page === 'apple' && (
             <div className="settings-section">
               <div className="settings-title">

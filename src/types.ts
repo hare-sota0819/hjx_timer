@@ -136,6 +136,8 @@ export type StudyPreferences = {
   projectSort: 'manual' | 'name' | 'created';
   listSort: 'manual' | 'due' | 'priority' | 'name' | 'recent';
   googlePlans: boolean;
+  /** Look for a new version now and then, and download it on Windows. */
+  autoUpdate: boolean;
   widgetTheme: 'dark' | 'light' | 'app';
   widgetAccent: WidgetAccent;
 };
@@ -209,6 +211,21 @@ export type Snapshot = {
     /** Waiting for the sign-in in the browser. */
     waiting: boolean;
   };
+  update: UpdateState;
+};
+/** New versions from GitHub. */
+export type UpdateState = {
+  /** auto: downloaded and applied (Windows); manual: only announced (macOS); none: never asked. */
+  mode: 'auto' | 'manual' | 'none';
+  status: 'idle' | 'checking' | 'latest' | 'available' | 'downloading' | 'ready' | 'error';
+  current: string;
+  latest: string;
+  /** 0 to 1 while downloading. */
+  progress: number;
+  error: string;
+  /** The release's page. */
+  url: string;
+  checkedAt: number;
 };
 export type API = {
   platform: string;
@@ -223,7 +240,7 @@ declare global {
   }
 }
 
-export type SettingsPage = 'study' | 'detail' | 'apple' | 'google' | 'records';
+export type SettingsPage = 'study' | 'detail' | 'apple' | 'google' | 'records' | 'update';
 /** The window opened over the workspace, if any. */
 export type DialogState =
   | { type: 'task'; task?: Task; projectId?: string }

@@ -14,6 +14,7 @@ const {
   clipboard,
   nativeTheme,
   safeStorage,
+  net,
 } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -22,6 +23,8 @@ const { Store } = require('./store.cjs');
 const { Timer } = require('./timer.cjs');
 const { AppleBridge } = require('./apple.cjs');
 const { GoogleCalendar } = require('./google.cjs');
+const { Updater } = require('./updater.cjs');
+const { spawn } = require('node:child_process');
 const {
   exportRecords,
   previewRecords,
@@ -50,6 +53,7 @@ let store,
   timer,
   apple,
   google,
+  updater,
   extras,
   mainWindow,
   widget,
@@ -83,6 +87,27 @@ else {
           testing && process.env.ARCHIVE_GOOGLE_BASE
             ? fetch(url).then(() => undefined)
             : shell.openExternal(url),
+      });
+      // Updates: downloaded and applied on Windows, announced on macOS. Development runs and tests
+      // never ask GitHub; tests point it at a fake one.
+      const fakeUpdates = testing ? process.env.ARCHIVE_UPDATE_BASE : '';
+      const updatePlatform = (testing && process.env.ARCHIVE_UPDATE_PLATFORM) || process.platform;
+      updater = new Updater({
+        version: app.getVersion(),
+        userData: app.getPath('userData'),
+        target: (testing && process.env.ARCHIVE_UPDATE_TARGET) || path.dirname(process.execPath),
+        mode:
+          !app.isPackaged && !fakeUpdates
+            ? 'none'
+            : updatePlatform === 'win32'
+              ? 'auto'
+              : updatePlatform === 'darwin'
+                ? 'manual'
+                : 'none',
+        base: fakeUpdates || undefined,
+        fetch: testing ? globalThis.fetch : (url, options) => net.fetch(url, options),
+        spawn: testing ? null : spawn,
+        onChange: () => broadcast(),
       });
       timer = new Timer(store, {
         onChange: broadcast,
@@ -135,6 +160,14 @@ else {
           .then(broadcast)
           .catch(() => broadcast());
       syncGoogle(true);
+      // A quarter of a minute after starting, then every six hours.
+      if (!testing) {
+        const look = () => {
+          if (withDefaults(store.getSetting('preferences', {})).autoUpdate) void updater.check();
+        };
+        setTimeout(look, 15000);
+        setInterval(look, 6 * 60 * 60 * 1000);
+      }
       if (timer.state?.recovered) notice('앱이 종료되기 전 세션을 일시정지 상태로 복구했어요.');
       tickHandle = setInterval(() => {
         timer.tick();
@@ -193,6 +226,7 @@ function snapshot() {
     timer: timer.snapshot(),
     apple: { ...apple.state, busy: apple.busy },
     google: google.publicState(),
+    update: updater.publicState(),
     widgetVisible: !!widget && !widget.isDestroyed() && widget.isVisible(),
   };
 }
@@ -942,6 +976,33 @@ function setupIPC() {
         case 'widget:reset-size':
           resetWidgetSize();
           break;
+        case 'update:check':
+          result = await updater.check({ manual: true });
+          break;
+        // Quits and comes back as the new version. A session being timed is paused first, as on
+        // any quit, and can be resumed after.
+        case 'update:apply': {
+          if (event.sender.id !== mainWindow?.webContents.id) break;
+          if (updater.state.status !== 'ready') throw new Error('적용할 새 버전이 없어요.');
+          if (timer.state?.status === 'running' && !testing) {
+            const { response } = await dialog.showMessageBox(mainWindow, {
+              type: 'question',
+              buttons: ['다시 시작', '나중에'],
+              defaultId: 0,
+              cancelId: 1,
+              message: `${updater.state.latest} 버전으로 다시 시작할까요?`,
+              detail: '측정 중인 세션은 일시정지해 두고, 다시 켜지면 이어서 측정할 수 있어요.',
+            });
+            if (response !== 0) return null;
+          }
+          const plan = updater.apply({ relaunch: true });
+          if (testing) return plan;
+          if (plan) setImmediate(() => app.quit());
+          return null;
+        }
+        case 'update:open':
+          void shell.openExternal(updater.state.url);
+          return null;
         case 'onboarding:done':
         case 'profile:update': {
           if (event.sender.id !== mainWindow?.webContents.id)
@@ -963,6 +1024,7 @@ function setupIPC() {
           result = store.updatePreferences(p);
           extras.applyPrefs();
           applyAppearance();
+          if (p.autoUpdate === true && !testing) void updater.check();
           break;
         case 'apple:connect':
           result = await apple.connect();
@@ -1122,6 +1184,8 @@ function setupIPC() {
 }
 app.on('before-quit', () => {
   quitting = true;
+  // A new version waiting is put in place as the app closes; it opens next time it is started.
+  if (!testing && updater?.state.status === 'ready') updater.apply({ relaunch: false });
   extras?.dispose();
   if (timer?.state) timer.pause();
   clearInterval(tickHandle);

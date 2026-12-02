@@ -47,6 +47,7 @@ const SPEC = {
   },
   // With Google Calendar connected, new time plans are copied into it unless the user unticks this.
   googlePlans: { type: 'bool', fallback: true },
+  autoUpdate: { type: 'bool', fallback: true },
   // The mini timer's size, in percent of the design's 440×141.
   // Its own look: the design's dark tape, a light one, or whichever the app is showing.
   widgetTheme: { type: 'enum', values: ['dark', 'light', 'app'], fallback: 'dark' },

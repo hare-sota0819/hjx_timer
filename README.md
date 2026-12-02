@@ -18,7 +18,7 @@
 
 ## Windows에서 사용하기
 
-1. `archive-v0.5.0-win-x64.zip`의 압축을 원하는 위치에 풉니다. 설치 과정은 없습니다.
+1. [릴리스](https://github.com/hare-sota0819/hjx_timer/releases/latest)의 `archive-v…-win-x64.zip`을 받아 원하는 위치에 압축을 풉니다. 설치 과정은 없습니다.
 2. `archive-win32-x64` 폴더의 `archive.exe`를 실행합니다. 폴더 안의 다른 파일과 함께 두어야 합니다.
 3. 서명하지 않은 빌드라 첫 실행 때 **Windows의 PC 보호** 화면이 나올 수 있습니다. 다운로드 출처를 확인한 뒤 **추가 정보 → 실행**을 누릅니다.
 
@@ -29,6 +29,7 @@ macOS 빌드와 다른 점:
 - **미니 타이머**는 처음에 화면 오른쪽 아래, 작업 표시줄 위에 나타납니다. 끌어서 옮긴 위치와 크기는 기억합니다. 화면 가장자리 밖으로 일부만 걸쳐 두거나 작업 표시줄 위에 올려 둘 수 있고, 다른 창이나 작업 표시줄을 눌러도 뒤로 숨지 않습니다. 화면 밖으로 완전히 사라질 만큼 밀면 가장자리에 조금 걸쳐 남습니다.
 - **알림**(집중 완료·오늘 마감·지난 마감)은 트레이 아이콘의 풍선 알림으로 표시합니다. 방해 금지 모드에서는 Windows가 알림을 숨길 수 있습니다.
 - PC가 절전 모드에 들어가면 타이머를 일시정지합니다.
+- **업데이트는 앱이 알아서 합니다.** 켤 때와 여섯 시간마다 GitHub 릴리스를 확인해 새 버전을 내려받고, GitHub에 기록된 SHA-256 값과 맞는지 확인한 뒤 상단에 **새 버전 … 적용** 버튼을 띄웁니다. 누르면 앱을 닫고 앱 폴더의 파일을 새 버전으로 바꾼 뒤 다시 켭니다(측정 중인 세션은 일시정지해 두고, 다시 켜지면 이어서 할 수 있습니다). 버튼을 누르지 않고 앱을 꺼도 그때 바뀌고, 다음에 켜면 새 버전입니다. 집중 기록과 설정은 앱 폴더가 아닌 데이터 폴더에 있어 그대로 남습니다. **설정 → 업데이트**에서 직접 확인하거나 자동 확인을 끌 수 있습니다. 압축을 푼 폴더에 쓸 수 없는 곳(예: `Program Files`)이면 자동으로 바꾸지 않고 내려받기 페이지를 알려 줍니다.
 - 데이터는 `%APPDATA%\archive\focusdesk.sqlite`에 저장됩니다. **설정 → 저장 폴더**로 열 수 있습니다.
 - **집중 기록 옮기기** 파일은 Mac과 PC가 같은 형식을 씁니다. Mac에서 내보낸 기록을 PC에서 가져오거나 그 반대로 합칠 수 있습니다.
 
@@ -201,6 +202,7 @@ npm run package
 - `electron/records.cjs`: 수동 기록 파일 내보내기·가져오기
 - `electron/apple.cjs`, `native/Bridge.m`: Apple EventKit 연동(macOS 전용)
 - `electron/google.cjs`, `src/GoogleSettings.tsx`: Google 캘린더 로그인(OAuth·PKCE)과 일정 읽기·시간 계획 넣기, 설정 화면
+- `electron/updater.cjs`, `electron/unzip.cjs`, `src/UpdateSettings.tsx`: GitHub 릴리스 확인, 내려받기와 SHA-256 확인, 압축 풀기, 앱을 닫은 뒤 파일을 바꾸는 스크립트, 설정 화면
 - `electron/main.cjs`, `src/platform.ts`: 운영체제별 창·트레이·알림과 화면 분기
 - `scripts/package.mjs`, `scripts/ensure-electron.mjs`: 배포 앱과 ZIP 생성, Electron 런타임 준비
 - `scripts/icon-win.mjs`: Windows 아이콘 생성
