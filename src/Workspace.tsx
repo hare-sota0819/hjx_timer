@@ -61,6 +61,8 @@ export type Ctx = {
   open: (dialog: DialogState) => void;
   /** Opens a menu at the pointer, for a right-click or a menu button. */
   menu: (event: MouseEvent, label: string, items: MenuEntry[]) => void;
+  /** Opens the list for moving to another task, under the control that asks: a project's tasks, or the projects. */
+  pick: (anchor: HTMLElement | null, projectId?: string) => void;
   run: Run;
   toast: (message: string) => void;
   taskSeconds: (id: string) => number;

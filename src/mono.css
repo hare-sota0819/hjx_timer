@@ -1421,17 +1421,56 @@ html:not([data-platform='darwin']) .titlebar {
   margin-top: 6px;
 }
 .timer-task-name h2 {
+  display: flex;
   min-width: 0;
-  overflow: hidden;
   font-size: 17px;
   font-weight: 800;
   line-height: 26px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .timer-task-name h2.struck {
   color: var(--muted);
   font-weight: 400;
+}
+/* The project and the task in the heading are also where to move on from: each opens the list. */
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-weight: inherit;
+}
+.switch > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.switch::after {
+  flex: none;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1;
+  content: '▾';
+}
+.switch:hover > span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.switch:hover,
+.switch:hover::after {
+  color: var(--text);
+}
+/* When the line runs out of room the project's name gives way, not the dates beside it. */
+.timer-panel-top .switch {
+  flex: 0 1 auto;
+  min-width: 56px;
+}
+.timer-panel-top .switch + span {
+  flex: none;
+}
+.struck .switch > span {
+  text-decoration: line-through;
 }
 .tags {
   display: flex;
@@ -1813,6 +1852,9 @@ button.panel-strip:hover .chip-fill {
 }
 .timer-placeholder > .button {
   align-self: flex-start;
+}
+.timer-placeholder > .button + .button {
+  margin-top: 8px;
 }
 
 /* Windows over the workspace. */
@@ -2232,6 +2274,123 @@ h1 .date-field-wrap {
   color: var(--muted);
   font-size: 11px;
   font-weight: 700;
+}
+/* The list for moving to another task: a search box, then one project's tasks or the projects.
+   It opens in the top layer too, under the control that asked for it. */
+.task-picker {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--text);
+  background: var(--panel);
+  color: var(--text);
+  font: 400 13px/1.4 var(--font);
+  text-align: left;
+}
+.task-picker:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+.task-picker > input {
+  flex: none;
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+}
+.task-picker > input:focus {
+  border-color: var(--text);
+}
+.picker-heading {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.picker-heading b,
+.picker-heading .mark {
+  color: var(--text);
+}
+.picker-heading b {
+  font-size: 12.5px;
+  font-weight: 800;
+}
+.picker-heading .push {
+  flex: none;
+}
+.picker-rows {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.picker-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 30px;
+  padding: 0 12px 0 6px;
+  font-size: 12.5px;
+}
+.picker-row > i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  font-size: 11px;
+}
+.picker-row .row-title {
+  flex: 1;
+}
+/* One highlight for the pointer and the arrow keys alike. */
+.picker-row[aria-selected='true'] {
+  background: var(--soft);
+}
+.picker-row.here .row-title {
+  font-weight: 800;
+}
+/* Finished, or not due to start yet: quieter, as in the project list. */
+.picker-row.done,
+.picker-row.later,
+.picker-row.tool {
+  color: var(--muted);
+}
+.picker-row.done .row-title {
+  text-decoration: line-through;
+}
+.picker-row.tool[aria-selected='true'] {
+  color: var(--text);
+}
+.picker-note {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.picker-empty {
+  padding: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.picker-hint {
+  flex: none;
+  padding: 6px 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
 }
 .modal-actions,
 .settings-buttons {

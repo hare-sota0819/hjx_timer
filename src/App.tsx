@@ -8,6 +8,7 @@ import StudySettings, { modeDefaults } from './StudySettings';
 import TaskDialog from './TaskDialog';
 import TemplateDialog, { DatesDialog } from './TemplateDialog';
 import TimerPanel from './TimerPanel';
+import TaskPicker, { SWITCH, type PickerState } from './TaskPicker';
 import ContextMenu, { menuPoint, type MenuState } from './ContextMenu';
 import { PeriodField } from './DateField';
 import { useDraft } from './draft';
@@ -112,6 +113,8 @@ export default function App() {
       }
     }),
     [menu, setMenu] = useState<MenuState | null>(null),
+    // The list for moving to another task, while it is open.
+    [picker, setPicker] = useState<PickerState | null>(null),
     // The session that just ended: its summary stays in the panel until something else starts.
     [finished, setFinished] = useState<Session | null>(null);
   const timerMemory = useRef<{ last: TimerState | null; ended: TimerState | null }>({
@@ -484,7 +487,20 @@ export default function App() {
       });
     } else if (event.code === 'Comma') openSettings();
     else if (event.code === 'KeyE' && selected) setDialog({ type: 'task', task: selected });
-    else if (digit) {
+    else if (event.code === 'KeyP') {
+      // Under the task's name when the timer shows one, otherwise at the top of the window.
+      setShowTimer(true);
+      setSidebar(false);
+      requestAnimationFrame(() => {
+        const anchor = [
+          ...document.querySelectorAll<HTMLElement>(`[${SWITCH}="task"], [${SWITCH}="any"]`),
+        ].find((element) => element.offsetParent);
+        setPicker({
+          anchor: anchor || null,
+          projectId: anchor?.getAttribute(SWITCH) === 'task' ? selected?.projectId : undefined,
+        });
+      });
+    } else if (digit) {
       setView(views[Number(digit[1]) - 1]);
       setSearch('');
     } else return;
@@ -544,6 +560,9 @@ export default function App() {
       event.preventDefault();
       setMenu({ ...menuPoint(event), label, items });
     },
+    // Pressing the control that opened the list closes it again.
+    pick: (anchor, projectId) =>
+      setPicker((old) => (old && old.anchor === anchor ? null : { anchor, projectId })),
     run,
     toast: setToast,
     taskSeconds,
@@ -753,10 +772,6 @@ export default function App() {
               startNext={() => void startNext()}
               collapse={() => setShowTimer(false)}
               onTag={setSearch}
-              showTasks={() => {
-                setSearch('');
-                setView('tasks');
-              }}
             />
           ) : (
             <section className="timer-placeholder" aria-label="집중 타이머">
@@ -782,8 +797,19 @@ export default function App() {
                 </button>
               )}
               <p>업무를 선택하고 집중을 시작하세요.</p>
+              {pendingTasks.length > 0 && (
+                <button
+                  className="button"
+                  aria-haspopup="dialog"
+                  title={`프로젝트와 업무 목록에서 고르기 (${keyLabel('P')})`}
+                  {...{ [SWITCH]: 'any' }}
+                  onClick={(event) => ctx.pick(event.currentTarget)}
+                >
+                  업무 고르기
+                </button>
+              )}
               <button
-                className="button"
+                className={`button${pendingTasks.length ? ' quiet' : ''}`}
                 onClick={() => {
                   if (pendingTasks[0]) void selectTask(pendingTasks[0]);
                   else
@@ -1168,6 +1194,14 @@ export default function App() {
         />
       )}
       {menu && <ContextMenu menu={menu} close={() => setMenu(null)} />}
+      {picker && (
+        <TaskPicker
+          key={picker.projectId || 'projects'}
+          ctx={ctx}
+          {...picker}
+          close={() => setPicker(null)}
+        />
+      )}
     </div>
   );
 }

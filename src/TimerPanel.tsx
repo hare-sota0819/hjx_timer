@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { Session, Task } from './types';
 import type { Ctx } from './Workspace';
-import { isMac } from './platform';
+import { isMac, keyLabel } from './platform';
 import StepsEditor from './StepsEditor';
+import { SWITCH } from './TaskPicker';
 import { Importance, Mark, Segmented, Stuck, TimerDigits, UNITS } from './ui';
 import { dayQueue } from './queue';
 import {
@@ -36,7 +37,6 @@ export default function TimerPanel({
   startNext,
   collapse,
   onTag,
-  showTasks,
 }: {
   ctx: Ctx;
   task: Task;
@@ -57,7 +57,6 @@ export default function TimerPanel({
   startNext: () => void;
   collapse: () => void;
   onTag: (tag: string) => void;
-  showTasks: () => void;
 }) {
   const { data, current, today, run } = ctx;
   const settings = data.settings,
@@ -123,21 +122,46 @@ export default function TimerPanel({
   const head = (
     <>
       <div className="timer-panel-top">
-        <Mark project={project} />
-        <span>
-          {ctx.projectName(task)}
-          {(task.dueDate || task.startDate) &&
-            !task.completed &&
-            ` · ${periodText(task).replace(' · ', task.dueDate ? ' 마감 · ' : ' · ')}`}
-          {task.needsDate && !task.completed && ' · 날짜 미정'}
-        </span>
+        {/* The project and the task are also where to move on from: each opens the list to pick another. */}
+        <button
+          type="button"
+          className="switch"
+          aria-haspopup="dialog"
+          aria-label={`프로젝트 바꾸기: ${ctx.projectName(task)}`}
+          title="다른 프로젝트의 업무 고르기"
+          {...{ [SWITCH]: 'project' }}
+          onClick={(event) => ctx.pick(event.currentTarget)}
+        >
+          <Mark project={project} />
+          <span>{ctx.projectName(task)}</span>
+        </button>
+        {!task.completed && (task.dueDate || task.startDate || task.needsDate) && (
+          <span>
+            {[
+              periodText(task).replace(' · ', task.dueDate ? ' 마감 · ' : ' · '),
+              task.needsDate ? '날짜 미정' : '',
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+        )}
         <button className="link push" aria-label="타이머 접기" onClick={collapse}>
           접기
         </button>
       </div>
       <div className="timer-task-name">
-        <h2 className={task.completed ? 'struck' : ''} title={task.title}>
-          {task.title}
+        <h2 className={task.completed ? 'struck' : ''}>
+          <button
+            type="button"
+            className="switch"
+            aria-haspopup="dialog"
+            aria-label={`업무 바꾸기: ${task.title}`}
+            title={`${task.title} · 이 프로젝트의 다른 업무 고르기 (${keyLabel('P')})`}
+            {...{ [SWITCH]: 'task' }}
+            onClick={(event) => ctx.pick(event.currentTarget, task.projectId)}
+          >
+            <span>{task.title}</span>
+          </button>
         </h2>
         {task.completed ? <b>완료</b> : <Importance task={task} />}
         {!task.completed && task.stuck && <Stuck />}
@@ -286,7 +310,12 @@ export default function TimerPanel({
                 다음 업무 시작
               </button>
             ) : (
-              <button className="button primary large" onClick={showTasks}>
+              <button
+                className="button primary large"
+                aria-haspopup="dialog"
+                {...{ [SWITCH]: 'next' }}
+                onClick={(event) => ctx.pick(event.currentTarget, task.projectId)}
+              >
                 업무 고르기
               </button>
             )}

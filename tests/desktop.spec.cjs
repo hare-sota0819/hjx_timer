@@ -1644,6 +1644,200 @@ test('amounts count in a unit and give way to steps; a project make-up is saved 
   }
 });
 
+test('the timer heading moves on to another task: same project, another project, search, keys and the shortcut', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-switch-'));
+  testWorkspace(dir);
+  const store = new Store(path.join(dir, 'focusdesk.sqlite'));
+  const [alpha, beta] = store.projects();
+  store.addTask({ projectId: alpha.id, title: 'Alpha notes' });
+  store.addTask({
+    projectId: alpha.id,
+    title: 'Done today',
+    completed: true,
+    completedAt: Date.now(),
+  });
+  store.addTask({
+    projectId: alpha.id,
+    title: 'Done long ago',
+    completed: true,
+    completedAt: Date.now() - 5 * 86400000,
+  });
+  store.addTask({ projectId: beta.id, title: 'Beta reading', tags: ['읽기'] });
+  store.close();
+  const launched = await electron.launch({
+    args: [path.resolve('.')],
+    env: { ...process.env, FOCUSDESK_TEST: '1', FOCUSDESK_DATA_DIR: dir },
+  });
+  try {
+    const win = await launched.firstWindow();
+    await win.waitForLoadState('domcontentloaded');
+    const errors = [];
+    win.on('pageerror', (error) => errors.push(error.message));
+    const mod = isMac ? 'Meta' : 'Control';
+    const resize = (width, height) =>
+      launched.evaluate(
+        ({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setContentSize(...size),
+        [width, height],
+      );
+    const size = () => win.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    const snapshot = () => win.evaluate(() => window.focusdesk.command('snapshot'));
+    const panel = win.getByRole('region', { name: '집중 타이머' });
+    const picker = win.getByRole('dialog', { name: '업무 바꾸기' });
+    const rows = picker.getByRole('option');
+    const titles = () => picker.locator('.picker-row .row-title').allInnerTexts();
+    const byTask = win.getByRole('button', { name: /^업무 바꾸기/ });
+    const byProject = win.getByRole('button', { name: /^프로젝트 바꾸기/ });
+    // Inside the window, whatever its size.
+    const inWindow = async () => {
+      const box = await picker.boundingBox(),
+        area = await size();
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(48);
+      expect(box.x + box.width).toBeLessThanOrEqual(area.width);
+      expect(box.y + box.height).toBeLessThanOrEqual(area.height);
+    };
+    await resize(1280, 800);
+    await expect(win.locator('.day-header h1')).toBeVisible();
+
+    // With no task chosen the empty panel offers the list: the projects first, then one's tasks.
+    await win.getByRole('button', { name: '업무 고르기', exact: true }).click();
+    await expect(picker).toBeVisible();
+    await expect(picker.getByRole('combobox', { name: '업무 찾기' })).toBeFocused();
+    await expect(picker.getByRole('listbox', { name: '프로젝트' })).toBeVisible();
+    expect(await titles()).toEqual(['Project Alpha', 'Project Beta', 'Project Gamma']);
+    await expect(rows.filter({ hasText: 'Project Alpha' })).toContainText('2개');
+    await expect(rows.filter({ hasText: 'Project Gamma' })).toContainText('0개');
+    // Pressing the control that opened it puts it away again; so does Escape.
+    await win.getByRole('button', { name: '업무 고르기', exact: true }).click();
+    await expect(picker).toBeHidden();
+    await win.getByRole('button', { name: '업무 고르기', exact: true }).click();
+    await win.keyboard.press('Escape');
+    await expect(picker).toBeHidden();
+
+    // In a one-column window with nothing chosen there is no timer to open it from: the shortcut
+    // still brings the list, at the top of the window, and it works by keyboard alone.
+    await resize(380, 560);
+    await expect.poll(async () => (await size()).width).toBeLessThan(420);
+    await expect(panel).toBeHidden();
+    await win.keyboard.press(`${mod}+p`);
+    await expect(picker).toBeVisible();
+    await inWindow();
+    await win.keyboard.press('ArrowDown');
+    await expect(rows.filter({ hasText: 'Project Beta' })).toHaveAttribute('aria-selected', 'true');
+    await win.keyboard.press('ArrowRight');
+    await expect(picker.getByRole('listbox', { name: 'Project Beta의 업무' })).toBeVisible();
+    expect(await titles()).toEqual(['Another task', 'Beta reading']);
+    await expect(rows.filter({ hasText: 'Another task' })).toHaveAttribute('aria-selected', 'true');
+    await win.keyboard.press('ArrowDown');
+    await win.keyboard.press('Enter');
+    await expect(picker).toBeHidden();
+    await expect(panel).toBeVisible();
+    await expect(win.locator('.timer-task-name')).toContainText('Beta reading');
+    // Opened from the task's name it is as wide as the panel and stays inside the window.
+    await byTask.click();
+    await inWindow();
+    await expect(rows.filter({ hasText: 'Beta reading' })).toHaveAttribute('aria-current', 'true');
+    await win.keyboard.press('Escape');
+    await expect(byTask).toBeFocused();
+    await resize(1280, 800);
+    await expect.poll(async () => (await size()).width).toBeGreaterThan(1039);
+
+    // The task's name lists its own project, in the order of the project list: one click to a neighbour.
+    await byTask.click();
+    expect(await titles()).toEqual(
+      await win
+        .locator('.project-group', { hasText: 'Project Beta' })
+        .locator('.task-tree-title')
+        .allInnerTexts(),
+    );
+    await rows.filter({ hasText: 'Another task' }).click();
+    await expect(win.locator('.timer-task-name')).toContainText('Another task');
+    await expect(win.locator('.task-tree-row.selected')).toContainText('Another task');
+
+    // Moving to another project's task while a session runs only opens it: the clock keeps going.
+    await panel.getByRole('button', { name: '자율 측정', exact: true }).click();
+    await panel.getByRole('button', { name: '시작', exact: true }).click();
+    await expect.poll(async () => (await snapshot()).timer?.status).toBe('running');
+    await byProject.click();
+    await expect(picker.getByRole('listbox', { name: '프로젝트' })).toBeVisible();
+    await expect(rows.filter({ hasText: 'Project Beta' }).locator('.chip')).toBeVisible();
+    await expect(rows.filter({ hasText: 'Project Beta' })).toHaveAttribute('aria-selected', 'true');
+    await rows.filter({ hasText: 'Project Alpha' }).click();
+    // Finished today stays, struck through at the bottom; finished on an earlier day is gone.
+    expect(await titles()).toEqual(['Sample task', 'Alpha notes', 'Done today']);
+    await expect(rows.filter({ hasText: 'Done today' })).toHaveClass(/done/);
+    await rows.filter({ hasText: 'Alpha notes' }).click();
+    await expect(win.locator('.timer-task-name')).toContainText('Alpha notes');
+    await expect(panel.locator('.running-elsewhere')).toContainText('Another task');
+    let state = await snapshot();
+    expect(state.timer.taskId).toBe(state.tasks.find((t) => t.title === 'Another task').id);
+    // The task being timed carries the clock in the list.
+    await byProject.click();
+    await rows.filter({ hasText: 'Project Beta' }).click();
+    await expect(rows.filter({ hasText: 'Another task' }).locator('.chip')).toBeVisible();
+    // "다른 프로젝트" goes back out, onto the project just left.
+    await rows.filter({ hasText: '다른 프로젝트' }).click();
+    await expect(rows.filter({ hasText: 'Project Beta' })).toHaveAttribute('aria-selected', 'true');
+    // A click anywhere else closes it and changes nothing.
+    await win.locator('.timeline-columns-heading').click();
+    await expect(picker).toBeHidden();
+    await expect(win.locator('.timer-task-name')).toContainText('Alpha notes');
+
+    // The shortcut opens it on the task's own project; typing searches every project by task,
+    // tag and project name, and it also unfolds a timer that was put away.
+    await panel.getByRole('button', { name: '타이머 접기' }).click();
+    await expect(panel).toBeHidden();
+    await win.keyboard.press(`${mod}+p`);
+    await expect(panel).toBeVisible();
+    await expect(picker.getByRole('listbox', { name: 'Project Alpha의 업무' })).toBeVisible();
+    await expect(rows.filter({ hasText: 'Alpha notes' })).toHaveAttribute('aria-selected', 'true');
+    await win.keyboard.type('beta');
+    await expect(picker.getByRole('listbox', { name: '찾은 업무' })).toBeVisible();
+    expect(await titles()).toEqual(['Another task', 'Beta reading']);
+    await win.keyboard.press(`${mod}+a`);
+    await win.keyboard.type('읽기');
+    expect(await titles()).toEqual(['Beta reading']);
+    await win.keyboard.press(`${mod}+a`);
+    await win.keyboard.type('nothing like this');
+    await expect(picker).toContainText('찾는 업무가 없어요.');
+    await win.keyboard.press(`${mod}+a`);
+    await win.keyboard.type('task');
+    expect(await titles()).toEqual(['Sample task', 'Another task']);
+    await win.keyboard.press('ArrowDown');
+    await win.keyboard.press('Enter');
+    await expect(picker).toBeHidden();
+    await expect(win.locator('.timer-task-name')).toContainText('Another task');
+    // Back on the task being timed, the panel is its timer again.
+    await expect(panel.getByRole('button', { name: '일시정지', exact: true })).toBeVisible();
+    // The same shortcut puts the list away.
+    await win.keyboard.press(`${mod}+p`);
+    await expect(picker).toBeVisible();
+    await win.keyboard.press(`${mod}+p`);
+    await expect(picker).toBeHidden();
+
+    // "업무 추가" at the end of a project's tasks opens the task window for that project.
+    await byProject.click();
+    await rows.filter({ hasText: 'Project Gamma' }).click();
+    expect(await titles()).toEqual([]);
+    await rows.filter({ hasText: '업무 추가' }).click();
+    const creating = win.getByRole('dialog', { name: '새로운 업무' });
+    await creating.getByLabel('업무 이름').fill('Gamma first');
+    await creating.getByRole('button', { name: '저장', exact: true }).click();
+    await expect(creating).toBeHidden();
+    await expect(win.locator('.timer-task-name')).toContainText('Gamma first');
+    state = await snapshot();
+    expect(state.tasks.find((t) => t.title === 'Gamma first').projectId).toBe(
+      state.projects.find((p) => p.name === 'Project Gamma').id,
+    );
+    await panel.locator('.running-elsewhere').click();
+    await panel.getByRole('button', { name: '세션 종료', exact: true }).click();
+    await win.screenshot({ path: 'test-results/archive-switch.png' });
+    expect(errors).toEqual([]);
+  } finally {
+    await launched.close();
+  }
+});
+
 test('Windows build hides Apple features, keeps header actions clear of the caption buttons and fits small screens', async () => {
   test.skip(isMac, 'macOS keeps the Apple integration and traffic-light title bar');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-windows-'));
