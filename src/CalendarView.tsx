@@ -1,8 +1,9 @@
 import { useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { CalendarEvent, Plan, Task } from './types';
-import type { Ctx } from './Workspace';
+import type { Ctx } from './ctx';
 import { isMac } from './platform';
-import { Mark } from './ui';
+import { IconButton } from './ui';
 import { dayKey, fromDay, hm, recordDay, secondsInDay, segments, timeOf } from './utils';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -163,37 +164,42 @@ export default function CalendarView({
         }
       }}
     >
-      <div className="day-row month-head">
-        <button
-          className="step"
-          aria-label="이전 달"
-          onClick={() => setMonth(shiftMonth(month, -1))}
-        >
-          ‹
-        </button>
-        <h1>
-          {year}년 {number}월
-        </h1>
-        <button
-          className="step"
-          aria-label="다음 달"
-          onClick={() => setMonth(shiftMonth(month, 1))}
-        >
-          ›
-        </button>
-        <button className="link today-button" onClick={() => setMonth(monthOf(today))}>
-          이번 달
-        </button>
+      <div className="timeline-toolbar month-head">
+        <div className="date-navigation">
+          <IconButton label="이전 달" onClick={() => setMonth(shiftMonth(month, -1))}>
+            <ChevronLeft />
+          </IconButton>
+          <h2 className="month-title">
+            {year}년 {number}월
+          </h2>
+          <IconButton label="다음 달" onClick={() => setMonth(shiftMonth(month, 1))}>
+            <ChevronRight />
+          </IconButton>
+          <button className="today-button" onClick={() => setMonth(monthOf(today))}>
+            이번 달
+          </button>
+        </div>
         <span className="month-summary">
-          <span className="quiet">이달 집중</span> <b>{hm(monthFocus)}</b>
-          <span className="quiet"> · 남은 마감</span> <b>{monthDue}개</b>
+          이달 집중 <b>{hm(monthFocus)}</b> · 남은 마감 <b>{monthDue}개</b>
         </span>
       </div>
-      <div className="month-legend" aria-hidden="true">
-        <span className="due">마감</span>
-        <span className="plan">시간 계획</span>
-        <span className="event">캘린더 일정</span>
-        <span className="heat">진할수록 오래 집중한 날</span>
+      <div className="timeline-legend month-legend" aria-hidden="true">
+        <span>
+          <i className="month-key due" />
+          마감
+        </span>
+        <span>
+          <i className="month-key plan" />
+          시간 계획
+        </span>
+        <span>
+          <i className="month-key event" />
+          캘린더 일정
+        </span>
+        <span>
+          <i className="month-key heat" />
+          진할수록 오래 집중한 날
+        </span>
       </div>
       <div className="month-grid" role="grid" aria-label={`${year}년 ${number}월`}>
         <div className="month-week" role="row">
@@ -236,7 +242,10 @@ export default function CalendarView({
                           onClick={() => open(item, key)}
                         >
                           {item.task && item.kind !== 'plan' && (
-                            <Mark project={ctx.project(item.task)} />
+                            <i
+                              className="month-dot"
+                              style={{ background: ctx.project(item.task)?.color }}
+                            />
                           )}
                           {item.at !== undefined && (
                             <span className="month-time">{timeOf(item.at)}</span>

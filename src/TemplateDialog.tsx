@@ -41,7 +41,7 @@ export default function TemplateDialog({
     : templates[0]?.id || '';
   if (mode === 'save')
     return (
-      <Modal title="구성 저장" onClose={close} size="narrow">
+      <Modal title="구성 저장" onClose={close}>
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -79,7 +79,7 @@ export default function TemplateDialog({
       </Modal>
     );
   return (
-    <Modal title="구성 불러오기" onClose={close} size="narrow">
+    <Modal title="구성 불러오기" onClose={close}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -116,7 +116,7 @@ export default function TemplateDialog({
                     <>
                       <button
                         type="button"
-                        className="link"
+                        className="text-button"
                         disabled={busy}
                         aria-label={`${template.name} 구성 삭제 확인`}
                         onClick={() => {
@@ -126,14 +126,14 @@ export default function TemplateDialog({
                       >
                         삭제 확인
                       </button>
-                      <button type="button" className="link" onClick={() => setRemoving('')}>
+                      <button type="button" className="text-button" onClick={() => setRemoving('')}>
                         그만
                       </button>
                     </>
                   ) : (
                     <button
                       type="button"
-                      className="link"
+                      className="text-button"
                       aria-label={`${template.name} 구성 삭제`}
                       onClick={() => setRemoving(template.id)}
                     >

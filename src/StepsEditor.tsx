@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Check, X } from 'lucide-react';
 
 export type StepDraft = { id?: string; title: string; done: boolean };
 type Row = StepDraft & { key: string };
@@ -53,6 +54,7 @@ export default function StepsEditor({
   onToggle,
   activeId,
   note,
+  autoFocus = false,
 }: {
   steps: StepDraft[];
   /** The list after an edit, without empty lines. */
@@ -65,6 +67,8 @@ export default function StepsEditor({
   activeId?: string;
   /** A short remark after a step, e.g. the time spent on it. */
   note?: (step: StepDraft) => string;
+  /** Start typing in the empty line as soon as the list appears. */
+  autoFocus?: boolean;
 }) {
   const [rows, setRows] = useState<Row[]>(() =>
     withTail(steps.map((step) => ({ ...step, key: step.id || `new:${++serial}` }))),
@@ -73,6 +77,9 @@ export default function StepsEditor({
     sent = useRef(signature(steps)),
     focusAt = useRef<{ key: string; caret: number } | null>(null);
   const incoming = signature(steps) + steps.map((step) => +step.done).join('');
+  useEffect(() => {
+    if (autoFocus) root.current?.querySelector<HTMLTextAreaElement>('textarea')?.focus();
+  }, []);
   useEffect(() => {
     sent.current = signature(steps);
     setRows((old) => merge(old, steps, !!root.current?.contains(document.activeElement)));
@@ -204,7 +211,7 @@ export default function StepsEditor({
                   disabled={!row.id}
                   onClick={() => row.id && onToggle(row.id)}
                 >
-                  <i className={`box${row.done ? ' on' : ''}`} />
+                  <i className={`box${row.done ? ' on' : ''}`}>{row.done && <Check size={10} />}</i>
                 </button>
               ))}
             <textarea
@@ -223,7 +230,7 @@ export default function StepsEditor({
               onKeyDown={(event) => keys(event, index)}
               onBlur={() => commit === 'blur' && emit(rows)}
             />
-            {row.id && row.id === activeId && <b className="chip chip-fill">지금</b>}
+            {row.id && row.id === activeId && <b className="step-now">지금</b>}
             {remark && <small className="step-note">{remark}</small>}
             {!tail && (
               <button
@@ -232,7 +239,7 @@ export default function StepsEditor({
                 aria-label={`${row.title.trim() || '빈'} 단계 삭제`}
                 onClick={() => apply(rows.filter((_, at) => at !== index))}
               >
-                ×
+                <X size={11} />
               </button>
             )}
           </div>

@@ -1,10 +1,19 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import {
+  ArrowRight,
+  BriefcaseBusiness,
+  Check,
+  ChevronLeft,
+  GraduationCap,
+  LoaderCircle,
+} from 'lucide-react';
 import type { Snapshot } from './types';
 import { PeriodField } from './DateField';
 import { errors, dayKey, goalCountdown } from './utils';
 import { GuidePage, guidePages } from './UsageGuide';
 import { GoogleConnect } from './GoogleSettings';
 import { isMac } from './platform';
+import './onboarding.css';
 
 const api = window.focusdesk;
 
@@ -15,6 +24,7 @@ export type WelcomeProfile = {
   goalEndDate: string;
   useMode: 'study' | 'work';
 };
+
 export default function Onboarding({
   data,
   onFinish,
@@ -34,7 +44,7 @@ export default function Onboarding({
       : null;
   const steps = [
     '사용자 이름',
-    '용도',
+    '사용 방식',
     '나의 목표',
     ...(calendar ? ['캘린더 연결'] : []),
     '프로젝트 만들기',
@@ -92,11 +102,23 @@ export default function Onboarding({
   }
   return (
     <div className="onboarding-shell">
-      <header className="welcome-titlebar" />
+      <header className="welcome-titlebar">
+        <span>archive</span>
+        <small>v{__APP_VERSION__.split('.')[1]}</small>
+      </header>
       <div className="welcome-layout">
         <aside className="welcome-sidebar">
-          <b className="welcome-brand">archive</b>
-          <p>나의 시간을 쌓아가는 공간.</p>
+          <div className="welcome-mark" />
+          <h1>
+            나의 시간을
+            <br />
+            쌓아가는 공간.
+          </h1>
+          <p>
+            이름을 정하고,
+            <br />
+            나에게 맞는 작업공간을 준비해요.
+          </p>
           <ol aria-label="첫 실행 설정 단계">
             {steps.map((title, index) => (
               <li
@@ -104,7 +126,9 @@ export default function Onboarding({
                 className={index === step ? 'current' : index < step ? 'finished' : ''}
                 aria-current={index === step ? 'step' : undefined}
               >
-                <span>{String(index + 1).padStart(2, '0')}</span>
+                <span>
+                  {index < step ? <Check size={12} /> : String(index + 1).padStart(2, '0')}
+                </span>
                 {title}
               </li>
             ))}
@@ -118,7 +142,8 @@ export default function Onboarding({
         <form className="welcome-form" onSubmit={(event) => void next(event)}>
           <main className="welcome-content" ref={content}>
             <p className="welcome-step">
-              처음 설정 · {step + 1} / {steps.length}
+              GET STARTED · {String(step + 1).padStart(2, '0')} /{' '}
+              {String(steps.length).padStart(2, '0')}
             </p>
             {step === 0 ? (
               <section className="welcome-fields">
@@ -161,16 +186,18 @@ export default function Onboarding({
                     aria-pressed={useMode === 'study'}
                     onClick={() => setUseMode('study')}
                   >
-                    <strong>공부용</strong>
-                    <span>과목과 시험 준비. 분량·회독·막힘 칸을 함께 보여요.</span>
+                    <GraduationCap size={20} />
+                    <strong>공부</strong>
+                    <span>과목과 시험 준비. 분량과 회독을 함께 기록해요.</span>
                   </button>
                   <button
                     type="button"
                     aria-pressed={useMode === 'work'}
                     onClick={() => setUseMode('work')}
                   >
-                    <strong>업무용</strong>
-                    <span>일과 프로젝트. 마감순으로 정리하고 공부 칸은 숨겨요.</span>
+                    <BriefcaseBusiness size={20} />
+                    <strong>업무</strong>
+                    <span>일과 프로젝트. 마감과 중요도 순으로 정리해요.</span>
                   </button>
                 </div>
               </section>
@@ -235,6 +262,7 @@ export default function Onboarding({
                 <div className="welcome-calendar">
                   {calendarConnected ? (
                     <p className="welcome-connected" role="status">
+                      <Check size={14} />
                       <b>연결했어요.</b>
                       {calendar === 'google' && data.google.account && (
                         <span>{data.google.account}</span>
@@ -259,13 +287,14 @@ export default function Onboarding({
                           .finally(() => setConnecting(false));
                       }}
                     >
+                      {connecting ? <LoaderCircle size={15} className="spin" /> : null}
                       {connecting ? '연결하는 중…' : 'Apple 캘린더 연결'}
                     </button>
                   )}
                 </div>
                 <p className="form-hint">
                   {calendar === 'apple'
-                    ? '미리 알림 목록과 보여 줄 캘린더는 설정 → Apple 연동에서 고를 수 있어요.'
+                    ? '미리 알림 목록과 보여 줄 캘린더는 설정 및 연동에서 고를 수 있어요.'
                     : '보여 줄 캘린더는 설정 → Google 캘린더에서 고를 수 있어요. 나중에 연결해도 돼요.'}
                 </p>
               </section>
@@ -290,7 +319,7 @@ export default function Onboarding({
                     setStep(step - 1);
                   }}
                 >
-                  <span aria-hidden="true">‹ </span>
+                  <ChevronLeft size={15} />
                   이전
                 </button>
               )}
@@ -331,8 +360,9 @@ export default function Onboarding({
                   (step === 3 && !!calendar && (data.google.waiting || connecting))
                 }
               >
+                {busy ? <LoaderCircle size={15} className="spin" /> : null}
                 {step === steps.length - 1 ? '내 작업공간 열기' : '다음'}
-                <span aria-hidden="true"> ›</span>
+                <ArrowRight size={15} />
               </button>
             </div>
           </footer>

@@ -3,8 +3,6 @@
 const SPEC = {
   // What the app is used for. Empty on installs from before the question existed; treated as study.
   useMode: { type: 'enum', values: ['', 'study', 'work'], fallback: '' },
-  // Light, dark, or whatever the operating system is set to.
-  appearance: { type: 'enum', values: ['system', 'light', 'dark'], fallback: 'system' },
   studyStyle: { type: 'enum', values: ['', 'pomodoro', 'quota', 'free'], fallback: '' },
   defaultMode: { type: 'enum', values: ['pomo', 'free'], fallback: 'pomo' },
   defaultMinutes: { type: 'int', min: 1, max: 240, fallback: 30 },
@@ -48,15 +46,6 @@ const SPEC = {
   // With Google Calendar connected, new time plans are copied into it unless the user unticks this.
   googlePlans: { type: 'bool', fallback: true },
   autoUpdate: { type: 'bool', fallback: true },
-  // The mini timer's size, in percent of the design's 440×141.
-  // Its own look: the design's dark tape, a light one, or whichever the app is showing.
-  widgetTheme: { type: 'enum', values: ['dark', 'light', 'app'], fallback: 'dark' },
-  // The colour of the line and the current minute's tick.
-  widgetAccent: {
-    type: 'enum',
-    values: ['mint', 'red', 'blue', 'yellow', 'violet', 'mono'],
-    fallback: 'mint',
-  },
 };
 
 function valid(spec, value) {

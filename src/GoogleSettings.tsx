@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CalendarDays, RefreshCw } from 'lucide-react';
 import type { Snapshot } from './types';
 import { Toggle } from './StudySettings';
 import { errors } from './utils';
@@ -12,11 +13,14 @@ const api = window.focusdesk;
 export function GoogleConnect({
   data,
   label = 'Google 계정 연결',
+  wide = false,
   onDone,
   onError,
 }: {
   data: Snapshot;
   label?: string;
+  /** The full-width button of a settings section, like the one that connects Apple's. */
+  wide?: boolean;
   onDone?: () => void;
   onError: (message: string) => void;
 }) {
@@ -42,7 +46,7 @@ export function GoogleConnect({
   return (
     <button
       type="button"
-      className="primary"
+      className={wide ? 'secondary wide' : 'primary'}
       onClick={() => {
         onError('');
         api.command('google:connect').then(
@@ -51,7 +55,7 @@ export function GoogleConnect({
         );
       }}
     >
-      {label}
+      {wide && <CalendarDays size={15} />} {label}
     </button>
   );
 }
@@ -81,8 +85,11 @@ export default function GoogleSettings({ data }: { data: Snapshot }) {
   }
   const primary = google.calendars.find((calendar) => calendar.primary);
   return (
-    <div className="settings-section">
+    <div className="settings-section" data-settings="google">
       <div className="settings-title">
+        <div className="settings-icon">
+          <CalendarDays />
+        </div>
         <div>
           <h3>Google 캘린더</h3>
           <p>일정 옆에서 집중 기록을 확인하세요.</p>
@@ -92,7 +99,7 @@ export default function GoogleSettings({ data }: { data: Snapshot }) {
         </span>
       </div>
       <p className="settings-description">
-        Google 캘린더의 일정이 타임라인의 ‘계획 · 캘린더’ 칸에 함께 보이고, 시간 계획을 Google
+        Google 캘린더의 일정이 타임라인의 ‘계획한 시간’ 칸에 함께 보이고, 시간 계획을 Google
         캘린더에도 넣을 수 있어요. 집중 기록은 캘린더에 쓰지 않아요.
       </p>
       {!google.available ? (
@@ -137,9 +144,7 @@ export default function GoogleSettings({ data }: { data: Snapshot }) {
           </div>
         </form>
       ) : !connected ? (
-        <div className="settings-buttons">
-          <GoogleConnect data={data} onError={setMessage} />
-        </div>
+        <GoogleConnect data={data} wide onError={setMessage} />
       ) : (
         <>
           <p className="google-account">
@@ -200,6 +205,7 @@ export default function GoogleSettings({ data }: { data: Snapshot }) {
                 })
               }
             >
+              <RefreshCw size={14} className={busy ? 'spin' : ''} />
               저장하고 동기화
             </button>
             <button
@@ -234,7 +240,7 @@ export default function GoogleSettings({ data }: { data: Snapshot }) {
           직접 넣은 연결 정보를 쓰고 있어요.{' '}
           <button
             type="button"
-            className="link"
+            className="text-button"
             disabled={busy || connected}
             onClick={() =>
               void perform(async () => {

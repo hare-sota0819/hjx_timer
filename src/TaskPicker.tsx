@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Check, ChevronLeft, ChevronRight, Folder, Plus } from 'lucide-react';
 import type { Project, Task } from './types';
-import { arrangeProjects, arrangeTasks, type Ctx } from './Workspace';
+import type { Ctx } from './ctx';
+import { arrangeProjects, arrangeTasks } from './order';
 import { OVERLAY, placeInWindow } from './overlay';
 import { isMac } from './platform';
-import { Importance, Mark, Stuck } from './ui';
+import { PriorityBadge } from './StudyPanels';
 import { completionDay, dayKey, notStarted, shortDay } from './utils';
 
 /** What asked for the list, and the project whose tasks it starts on (the projects, if none). */
@@ -20,8 +22,8 @@ type Row =
 
 /**
  * Moving on to another task without leaving the timer: one project's tasks, the projects to pick
- * another from, and a box that searches all of them. Choosing a task only opens it in the panel;
- * a session being timed keeps running, as it does when a task is picked anywhere else.
+ * another from, and a box that searches all of them. Choosing a task opens it in the panel the
+ * way picking it anywhere else does: a session being timed on another task is saved first.
  */
 export default function TaskPicker({
   ctx,
@@ -196,13 +198,11 @@ export default function TaskPicker({
 
   const note = (task: Task) =>
     current?.taskId === task.id ? (
-      <b className={`chip ${current.status === 'running' ? 'chip-fill' : 'chip-line'}`}>
-        {ctx.chip}
-      </b>
+      <b className={`picker-clock${current.status === 'running' ? '' : ' paused'}`}>{ctx.chip}</b>
     ) : task.completed ? (
       <span className="picker-note">완료</span>
     ) : task.stuck ? (
-      <Stuck />
+      <span className="picker-note stuck">막힘</span>
     ) : notStarted(task, calendarDay) ? (
       <span className="picker-note">{shortDay(task.startDate)}부터</span>
     ) : task.needsDate ? (
@@ -248,7 +248,7 @@ export default function TaskPicker({
         <div className="picker-heading">
           {opened ? (
             <>
-              <Mark project={opened} />
+              <Folder size={13} style={{ color: opened.color }} />
               <b className="row-title">{nameOf(opened)}</b>
               <span className="push">
                 남은 업무 {tasksOf(opened).filter((task) => !task.completed).length}개
@@ -268,7 +268,9 @@ export default function TaskPicker({
         {rows.map((row, index) =>
           row.kind === 'back' ? (
             <button type="button" key="back" className="picker-row tool" {...option(index)}>
-              <i>‹</i>
+              <i>
+                <ChevronLeft size={13} />
+              </i>
               다른 프로젝트
             </button>
           ) : row.kind === 'project' ? (
@@ -279,18 +281,20 @@ export default function TaskPicker({
               {...option(index)}
             >
               <i>
-                <Mark project={row.project} />
+                <Folder size={13} style={{ color: row.project.color }} />
               </i>
               <span className="row-title">{nameOf(row.project)}</span>
               {current && tasksOf(row.project).some((task) => task.id === current.taskId) && (
-                <b className={`chip ${current.status === 'running' ? 'chip-fill' : 'chip-line'}`}>
+                <b className={`picker-clock${current.status === 'running' ? '' : ' paused'}`}>
                   {ctx.chip}
                 </b>
               )}
               <span className="picker-note push">
                 {tasksOf(row.project).filter((task) => !task.completed).length}개
               </span>
-              <span className="picker-note">›</span>
+              <span className="picker-note">
+                <ChevronRight size={12} />
+              </span>
             </button>
           ) : row.kind === 'task' ? (
             <button
@@ -301,18 +305,24 @@ export default function TaskPicker({
               {...option(index)}
             >
               <i>
-                {words ? <Mark project={row.project} /> : row.task.id === selectedId ? '✓' : ''}
+                {words ? (
+                  <b className="picker-dot" style={{ background: row.project.color }} />
+                ) : row.task.id === selectedId ? (
+                  <Check size={12} />
+                ) : null}
               </i>
               <span className="row-title" title={row.task.title}>
                 {row.task.title}
               </span>
-              {!row.task.completed && row.task.priority === 2 && <Importance task={row.task} />}
+              {!row.task.completed && row.task.priority === 2 && <PriorityBadge task={row.task} />}
               {note(row.task)}
               {words && <span className="picker-note push">{nameOf(row.project)}</span>}
             </button>
           ) : (
             <button type="button" key={row.kind} className="picker-row tool" {...option(index)}>
-              <i>+</i>
+              <i>
+                <Plus size={13} />
+              </i>
               {row.kind === 'addTask' ? '업무 추가' : '프로젝트 추가'}
             </button>
           ),

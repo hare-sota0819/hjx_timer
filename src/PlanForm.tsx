@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { DateField } from './DateField';
+import { CalendarDays, LoaderCircle } from 'lucide-react';
 import type { Snapshot } from './types';
 import { dayKey, duration, errors, fromDay, recordDay } from './utils';
 
@@ -33,6 +33,9 @@ export default function PlanForm({
   onSave: (input: PlanInput) => Promise<void>;
 }) {
   const projects = data.projects.filter((project) => !project.archived);
+  // With Google Calendar connected the plan can be copied into it, as the settings choose by default.
+  const googleOn = !!data.settings.googleEnabled && data.google.connected;
+  const [google, setGoogle] = useState(data.settings.googlePlans);
   const open = data.tasks.filter(
     (task) =>
       !task.archived &&
@@ -51,9 +54,6 @@ export default function PlanForm({
   const [date, setDate] = useState(dayKey(new Date(first))),
     [start, setStart] = useState(timeText(first)),
     [minutes, setMinutes] = useState(60);
-  // With Google Calendar connected the plan can be copied into it, as the settings choose by default.
-  const googleOn = !!data.settings.googleEnabled && data.google.connected;
-  const [google, setGoogle] = useState(data.settings.googlePlans);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const saving = useRef(false);
@@ -102,10 +102,17 @@ export default function PlanForm({
         </select>
       </label>
       <div className="form-grid plan-time-fields">
-        <div className="field">
+        <label className="field">
           <span>날짜</span>
-          <DateField label="계획 날짜" value={date} disabled={busy} onChange={setDate} />
-        </div>
+          <input
+            type="date"
+            aria-label="계획 날짜"
+            required
+            value={date}
+            disabled={busy}
+            onChange={(event) => setDate(event.target.value)}
+          />
+        </label>
         <label className="field">
           <span>시작</span>
           <input
@@ -134,25 +141,16 @@ export default function PlanForm({
         </select>
       </label>
       <div className="manual-session-duration" aria-live="polite">
-        <span>계획한 시간</span>
+        <span>
+          <CalendarDays size={15} />
+          계획한 시간
+        </span>
         <strong>
           {Number.isFinite(startAt)
             ? `${timeText(startAt)} – ${timeText(endAt)} · ${duration(minutes * 60)}`
             : '—'}
         </strong>
       </div>
-      {googleOn && (
-        <label className="check-label">
-          <input
-            type="checkbox"
-            aria-label="Google 캘린더에도 넣기"
-            checked={google}
-            disabled={busy}
-            onChange={(event) => setGoogle(event.target.checked)}
-          />
-          Google 캘린더에도 넣기
-        </label>
-      )}
       <p className="form-hint">
         계획은 타임라인의 ‘계획한 시간’ 칸에 표시되고, 시작 시각에 알려 드려요. 집중 기록에는
         들어가지 않아요.
@@ -163,11 +161,24 @@ export default function PlanForm({
           {error}
         </p>
       )}
+      {googleOn && (
+        <label className="completed-visibility plan-google">
+          <input
+            type="checkbox"
+            aria-label="Google 캘린더에도 넣기"
+            checked={google}
+            disabled={busy}
+            onChange={(event) => setGoogle(event.target.checked)}
+          />
+          Google 캘린더에도 넣기
+        </label>
+      )}
       <div className="modal-actions">
         <button type="button" className="secondary" disabled={busy} onClick={close}>
           취소
         </button>
         <button className="primary" disabled={busy || !valid}>
+          {busy && <LoaderCircle className="spin" size={15} />}
           계획 저장
         </button>
       </div>
