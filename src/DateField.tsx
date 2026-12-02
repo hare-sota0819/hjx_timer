@@ -6,6 +6,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
+import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { OVERLAY, placeInWindow } from './overlay';
 import { dayKey, daysBetween, fromDay } from './utils';
 
@@ -309,7 +310,12 @@ function Picker({
           }
         }}
       >
-        {children ?? <span>{text || placeholder}</span>}
+        {children ?? (
+          <>
+            <CalendarDays size={14} />
+            <span>{text || placeholder}</span>
+          </>
+        )}
       </button>
       {open && (
         <div
@@ -343,7 +349,7 @@ function Picker({
                       aria-label={`${names[name]} 지우기`}
                       onClick={() => set({ start, end, [name]: '' })}
                     >
-                      ×
+                      <X size={12} />
                     </button>
                   )}
                 </div>
@@ -356,7 +362,7 @@ function Picker({
               aria-label="이전 달"
               onClick={() => setCursor(shiftMonth(cursor, -1))}
             >
-              ‹
+              <ChevronLeft size={14} />
             </button>
             <b aria-live="polite">
               {first.getFullYear()}년 {first.getMonth() + 1}월
@@ -366,7 +372,7 @@ function Picker({
               aria-label="다음 달"
               onClick={() => setCursor(shiftMonth(cursor, 1))}
             >
-              ›
+              <ChevronRight size={14} />
             </button>
           </div>
           <div className="calendar-grid" onKeyDown={keys}>
@@ -435,7 +441,7 @@ function Picker({
             {(range ? !required && !!(start || end) : !required && !!end) && (
               <button
                 type="button"
-                className="link"
+                className="text-button"
                 onClick={() => {
                   onChange({ start: '', end: '' });
                   if (!range) close();
@@ -444,11 +450,11 @@ function Picker({
                 지우기
               </button>
             )}
-            <button type="button" className="link" onClick={() => pick(today)}>
+            <button type="button" className="text-button" onClick={() => pick(today)}>
               오늘
             </button>
             {range && (
-              <button type="button" className="button small push" onClick={() => close()}>
+              <button type="button" className="secondary calendar-done" onClick={() => close()}>
                 완료
               </button>
             )}

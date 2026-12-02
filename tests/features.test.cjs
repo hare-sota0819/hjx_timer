@@ -959,10 +959,11 @@ test('the next queued task skips finished work, the task on screen and optional 
   await assert.rejects(f.extras.command('queue:next', { skip: f.task.id }), /남은 업무가 없어요/);
 });
 
-test('appearance follows the system unless light or dark is chosen', () => {
-  assert.equal(withDefaults({}).appearance, 'system');
-  assert.deepEqual(pickPreferences({ appearance: 'dark' }), { appearance: 'dark' });
-  assert.throws(() => pickPreferences({ appearance: 'sepia' }));
+// The workspace has one look; a look saved by an earlier version is left alone and ignored.
+test('settings saved by an earlier version for the look are kept without being read', () => {
+  assert.equal('appearance' in withDefaults({}), false);
+  assert.deepEqual(pickPreferences({ appearance: 'dark', widgetTheme: 'light' }), {});
+  assert.equal(withDefaults({ appearance: 'light' }).appearance, 'light');
 });
 
 test('moving records keeps a project mark and the absence of a colour', () => {

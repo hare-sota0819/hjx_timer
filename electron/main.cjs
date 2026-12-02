@@ -201,20 +201,19 @@ else {
 // The layout folds down to a single column, so the window may be made narrow enough to sit
 // beside another app.
 const MIN_SIZE = { width: 360, height: 420 };
-// The window chrome follows the chosen appearance: ink for the caption buttons, paper behind the page.
-const ink = () => (nativeTheme.shouldUseDarkColors ? '#f2f2f2' : '#111111');
-const paper = (panel = false) =>
-  nativeTheme.shouldUseDarkColors ? (panel ? '#161616' : '#0e0e0e') : panel ? '#ffffff' : '#f3f3f3';
+// The workspace is dark whatever the system is set to: ink for the caption buttons, paper behind
+// the page, and native menus and scroll bars to match.
+const ink = () => '#b8b5c6';
+const paper = () => '#18181d';
 function applyAppearance() {
-  const wanted = withDefaults(store.getSetting('preferences', {})).appearance;
-  if (nativeTheme.themeSource !== wanted) nativeTheme.themeSource = wanted;
+  if (nativeTheme.themeSource !== 'dark') nativeTheme.themeSource = 'dark';
   syncChrome();
 }
 function syncChrome() {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.setBackgroundColor(paper());
     if (!isMac)
-      mainWindow.setTitleBarOverlay({ color: '#00000000', symbolColor: ink(), height: 48 });
+      mainWindow.setTitleBarOverlay({ color: '#00000000', symbolColor: ink(), height: 57 });
   }
 }
 function snapshot() {
@@ -318,7 +317,7 @@ function createMain() {
         minWidth: Math.min(MIN_SIZE.width, area.width),
         minHeight: Math.min(MIN_SIZE.height, area.height),
         titleBarStyle: 'hidden',
-        titleBarOverlay: { color: '#00000000', symbolColor: ink(), height: 48 },
+        titleBarOverlay: { color: '#00000000', symbolColor: ink(), height: 57 },
         icon: iconFile,
       };
   // Reopen where the window was left, unless that monitor is gone.
@@ -486,14 +485,30 @@ function guardTop() {
       widget.moveTop();
   }, 1000);
 }
-// The mini timer is sized like a window: any edge or corner drags it to any shape between these.
-// Its layout follows the shape, a strip when wide and stacked when square or tall.
-const WIDGET = { width: 440, height: 141 },
-  WIDGET_MIN = { width: 180, height: 80 },
-  WIDGET_MAX = { width: 1600, height: 1200 },
+// The mini timer is a bar, 320 × 40 as it was designed. Any edge or corner drags it to another
+// size: its height sets how big everything in it is drawn, extra width goes to the task's name.
+const WIDGET = { width: 320, height: 40 },
+  // Never drawn smaller than it was designed: only a little shorter along its length.
+  WIDGET_MIN = { width: 288, height: 40 },
+  WIDGET_MAX = { width: 1440, height: 120 },
+  // The bar's parts need this much width for each unit of height, and gain nothing past the other.
+  WIDGET_NARROWEST = 7.2,
+  WIDGET_WIDEST = 16,
   // Pushed past a screen's edge, this much of it stays on the screen so it can be pulled back.
   WIDGET_VISIBLE = 48;
 const clampSize = (value, min, max) => Math.round(Math.min(max, Math.max(min, value)));
+/** A size the bar can be drawn at: tall enough to read, and long enough for its height. */
+function widgetSize(width, height) {
+  const tall = clampSize(height, WIDGET_MIN.height, WIDGET_MAX.height);
+  return {
+    width: clampSize(
+      width,
+      Math.max(WIDGET_MIN.width, tall * WIDGET_NARROWEST),
+      Math.min(WIDGET_MAX.width, tall * WIDGET_WIDEST),
+    ),
+    height: tall,
+  };
+}
 /** Keeps a part of the mini timer on the screen it is mostly on; the rest may hang off. */
 function reachable(bounds) {
   const area = screen.getDisplayMatching(bounds).bounds;
@@ -507,24 +522,19 @@ function reachable(bounds) {
     y: Math.min(Math.max(bounds.y, area.y), area.y + area.height - WIDGET_VISIBLE),
   };
 }
-/** The size kept from last time; before sizes were kept, the old scale setting sets it. */
+/**
+ * The size kept from last time. Sizes of the earlier mini timer, which had another shape, are
+ * kept under another name and are not read: the bar starts at the size it was designed at.
+ */
 function savedWidgetSize() {
-  const saved = store.getSetting('widgetBounds');
+  const saved = store.getSetting('miniBounds');
   if (saved && Number.isFinite(saved.width) && Number.isFinite(saved.height))
-    return {
-      width: clampSize(saved.width, WIDGET_MIN.width, WIDGET_MAX.width),
-      height: clampSize(saved.height, WIDGET_MIN.height, WIDGET_MAX.height),
-    };
-  const scale = Number(store.getSetting('preferences', {})?.widgetScale) / 100;
-  const factor = Number.isFinite(scale) && scale >= 0.5 && scale <= 1.5 ? scale : 1;
-  return {
-    width: Math.round(WIDGET.width * factor),
-    height: Math.round(WIDGET.height * factor),
-  };
+    return widgetSize(saved.width, saved.height);
+  return { ...WIDGET };
 }
 function saveWidgetBounds() {
   if (!widget || widget.isDestroyed()) return;
-  store.setSetting('widgetBounds', widget.getBounds());
+  store.setSetting('miniBounds', widget.getBounds());
 }
 function setWidgetBounds(bounds, save) {
   if (!widget || widget.isDestroyed()) return;
@@ -552,8 +562,7 @@ function resizeWidget(edge, from, dx, dy, save) {
   if (edge.includes('w')) width -= dx;
   if (edge.includes('s')) height += dy;
   if (edge.includes('n')) height -= dy;
-  width = clampSize(width, WIDGET_MIN.width, WIDGET_MAX.width);
-  height = clampSize(height, WIDGET_MIN.height, WIDGET_MAX.height);
+  ({ width, height } = widgetSize(width, height));
   setWidgetBounds(
     {
       x: Math.round(edge.includes('w') ? from.x + from.width - width : from.x),
@@ -573,19 +582,12 @@ function scaleWidget(factor, save) {
     WIDGET_MAX.width / bounds.width,
     WIDGET_MAX.height / bounds.height,
   );
-  setWidgetBounds(
-    {
-      ...bounds,
-      width: Math.round(bounds.width * ratio),
-      height: Math.round(bounds.height * ratio),
-    },
-    save,
-  );
+  setWidgetBounds({ ...bounds, ...widgetSize(bounds.width * ratio, bounds.height * ratio) }, save);
 }
-/** Back to the strip it was designed as, where it is; closed, it opens that size next time. */
+/** Back to the bar it was designed as, where it is; closed, it opens that size next time. */
 function resetWidgetSize() {
   if (widget && !widget.isDestroyed()) setWidgetBounds({ ...widget.getBounds(), ...WIDGET }, true);
-  else store.setSetting('widgetBounds', { ...(store.getSetting('widgetBounds') || {}), ...WIDGET });
+  else store.setSetting('miniBounds', { ...(store.getSetting('miniBounds') || {}), ...WIDGET });
 }
 function showWidget() {
   if (widget && !widget.isDestroyed()) {
@@ -597,7 +599,11 @@ function showWidget() {
   // Default corner: under the macOS menu bar, or above the Windows taskbar clear of other apps' caption buttons.
   const area = screen.getPrimaryDisplay().workArea,
     size = savedWidgetSize();
-  const saved = store.getSetting('widgetBounds') || store.getSetting('widgetPosition');
+  // Where it was left; the earlier mini timer's place stands in until this one has been moved.
+  const saved =
+    store.getSetting('miniBounds') ||
+    store.getSetting('widgetBounds') ||
+    store.getSetting('widgetPosition');
   // Where it was left, even hanging off an edge, as long as enough of it is on a screen still
   // connected; otherwise the default corner.
   const visible = (d) =>
@@ -623,7 +629,7 @@ function showWidget() {
     minimizable: false,
     maximizable: false,
     frame: false,
-    // The tape has rounded corners, so the window around them is see-through. macOS draws its
+    // The bar has rounded corners, so the window around them is see-through. macOS draws its
     // shadow from the visible shape; Windows draws none for a see-through window.
     transparent: true,
     backgroundColor: '#00000000',
@@ -866,7 +872,7 @@ function setupIPC() {
           if (!widget || widget.isDestroyed()) break;
           const active = timer.snapshot();
           popupWidgetMenu([
-            { label: '타이머로 돌아가기', click: showMain },
+            { label: '메인 앱 열기', click: showMain },
             { type: 'separator' },
             {
               label: active?.status === 'running' ? '일시정지' : '계속하기',
@@ -887,44 +893,11 @@ function setupIPC() {
                 broadcast();
               },
             },
+            // Moving on to another task without opening the main window.
+            { label: '업무 바꾸기', submenu: [...widgetProjects()] },
             { type: 'separator' },
             { label: '기본 크기로 되돌리기', click: resetWidgetSize },
-            {
-              label: '테마',
-              submenu: [
-                ['dark', '어둡게'],
-                ['light', '밝게'],
-                ['app', '앱 모양 따라가기'],
-              ].map(([value, label]) => ({
-                label,
-                type: 'radio',
-                checked: withDefaults(store.getSetting('preferences', {})).widgetTheme === value,
-                click: () => {
-                  store.updatePreferences({ widgetTheme: value });
-                  broadcast();
-                },
-              })),
-            },
-            {
-              label: '강조색',
-              submenu: [
-                ['mint', '민트'],
-                ['red', '빨강'],
-                ['blue', '파랑'],
-                ['yellow', '노랑'],
-                ['violet', '보라'],
-                ['mono', '흑백'],
-              ].map(([value, label]) => ({
-                label,
-                type: 'radio',
-                checked: withDefaults(store.getSetting('preferences', {})).widgetAccent === value,
-                click: () => {
-                  store.updatePreferences({ widgetAccent: value });
-                  broadcast();
-                },
-              })),
-            },
-            { label: '미니 타이머 닫기', click: () => widget?.close() },
+            { label: '위젯 숨기기', click: () => widget?.close() },
           ]);
           break;
         }

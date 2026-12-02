@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Download, RefreshCw } from 'lucide-react';
 import type { Snapshot } from './types';
 import { Toggle } from './StudySettings';
 import { errors, timeOf } from './utils';
@@ -34,8 +35,11 @@ export default function UpdateSettings({ data }: { data: Snapshot }) {
   };
   const busy = update.status === 'checking' || update.status === 'downloading';
   return (
-    <div className="settings-section">
+    <div className="settings-section" data-settings="update">
       <div className="settings-title">
+        <div className="settings-icon">
+          <Download />
+        </div>
         <div>
           <h3>업데이트</h3>
           <p>지금 버전 {update.current}</p>
@@ -64,10 +68,11 @@ export default function UpdateSettings({ data }: { data: Snapshot }) {
       {update.status === 'downloading' && (
         <progress className="update-progress" value={update.progress} max={1} />
       )}
-      {update.error && <p className="form-error">{update.error}</p>}
-      <div className="update-actions">
+      {update.error && <p className="field-error">{update.error}</p>}
+      <div className="settings-buttons update-actions">
         {update.status === 'ready' && update.mode === 'auto' ? (
           <button className="primary" onClick={() => run('update:apply')}>
+            <Download size={14} />
             지금 다시 시작해 적용
           </button>
         ) : (
@@ -76,11 +81,12 @@ export default function UpdateSettings({ data }: { data: Snapshot }) {
             disabled={busy || update.mode === 'none'}
             onClick={() => run('update:check')}
           >
+            <RefreshCw size={14} className={busy ? 'spin' : ''} />
             업데이트 확인
           </button>
         )}
         {update.mode !== 'none' && (
-          <button className="link" onClick={() => run('update:open')}>
+          <button className="text-button" onClick={() => run('update:open')}>
             {update.status === 'available' ? '내려받기 페이지 열기' : '바뀐 점 보기'}
           </button>
         )}
@@ -93,7 +99,7 @@ export default function UpdateSettings({ data }: { data: Snapshot }) {
           onChange={(value) => run('settings:update', { autoUpdate: value })}
         />
       )}
-      {message && <p className="form-error">{message}</p>}
+      {message && <p className="field-error">{message}</p>}
     </div>
   );
 }

@@ -106,7 +106,6 @@ export type ReminderLink = { listId: string; projectId: string };
 // Study options. The main process fills in defaults, so these are always present in a snapshot.
 export type StudyPreferences = {
   useMode: '' | 'study' | 'work';
-  appearance: 'system' | 'light' | 'dark';
   studyStyle: '' | 'pomodoro' | 'quota' | 'free';
   defaultMode: 'pomo' | 'free';
   defaultMinutes: number;
@@ -138,10 +137,7 @@ export type StudyPreferences = {
   googlePlans: boolean;
   /** Look for a new version now and then, and download it on Windows. */
   autoUpdate: boolean;
-  widgetTheme: 'dark' | 'light' | 'app';
-  widgetAccent: WidgetAccent;
 };
-export type WidgetAccent = 'mint' | 'red' | 'blue' | 'yellow' | 'violet' | 'mono';
 export type Preferences = StudyPreferences & {
   username?: string;
   reminderLinks?: ReminderLink[];
