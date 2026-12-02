@@ -6,7 +6,7 @@ import UsageGuide from './UsageGuide';
 import Stats, { useAutoExport } from './Stats';
 import StudySettings, { modeDefaults } from './StudySettings';
 import TaskDialog from './TaskDialog';
-import TemplateDialog from './TemplateDialog';
+import TemplateDialog, { DatesDialog } from './TemplateDialog';
 import TimerPanel from './TimerPanel';
 import ContextMenu, { menuPoint, type MenuState } from './ContextMenu';
 import { PeriodField } from './DateField';
@@ -69,6 +69,8 @@ import {
 } from './utils';
 const api = window.focusdesk;
 const isWidget = new URLSearchParams(location.search).has('widget');
+/** What loading a make-up reports: how many tasks, and which still need their dates. */
+type Loaded = { added: number; undated: string[] };
 // Below this width the project list is a drawer; it must match the stylesheet.
 const NARROW = '(max-width: 1039px)';
 const HIDDEN_KEY = 'archive:sidebar-hidden';
@@ -1005,13 +1007,16 @@ export default function App() {
               if (result) setOpenFolders((old) => new Set([...old, result.id]));
               // A new project can start from a saved make-up.
               if (result && template && !dialog.project) {
-                const loaded = await api.command<{ added: number }>('template:apply', {
+                const loaded = await api.command<Loaded>('template:apply', {
                   id: template,
                   projectId: result.id,
                 });
                 setToast(`업무 ${loaded.added}개를 불러왔어요.`);
-              }
-              setDialog(null);
+                // Tasks that had dates come back without them: ask for this round's.
+                setDialog(
+                  loaded.undated.length ? { type: 'dates', taskIds: loaded.undated } : null,
+                );
+              } else setDialog(null);
             })
           }
           onArchive={() =>
@@ -1127,16 +1132,39 @@ export default function App() {
           }
           onLoad={(id) =>
             act(async () => {
-              const loaded = await api.command<{ added: number }>('template:apply', {
+              const loaded = await api.command<Loaded>('template:apply', {
                 id,
                 projectId: dialog.project.id,
               });
               setOpenFolders((old) => new Set([...old, dialog.project.id]));
-              setDialog(null);
+              setDialog(loaded.undated.length ? { type: 'dates', taskIds: loaded.undated } : null);
               setToast(`업무 ${loaded.added}개를 불러왔어요.`);
             })
           }
           onDelete={(id) => act(async () => void (await api.command('template:delete', { id })))}
+        />
+      )}
+      {dialog?.type === 'dates' && (
+        <DatesDialog
+          tasks={dialog.taskIds
+            .map((id) => data.tasks.find((t) => t.id === id))
+            .filter((t): t is Task => !!t && !t.archived)}
+          busy={busy}
+          close={() => {
+            setDialog(null);
+            setToast('날짜를 안 정한 업무는 목록에 ‘날짜 미정’으로 보여요.');
+          }}
+          onSave={(items) =>
+            act(async () => {
+              await api.command('task:dates', { items });
+              setDialog(null);
+              setToast(
+                items.some((item) => item.dueDate || item.startDate)
+                  ? '날짜를 정했어요.'
+                  : '날짜 없이 두었어요.',
+              );
+            })
+          }
         />
       )}
       {menu && <ContextMenu menu={menu} close={() => setMenu(null)} />}

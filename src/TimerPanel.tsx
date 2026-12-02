@@ -129,6 +129,7 @@ export default function TimerPanel({
           {(task.dueDate || task.startDate) &&
             !task.completed &&
             ` · ${periodText(task).replace(' · ', task.dueDate ? ' 마감 · ' : ' · ')}`}
+          {task.needsDate && !task.completed && ' · 날짜 미정'}
         </span>
         <button className="link push" aria-label="타이머 접기" onClick={collapse}>
           접기

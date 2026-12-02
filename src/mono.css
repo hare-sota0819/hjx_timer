@@ -1931,6 +1931,25 @@ button.panel-strip:hover .chip-fill {
   color: var(--muted);
   font-size: 12px;
 }
+/* The tasks of a loaded make-up, each with a field for its dates. */
+.dates-list {
+  margin-top: 10px;
+  border-top: 1px solid var(--text);
+}
+.dates-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 236px;
+  gap: 12px;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.dates-row b {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* Saved make-ups of a project, one of which is picked to load. */
 .template-list {
   margin-top: 10px;
@@ -3072,6 +3091,7 @@ h1 .date-field-wrap {
   .modal-body {
     padding: 0 16px 16px;
   }
+  .dates-row,
   .form-grid,
   .form-grid.three,
   .form-grid.three.amount-row,

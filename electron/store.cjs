@@ -69,6 +69,8 @@ class Store {
       ['activeStep', "TEXT NOT NULL DEFAULT ''"],
       // What the amount counts: 문제, 쪽, 강… Empty when it is a bare number.
       ['progressUnit', "TEXT NOT NULL DEFAULT ''"],
+      // Set on a task loaded from a saved make-up that had dates there: its own are still to be set.
+      ['needsDate', 'INTEGER NOT NULL DEFAULT 0'],
     ])
       if (!taskColumns.includes(name)) this.db.exec(`ALTER TABLE tasks ADD COLUMN ${name} ${type}`);
     // The step a session was spent on, kept beside the sessions table rather than in it: versions
@@ -392,6 +394,7 @@ class Store {
           dirty: !!row.dirty,
           managedReminder: !!row.managedReminder,
           stuck: !!row.stuck,
+          needsDate: !!row.needsDate,
           steps: JSON.parse(row.steps || '[]'),
         }
       : null;
@@ -487,6 +490,7 @@ class Store {
       progressDone: 0,
       progressTotal: 0,
       progressUnit: '',
+      needsDate: false,
       reviewCount: 0,
       stuck: false,
       queueDay: '',
@@ -503,6 +507,8 @@ class Store {
     const t = { ...old, ...patch, id, updatedAt: Math.max(Date.now(), old.updatedAt + 1) };
     // A task moved to another project goes to the end of that one.
     t.position = t.projectId === old.projectId ? old.position : this.nextTaskPosition(t.projectId);
+    // Once a task has a date, or it was decided to leave it without one, the reminder is over.
+    t.needsDate = !!t.needsDate && !t.dueDate && !t.startDate;
     t.completedAt = !t.completed
       ? null
       : Number.isFinite(patch.completedAt)
@@ -518,7 +524,7 @@ class Store {
     t.dirty = remote ? false : !!patch.dirty || old.dirty || (changedRemote && !!t.reminderListId);
     this.db
       .prepare(
-        'UPDATE tasks SET projectId=?, title=?, notes=?, tags=?, dueDate=?, startDate=?, completed=?, archived=?, reminderId=?, reminderListId=?, remoteModified=?, dirty=?, updatedAt=?, reminderPrefix=?, completedAt=?, position=? WHERE id=?',
+        'UPDATE tasks SET projectId=?, title=?, notes=?, tags=?, dueDate=?, startDate=?, completed=?, archived=?, reminderId=?, reminderListId=?, remoteModified=?, dirty=?, updatedAt=?, reminderPrefix=?, completedAt=?, position=?, needsDate=? WHERE id=?',
       )
       .run(
         t.projectId,
@@ -537,6 +543,7 @@ class Store {
         t.reminderPrefix,
         t.completedAt,
         t.position,
+        +t.needsDate,
         id,
       );
     return t;
@@ -886,6 +893,9 @@ class Store {
         progressTotal: task.progressTotal,
         progressUnit: task.progressUnit,
         steps: task.steps.map((step) => step.title),
+        // The dates themselves would be stale by the time this is loaded; that it had some is
+        // worth knowing, so the copy can ask for its own.
+        dated: !!(task.dueDate || task.startDate),
       }));
     if (!tasks.length) throw new Error('저장할 업무가 없어요.');
     // Saving under a name already in use replaces that one.
@@ -899,12 +909,14 @@ class Store {
     );
     return this.templateSummaries().find((item) => item.id === template.id);
   }
-  // Adds the saved tasks to the end of a project. Nothing already there is changed.
+  // Adds the saved tasks to the end of a project. Nothing already there is changed. Tasks that had
+  // dates when they were saved come back without them, marked as still needing theirs.
   applyTemplate(id, projectId) {
     const template = this.templates().find((item) => item.id === id);
     if (!template) throw new Error('구성을 찾을 수 없어요.');
     if (!this.projects().some((project) => project.id === projectId && !project.archived))
       throw new Error('프로젝트를 선택해 주세요.');
+    const undated = [];
     this.db.exec('BEGIN');
     try {
       for (const item of template.tasks) {
@@ -920,13 +932,50 @@ class Store {
           progressUnit: item.progressUnit || '',
           steps: (item.steps || []).map((title) => ({ title })),
         });
+        if (item.dated) {
+          this.db.prepare('UPDATE tasks SET needsDate=1 WHERE id=?').run(task.id);
+          undated.push(task.id);
+        }
       }
       this.db.exec('COMMIT');
     } catch (error) {
       this.db.exec('ROLLBACK');
       throw error;
     }
-    return { added: template.tasks.length };
+    return { added: template.tasks.length, undated };
+  }
+  // Dates for several tasks at once, as set after loading a make-up. A task left without one is
+  // taken to need none: either way it stops asking.
+  setTaskDates(items) {
+    const day = (value) => value === '' || /^\d{4}-\d{2}-\d{2}$/.test(value);
+    if (
+      !Array.isArray(items) ||
+      items.length > 300 ||
+      items.some(
+        (item) =>
+          !item ||
+          !this.task(item.id) ||
+          typeof item.startDate !== 'string' ||
+          typeof item.dueDate !== 'string' ||
+          !day(item.startDate) ||
+          !day(item.dueDate) ||
+          (item.startDate && item.dueDate && item.startDate > item.dueDate),
+      )
+    )
+      throw new Error('날짜를 확인해 주세요.');
+    this.db.exec('BEGIN');
+    try {
+      for (const item of items)
+        this.updateTask(item.id, {
+          startDate: item.startDate === item.dueDate ? '' : item.startDate,
+          dueDate: item.dueDate,
+          needsDate: false,
+        });
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
   }
   deleteTemplate(id) {
     const all = this.templates();

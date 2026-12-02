@@ -206,7 +206,11 @@ export function Sidebar({
       })),
     ]);
   const projectMenu = (event: MouseEvent, project: Project) => {
-    const at = shown.indexOf(project);
+    const at = shown.indexOf(project),
+      // Loaded from a make-up and still without the dates they had there.
+      undated = data.tasks.filter(
+        (t) => t.projectId === project.id && t.needsDate && !t.archived && !t.completed,
+      );
     ctx.menu(event, project.name, [
       { label: '프로젝트 수정', onSelect: () => ctx.open({ type: 'project', project }) },
       { label: '업무 추가', onSelect: () => ctx.open({ type: 'task', projectId: project.id }) },
@@ -222,6 +226,14 @@ export function Sidebar({
         disabled: data.templates.length === 0,
         onSelect: () => ctx.open({ type: 'template', mode: 'load', project }),
       },
+      ...(undated.length
+        ? [
+            {
+              label: `날짜 정하기 (${undated.length})`,
+              onSelect: () => ctx.open({ type: 'dates', taskIds: undated.map((t) => t.id) }),
+            },
+          ]
+        : []),
       null,
       {
         label: '위로 옮기기',
@@ -415,6 +427,8 @@ export function Sidebar({
                         <Stuck />
                       ) : waiting ? (
                         <span className="task-tree-note">{shortDay(t.startDate)}부터</span>
+                      ) : t.needsDate ? (
+                        <span className="task-tree-note">날짜 미정</span>
                       ) : null}
                     </button>
                   );
@@ -1099,6 +1113,8 @@ export function TasksView({
                     <b className="row-end">{periodText(t, calendarDay)}</b>
                   ) : t.dueDate || t.startDate ? (
                     <span className="row-end">{periodText(t, calendarDay)}</span>
+                  ) : t.needsDate ? (
+                    <span className="row-end chip chip-dash">날짜 미정</span>
                   ) : (
                     <span className="row-end quiet">마감 없음</span>
                   )}
@@ -1169,6 +1185,10 @@ export function TasksView({
                 <b>{periodText(t, calendarDay)}</b>
               ) : t.dueDate || t.startDate ? (
                 <span>{periodText(t, calendarDay)}</span>
+              ) : t.needsDate ? (
+                <span>
+                  <span className="chip chip-dash">날짜 미정</span>
+                </span>
               ) : (
                 <span className="quiet">마감 없음</span>
               )}

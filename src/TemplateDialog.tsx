@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import type { Project, TemplateSummary } from './types';
+import type { Project, Task, TemplateSummary } from './types';
+import { PeriodField, type Period } from './DateField';
 import { Modal } from './ui';
 import { shortDay, dayKey } from './utils';
 
@@ -153,6 +154,73 @@ export default function TemplateDialog({
               불러오기
             </button>
           )}
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/**
+ * Shown after a make-up is loaded: the tasks that had dates when they were saved come back
+ * without them, and this is where they get their own. "Later" keeps them marked as undated.
+ */
+export function DatesDialog({
+  tasks,
+  busy,
+  close,
+  onSave,
+}: {
+  tasks: Task[];
+  busy: boolean;
+  close: () => void;
+  onSave: (items: { id: string; startDate: string; dueDate: string }[]) => Promise<unknown>;
+}) {
+  const [dates, setDates] = useState<Record<string, Period>>(() =>
+    Object.fromEntries(
+      tasks.map((task) => [task.id, { start: task.startDate, end: task.dueDate }]),
+    ),
+  );
+  const chosen = tasks.filter((task) => dates[task.id]?.start || dates[task.id]?.end).length;
+  return (
+    <Modal title="날짜 정하기" onClose={close} guard={chosen > 0}>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void onSave(
+            tasks.map((task) => ({
+              id: task.id,
+              startDate: dates[task.id]?.start || '',
+              dueDate: dates[task.id]?.end || '',
+            })),
+          );
+        }}
+      >
+        <p className="form-hint">
+          불러온 업무 {tasks.length}개는 저장할 때 날짜가 있었어요. 지난 날짜는 가져오지 않았으니
+          이번 날짜를 정해 주세요. 비워 둔 업무는 날짜 없이 둬요.
+        </p>
+        <div className="dates-list">
+          {tasks.map((task) => (
+            <div className="dates-row" key={task.id}>
+              <b title={task.title}>{task.title}</b>
+              <PeriodField
+                label={`${task.title} 기간`}
+                placeholder="정하지 않음"
+                period={dates[task.id] || { start: '', end: '' }}
+                primary="end"
+                names={{ start: '시작', end: '마감' }}
+                onChange={(period) => setDates({ ...dates, [task.id]: period })}
+              />
+            </div>
+          ))}
+        </div>
+        <div className="modal-actions">
+          <button type="button" className="muted-button" onClick={close}>
+            나중에 정하기
+          </button>
+          <button className="primary" disabled={busy}>
+            {chosen ? '저장' : '날짜 없이 두기'}
+          </button>
         </div>
       </form>
     </Modal>

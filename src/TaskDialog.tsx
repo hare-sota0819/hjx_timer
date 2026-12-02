@@ -177,7 +177,10 @@ export default function TaskDialog({
         <div className="form-grid">
           <div className="field">
             <span>
-              기간 <small>마감일만 정해도 돼요</small>
+              기간{' '}
+              <small>
+                {task?.needsDate ? '불러온 업무예요 · 날짜를 정해 주세요' : '마감일만 정해도 돼요'}
+              </small>
             </span>
             <PeriodField
               label="기간"
