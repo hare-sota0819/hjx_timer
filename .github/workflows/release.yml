@@ -1,0 +1,180 @@
+name: Release
+
+# Publishes a GitHub release whenever the default branch carries a version in
+# package.json that has no tag yet. To ship: bump "version", merge, done.
+# "Run workflow" repeats the same check by hand, for example after a failed run.
+on:
+  push:
+    branches: [windows]
+    paths: [package.json]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Check the version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+      tag: ${{ steps.read.outputs.tag }}
+      release: ${{ steps.read.outputs.release }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: read
+        name: Compare package.json with the existing tags
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::package.json version '$version' is not MAJOR.MINOR.PATCH"
+            exit 1
+          fi
+          tag="v$version"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            release=false
+            echo "::notice::$tag is already released. Bump the version in package.json to publish a new one."
+          else
+            release=true
+          fi
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "release=$release"
+          } >> "$GITHUB_OUTPUT"
+
+  windows:
+    name: Windows x64
+    needs: version
+    if: needs.version.outputs.release == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Unit tests
+        run: npm test
+
+      # The Google Calendar sign-in client comes from the repository's secrets. Without them the
+      # app is built all the same, and its settings take a client by hand.
+      - name: Package
+        run: npm run package:win
+        env:
+          ARCHIVE_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          ARCHIVE_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+
+      - name: Use a desktop-sized display
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+
+      # Includes launching the packaged archive.exe.
+      - name: Desktop tests
+        run: npm run test:desktop
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: release/archive-v${{ needs.version.outputs.version }}-win-x64.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  macos:
+    name: macOS (Apple Silicon and Intel)
+    needs: version
+    if: needs.version.outputs.release == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Unit tests
+        run: npm test
+
+      # Builds the EventKit bridge, signs the app ad hoc and verifies the
+      # signatures and entitlements. The desktop tests are not run here: they
+      # have never been tried on a hosted Mac.
+      - name: Package (Apple Silicon)
+        run: npm run package
+        env:
+          ARCHIVE_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          ARCHIVE_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+
+      - name: Package (Intel)
+        run: npm run package:mac-intel
+        env:
+          ARCHIVE_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          ARCHIVE_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: |
+            release/archive-v${{ needs.version.outputs.version }}-mac-arm64.zip
+            release/archive-v${{ needs.version.outputs.version }}-mac-x64.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  publish:
+    name: Publish the release
+    needs: [version, windows, macos]
+    # A failed macOS build does not hold back the Windows release.
+    if: ${{ !cancelled() && needs.windows.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: assets
+          merge-multiple: true
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
+          MACOS_RESULT: ${{ needs.macos.result }}
+        run: |
+          {
+            echo "## 설치"
+            echo
+            echo "**Windows 10(1803 이상)·11 x64** — \`archive-v$VERSION-win-x64.zip\`의 압축을 풀고 \`archive-win32-x64\\archive.exe\`를 실행합니다. 서명하지 않은 빌드라 첫 실행 때 **Windows의 PC 보호** 화면이 나오면 **추가 정보 → 실행**을 누릅니다."
+            echo
+            if [ "$MACOS_RESULT" = success ]; then
+              echo "**macOS 14 이상** — Apple Silicon(M1 이후)은 \`archive-v$VERSION-mac-arm64.zip\`, 인텔 Mac은 \`archive-v$VERSION-mac-x64.zip\`의 압축을 풀고 \`archive.app\`을 응용 프로그램 폴더로 옮겨 실행합니다. 공증하지 않은 빌드라 처음 열 때 막히면 **시스템 설정 → 개인정보 보호 및 보안** 맨 아래에서 archive를 열도록 허용합니다."
+            else
+              echo "macOS 빌드는 이번 릴리스에 포함되지 않았습니다(빌드 실패)."
+            fi
+            echo
+            echo "첫 실행 때 Mac은 Apple 캘린더, Windows는 Google 캘린더 연결 여부를 묻습니다. Google 캘린더는 두 운영체제 모두 설정에서 연결할 수 있습니다."
+            echo
+            echo "기록은 앱 폴더가 아니라 사용자 데이터 폴더에 있어서, 새 버전을 실행해도 그대로 이어집니다."
+          } > notes.md
+          gh release create "$TAG" assets/*.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "archive $TAG" \
+            --notes-file notes.md \
+            --generate-notes

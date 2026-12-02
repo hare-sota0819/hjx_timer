@@ -1,9 +1,9 @@
 {
   "name": "archive",
   "productName": "archive",
-  "version": "0.4.0",
+  "version": "0.11.0",
   "private": true,
-  "description": "A local-first macOS workspace for projects, focus sessions, and Apple reminders.",
+  "description": "A local-first desktop workspace for projects and focus sessions, with Apple reminders on macOS and Google Calendar everywhere.",
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "node scripts/dev.mjs",
@@ -12,25 +12,34 @@
     "start": "electron .",
     "test": "node --test tests/*.test.cjs",
     "test:desktop": "playwright test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "package": "npm run build && npm run build:native && node scripts/package.mjs",
+    "package:win": "npm run build && node scripts/ensure-electron.mjs --target=win32-x64 && node scripts/package.mjs --target=win32-x64",
+    "package:mac-intel": "npm run build && npm run build:native && node scripts/ensure-electron.mjs --target=darwin-x64 && node scripts/package.mjs --target=darwin-x64",
+    "icon:win": "node scripts/icon-win.mjs",
     "predev": "node scripts/ensure-electron.mjs",
     "prestart": "node scripts/ensure-electron.mjs",
     "pretest:desktop": "node scripts/ensure-electron.mjs",
     "prepackage": "node scripts/ensure-electron.mjs"
   },
   "dependencies": {
-    "lucide-react": "1.66.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@electron/packager": "20.3.0",
+    "@fontsource-variable/geist-mono": "5.3.0",
+    "@fontsource/sofia-sans-extra-condensed": "5.3.0",
     "@playwright/test": "1.64.1",
+    "@sun-typeface/suit": "2.0.5",
     "@types/node": "26.6.6",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.2.1",
     "electron": "45.2.1",
+    "pretendard": "1.3.9",
+    "prettier": "3.10.1",
     "typescript": "7.0.2",
     "vite": "8.3.5"
   },
