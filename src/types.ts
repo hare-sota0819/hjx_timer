@@ -30,6 +30,8 @@ export type Task = {
   progressTotal: number;
   /** What the amount counts (문제, 쪽, 강…); '' for a bare number. */
   progressUnit: string;
+  /** Loaded from a saved make-up that had dates there; its own are still to be set. */
+  needsDate: boolean;
   reviewCount: number;
   stuck: boolean;
   queueDay: string;
@@ -197,4 +199,5 @@ export type DialogState =
   | { type: 'guide' }
   | { type: 'schedule'; task: Task }
   | { type: 'template'; mode: 'save' | 'load'; project: Project }
+  | { type: 'dates'; taskIds: string[] }
   | null;

@@ -250,6 +250,9 @@ function createExtras({
         return { result: store.saveTemplate(String(p.projectId || ''), p.name) };
       case 'template:apply':
         return { result: store.applyTemplate(String(p.id || ''), String(p.projectId || '')) };
+      case 'task:dates':
+        store.setTaskDates(p.items);
+        return { result: null };
       case 'template:delete':
         store.deleteTemplate(String(p.id || ''));
         return { result: null };

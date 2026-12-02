@@ -523,7 +523,8 @@ function setupIPC() {
           break;
         }
         case 'task:update':
-          result = store.updateTask(text(p.id), taskInput(p));
+          // Saving the task's own window settles its dates, set or not.
+          result = store.updateTask(text(p.id), { ...taskInput(p), needsDate: false });
           if (p.priority !== undefined)
             result = store.updateTaskExtras(result.id, { priority: p.priority });
           break;

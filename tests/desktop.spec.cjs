@@ -1562,6 +1562,30 @@ test('amounts count in a unit and give way to steps; a project make-up is saved 
     await creating.getByLabel('저장한 구성').selectOption({ label: '프젝1 · 업무 1개' });
     await creating.getByRole('button', { name: '저장', exact: true }).click();
     await expect(win.locator('.toast')).toContainText('업무 1개를 불러왔어요');
+    // The task had a deadline when it was saved. The old date is not carried over; instead the
+    // app says so at once and takes this round's dates in one place.
+    const dating = win.getByRole('dialog', { name: '날짜 정하기' });
+    await expect(dating).toContainText('불러온 업무 1개는 저장할 때 날짜가 있었어요');
+    await expect(dating.getByRole('button', { name: '날짜 없이 두기' })).toBeVisible();
+    await dating.getByRole('button', { name: /^Sample task 기간/ }).click();
+    await win.getByLabel('날짜 직접 입력').fill('2031.3.5');
+    await win.getByLabel('날짜 직접 입력').press('Enter');
+    await win
+      .getByRole('dialog', { name: 'Sample task 기간 달력' })
+      .getByRole('button', { name: '완료', exact: true })
+      .click();
+    await dating.getByRole('button', { name: '저장', exact: true }).click();
+    await expect(dating).toBeHidden();
+    await expect(win.locator('.toast')).toContainText('날짜를 정했어요');
+    expect((await tasksIn('프젝2'))[0]).toMatchObject({ dueDate: '2031-03-05', needsDate: false });
+    await win.evaluate(async () => {
+      const state = await window.focusdesk.command('snapshot'),
+        project = state.projects.find((item) => item.name === '프젝2'),
+        task = state.tasks.find((item) => item.projectId === project.id);
+      await window.focusdesk.command('task:dates', {
+        items: [{ id: task.id, startDate: '', dueDate: '' }],
+      });
+    });
     const copy = (await tasksIn('프젝2'))[0];
     expect(copy).toMatchObject({
       title: 'Sample task',
@@ -1588,6 +1612,21 @@ test('amounts count in a unit and give way to steps; a project make-up is saved 
     await expect
       .poll(async () => (await tasksIn('Project Beta')).map((task) => task.title))
       .toEqual(['Another task', 'Sample task']);
+    // Putting the dates off leaves the task marked, in the list and in the project's menu.
+    await dating.getByRole('button', { name: '나중에 정하기' }).click();
+    await expect(win.locator('.toast')).toContainText('‘날짜 미정’으로 보여요');
+    const beta = sidebar.locator('.project-group', { hasText: 'Project Beta' });
+    await expect(beta.locator('.task-tree-row', { hasText: 'Sample task' })).toContainText(
+      '날짜 미정',
+    );
+    await menuOf('Project Beta', '날짜 정하기 (1)');
+    await dating.getByRole('button', { name: '날짜 없이 두기' }).click();
+    await expect(beta.locator('.task-tree-row', { hasText: 'Sample task' })).not.toContainText(
+      '날짜 미정',
+    );
+    await sidebar.locator('.project-row', { hasText: 'Project Beta' }).click({ button: 'right' });
+    await expect(win.getByRole('menuitem', { name: /날짜 정하기/ })).toHaveCount(0);
+    await win.keyboard.press('Escape');
     // The original still has its tick and its amount.
     const original = (await tasksIn('Project Alpha'))[0];
     expect([original.progressDone, original.steps[0].done]).toEqual([46, true]);

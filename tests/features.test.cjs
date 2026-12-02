@@ -1193,9 +1193,44 @@ test("a project's make-up is saved under a name and added to another project", a
   // Loading adds the tasks after what is there: what is to be done, not what was done.
   const target = f.store.addProject({ name: 'Next' });
   f.store.addTask({ projectId: target.id, title: 'Already there' });
+  const loaded = (await f.extras.command('template:apply', { id: saved.id, projectId: target.id }))
+    .result;
+  assert.equal(loaded.added, 2);
+  // The one that had dates when it was saved comes back without them, marked as needing its own.
+  const copies = () =>
+    f.store
+      .tasks()
+      .filter((task) => task.projectId === target.id)
+      .sort((a, b) => a.position - b.position);
   assert.deepEqual(
-    (await f.extras.command('template:apply', { id: saved.id, projectId: target.id })).result,
-    { added: 2 },
+    copies().map((task) => [task.title, task.needsDate]),
+    [
+      ['Already there', false],
+      ['Second', true],
+      ['Task', false],
+    ],
+  );
+  assert.deepEqual(loaded.undated, [copies()[1].id]);
+  // Renaming it changes nothing about that; setting its dates, or deciding it has none, does.
+  assert.equal(f.store.updateTask(loaded.undated[0], { notes: 'memo' }).needsDate, true);
+  const dates = (items) => f.extras.command('task:dates', { items });
+  await assert.rejects(
+    dates([{ id: loaded.undated[0], startDate: '2027-01-09', dueDate: '2027-01-05' }]),
+    /날짜를 확인/,
+  );
+  await assert.rejects(dates([{ id: 'missing', startDate: '', dueDate: '' }]), /날짜를 확인/);
+  assert.equal(copies()[1].needsDate, true, 'a refused set of dates changes nothing');
+  await dates([{ id: loaded.undated[0], startDate: '2027-01-03', dueDate: '2027-01-05' }]);
+  assert.deepEqual(
+    [copies()[1].startDate, copies()[1].dueDate, copies()[1].needsDate],
+    ['2027-01-03', '2027-01-05', false],
+  );
+  // Left empty on purpose: the task is taken to need no date and stops asking as well.
+  f.store.db.prepare('UPDATE tasks SET needsDate=1 WHERE id=?').run(loaded.undated[0]);
+  await dates([{ id: loaded.undated[0], startDate: '', dueDate: '' }]);
+  assert.deepEqual(
+    [copies()[1].dueDate + copies()[1].startDate, copies()[1].needsDate],
+    ['', false],
   );
   assert.deepEqual(
     f.store
