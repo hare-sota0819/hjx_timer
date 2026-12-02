@@ -8,6 +8,8 @@ import StudySettings, { modeDefaults } from './StudySettings';
 import TaskDialog from './TaskDialog';
 import TemplateDialog, { DatesDialog } from './TemplateDialog';
 import TimerPanel from './TimerPanel';
+import TaskPicker, { SWITCH, type PickerState } from './TaskPicker';
+import GoogleSettings from './GoogleSettings';
 import ContextMenu, { menuPoint, type MenuState } from './ContextMenu';
 import { PeriodField } from './DateField';
 import { useDraft } from './draft';
@@ -35,11 +37,13 @@ import {
   type ReactNode,
 } from 'react';
 import type {
+  Plan,
   Project,
   Task,
   Session,
   Snapshot,
   DialogState,
+  SettingsPage,
   TemplateSummary,
   TimerState,
 } from './types';
@@ -69,6 +73,8 @@ import {
 } from './utils';
 const api = window.focusdesk;
 const isWidget = new URLSearchParams(location.search).has('widget');
+// The mini timer's window is transparent around its rounded corners.
+if (isWidget) document.documentElement.classList.add('widget');
 /** What loading a make-up reports: how many tasks, and which still need their dates. */
 type Loaded = { added: number; undated: string[] };
 // Below this width the project list is a drawer; it must match the stylesheet.
@@ -112,6 +118,8 @@ export default function App() {
       }
     }),
     [menu, setMenu] = useState<MenuState | null>(null),
+    // The list for moving to another task, while it is open.
+    [picker, setPicker] = useState<PickerState | null>(null),
     // The session that just ended: its summary stays in the panel until something else starts.
     [finished, setFinished] = useState<Session | null>(null);
   const timerMemory = useRef<{ last: TimerState | null; ended: TimerState | null }>({
@@ -484,7 +492,20 @@ export default function App() {
       });
     } else if (event.code === 'Comma') openSettings();
     else if (event.code === 'KeyE' && selected) setDialog({ type: 'task', task: selected });
-    else if (digit) {
+    else if (event.code === 'KeyP') {
+      // Under the task's name when the timer shows one, otherwise at the top of the window.
+      setShowTimer(true);
+      setSidebar(false);
+      requestAnimationFrame(() => {
+        const anchor = [
+          ...document.querySelectorAll<HTMLElement>(`[${SWITCH}="task"], [${SWITCH}="any"]`),
+        ].find((element) => element.offsetParent);
+        setPicker({
+          anchor: anchor || null,
+          projectId: anchor?.getAttribute(SWITCH) === 'task' ? selected?.projectId : undefined,
+        });
+      });
+    } else if (digit) {
       setView(views[Number(digit[1]) - 1]);
       setSearch('');
     } else return;
@@ -503,7 +524,7 @@ export default function App() {
   if (!data.onboarded)
     return (
       <Onboarding
-        preferences={data.settings}
+        data={data}
         onFinish={async ({ useMode, ...profile }) => {
           await api.command('settings:update', modeDefaults(useMode));
           await api.command('onboarding:done', profile);
@@ -544,6 +565,9 @@ export default function App() {
       event.preventDefault();
       setMenu({ ...menuPoint(event), label, items });
     },
+    // Pressing the control that opened the list closes it again.
+    pick: (anchor, projectId) =>
+      setPicker((old) => (old && old.anchor === anchor ? null : { anchor, projectId })),
     run,
     toast: setToast,
     taskSeconds,
@@ -613,18 +637,34 @@ export default function App() {
               <span>목표 설정</span>
             )}
           </button>
-          {isMac && (
-            <button className="connection-status" onClick={openSettings}>
-              {data.apple.error
+          {data.settings.googleEnabled && (!isMac || !data.settings.appleEnabled) ? (
+            <button
+              className="connection-status"
+              title="Google 캘린더"
+              onClick={() => setDialog({ type: 'settings', page: 'google' })}
+            >
+              {data.google.error || !data.google.connected
                 ? '동기화 확인 필요'
-                : !data.settings.appleEnabled
-                  ? 'Apple 연동 꺼짐'
-                  : data.apple.busy
-                    ? '동기화 중…'
-                    : data.apple.lastSync
-                      ? `동기화 ${timeOf(data.apple.lastSync)}`
-                      : '동기화 대기'}
+                : data.google.busy
+                  ? '동기화 중…'
+                  : data.google.lastSync
+                    ? `동기화 ${timeOf(data.google.lastSync)}`
+                    : '동기화 대기'}
             </button>
+          ) : (
+            isMac && (
+              <button className="connection-status" onClick={openSettings}>
+                {data.apple.error
+                  ? '동기화 확인 필요'
+                  : !data.settings.appleEnabled
+                    ? 'Apple 연동 꺼짐'
+                    : data.apple.busy
+                      ? '동기화 중…'
+                      : data.apple.lastSync
+                        ? `동기화 ${timeOf(data.apple.lastSync)}`
+                        : '동기화 대기'}
+              </button>
+            )
           )}
           <button
             className="button small mini-button"
@@ -753,10 +793,6 @@ export default function App() {
               startNext={() => void startNext()}
               collapse={() => setShowTimer(false)}
               onTag={setSearch}
-              showTasks={() => {
-                setSearch('');
-                setView('tasks');
-              }}
             />
           ) : (
             <section className="timer-placeholder" aria-label="집중 타이머">
@@ -782,8 +818,19 @@ export default function App() {
                 </button>
               )}
               <p>업무를 선택하고 집중을 시작하세요.</p>
+              {pendingTasks.length > 0 && (
+                <button
+                  className="button"
+                  aria-haspopup="dialog"
+                  title={`프로젝트와 업무 목록에서 고르기 (${keyLabel('P')})`}
+                  {...{ [SWITCH]: 'any' }}
+                  onClick={(event) => ctx.pick(event.currentTarget)}
+                >
+                  업무 고르기
+                </button>
+              )}
               <button
-                className="button"
+                className={`button${pendingTasks.length ? ' quiet' : ''}`}
                 onClick={() => {
                   if (pendingTasks[0]) void selectTask(pendingTasks[0]);
                   else
@@ -901,11 +948,17 @@ export default function App() {
             taskId={dialog.taskId || selectedId || undefined}
             close={() => setDialog(null)}
             onSave={async (fields) => {
-              await api.command('plan:add', fields);
+              const plan = await api.command<Plan & { googleError?: string }>('plan:add', fields);
               setDay(recordDay(fields.startAt));
               setView('timeline');
               setDialog(null);
-              setToast('시간 계획을 추가했어요.');
+              setToast(
+                plan.googleError
+                  ? `시간 계획은 저장했지만 Google 캘린더에는 넣지 못했어요. ${plan.googleError}`
+                  : plan.googleEventId
+                    ? '시간 계획을 추가하고 Google 캘린더에도 넣었어요.'
+                    : '시간 계획을 추가했어요.',
+              );
             }}
           />
         </Modal>
@@ -919,15 +972,27 @@ export default function App() {
               {timeOf(dialog.plan.startAt)}–{timeOf(dialog.plan.endAt)} ·{' '}
               {duration((dialog.plan.endAt - dialog.plan.startAt) / 1000)}
             </p>
+            {dialog.plan.googleEventId && (
+              <p className="form-hint">
+                Google 캘린더에도 넣은 계획이에요. 삭제하면 Google 캘린더의 일정도 지워져요.
+              </p>
+            )}
             <div className="modal-actions">
               <button
                 className="muted-button"
                 disabled={busy}
                 onClick={() =>
                   void act(async () => {
-                    await api.command('plan:delete', { id: dialog.plan.id });
+                    const result = await api.command<{ googleError?: string } | null>(
+                      'plan:delete',
+                      { id: dialog.plan.id },
+                    );
                     setDialog(null);
-                    setToast('시간 계획을 삭제했어요.');
+                    setToast(
+                      result?.googleError
+                        ? `시간 계획을 삭제했어요. Google 캘린더의 일정은 지우지 못했어요. ${result.googleError}`
+                        : '시간 계획을 삭제했어요.',
+                    );
                   })
                 }
               >
@@ -1092,7 +1157,12 @@ export default function App() {
         />
       )}
       {dialog?.type === 'settings' && (
-        <SettingsDialog data={data} close={() => setDialog(null)} onError={setError} />
+        <SettingsDialog
+          data={data}
+          initialPage={dialog.page}
+          close={() => setDialog(null)}
+          onError={setError}
+        />
       )}
       {dialog?.type === 'schedule' && (
         <ScheduleDialog
@@ -1168,6 +1238,14 @@ export default function App() {
         />
       )}
       {menu && <ContextMenu menu={menu} close={() => setMenu(null)} />}
+      {picker && (
+        <TaskPicker
+          key={picker.projectId || 'projects'}
+          ctx={ctx}
+          {...picker}
+          close={() => setPicker(null)}
+        />
+      )}
     </div>
   );
 }
@@ -1546,10 +1624,12 @@ function SettingsDialog({
   data,
   close,
   onError,
+  initialPage = 'study',
 }: {
   data: Snapshot;
   close: () => void;
   onError: (s: string) => void;
+  initialPage?: SettingsPage;
 }) {
   const [busy, setBusy] = useState(false),
     [list, setList] = useState(data.settings.reminderListId || ''),
@@ -1558,11 +1638,12 @@ function SettingsDialog({
     ),
     [calendar, setCalendar] = useState(data.settings.eventCalendarId || ''),
     [message, setMessage] = useState(''),
-    [page, setPage] = useState<'study' | 'detail' | 'apple' | 'records'>('study');
-  const pages: [typeof page, string][] = [
+    [page, setPage] = useState<SettingsPage>(initialPage);
+  const pages: [SettingsPage, string][] = [
     ['study', data.settings.useMode === 'work' ? '작업 방식' : '공부 방식'],
     ['detail', '타이머와 휴식'],
-    ...(isMac ? ([['apple', 'Apple 연동']] as [typeof page, string][]) : []),
+    ...(isMac ? ([['apple', 'Apple 연동']] as [SettingsPage, string][]) : []),
+    ['google', 'Google 캘린더'],
     ['records', '기록과 저장'],
   ];
   async function perform(fn: () => Promise<void>) {
@@ -1590,6 +1671,7 @@ function SettingsDialog({
           {page === 'study' && <StudySettings data={data} onError={onError} page="main" />}
           {page === 'detail' && <StudySettings data={data} onError={onError} page="detail" />}
           {page === 'records' && <RecordTransfer data={data} />}
+          {page === 'google' && <GoogleSettings data={data} />}
           {isMac && page === 'apple' && (
             <div className="settings-section">
               <div className="settings-title">

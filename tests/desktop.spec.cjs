@@ -3,6 +3,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const { Store } = require('../electron/store.cjs');
+const { startFakeGoogle, SCOPES } = require('./fake-google.cjs');
 // Apple Reminders/Calendar and their settings exist only in the macOS build.
 const isMac = process.platform === 'darwin';
 const settingsName = isMac ? '설정 및 연동' : '설정';
@@ -87,23 +88,62 @@ test('create project/task, time a session, sync widget, persist after restart', 
   await page.getByRole('button', { name: '미니 타이머' }).click();
   const widget = await newWindow;
   await widget.waitForLoadState('domcontentloaded');
-  await expect(widget.locator('.mini-task-name')).toHaveText('경과 · Timed task');
-  await expect(widget.locator('.mini-timer-bar')).toHaveAttribute('data-mode', 'free');
-  const miniBounds = await widget.locator('.mini-timer-bar').boundingBox();
-  expect(miniBounds.height).toBe(88);
-  const layout = await widget.evaluate(() => {
-    const bar = document.querySelector('.mini-timer-bar');
-    return { width: bar.clientWidth, scroll: bar.scrollWidth, viewport: innerWidth };
+  // The mini timer is the tape: a ruler of minutes drifting under a fixed line, 440×141.
+  const tape = widget.locator('.tape-timer');
+  await expect(widget.locator('.tape-subject')).toHaveText('경과 · Timed task');
+  await expect(tape).toHaveAttribute('data-mode', 'free');
+  const miniBounds = await tape.boundingBox();
+  expect([miniBounds.width, miniBounds.height]).toEqual([440, 141]);
+  const layout = await widget.evaluate(async () => {
+    await document.fonts.ready;
+    const bar = document.querySelector('.tape-timer');
+    return {
+      width: bar.clientWidth,
+      scroll: bar.scrollWidth,
+      viewport: [innerWidth, innerHeight],
+      background: getComputedStyle(document.body).backgroundColor,
+      fonts: ['300 26px "Geist Mono"', '14px Pretendard'].map((font) => document.fonts.check(font)),
+    };
   });
   expect(layout.scroll).toBeLessThanOrEqual(layout.width);
-  expect(layout.viewport).toBe(240);
+  expect(layout.viewport).toEqual([440, 141]);
+  // The window is see-through around the rounded corners, and both fonts ship with the app.
+  expect(layout.background).toBe('rgba(0, 0, 0, 0)');
+  expect(layout.fonts).toEqual([true, true]);
+  // Minute 0 sits on the line; the minutes before it are not drawn, six after it are.
+  await expect(widget.locator('.tape-cell.now .tape-label')).toHaveText('0');
+  await expect(widget.locator('.tape-label')).toHaveText(['0', '1', '2', '3', '4', '5', '6']);
+  await expect(widget.locator('.sr-only')).toHaveText('0분 경과');
+  const shift = () =>
+    widget.evaluate(
+      () => new DOMMatrix(getComputedStyle(document.querySelector('.tape-strip')).transform).m41,
+    );
+  // It drifts left at 48px a minute while running…
+  const before = await shift();
+  await widget.waitForTimeout(1500);
+  const after = await shift();
+  expect(after).toBeLessThan(before);
+  expect(before - after).toBeLessThan(2.5);
+  await expect(
+    widget.getByRole('button', { name: '일시정지', exact: true }).locator('.tape-bar'),
+  ).toHaveCount(2);
   await widget.getByRole('button', { name: '일시정지', exact: true }).click();
   await expect(page.getByRole('button', { name: '계속', exact: true })).toBeVisible();
+  // …and stands still while paused, offering to resume.
+  const resume = widget.getByRole('button', { name: '재개', exact: true });
+  await expect(resume.locator('.tape-play')).toHaveCount(1);
+  await expect(widget.locator('.tape-subject')).toHaveText('일시정지 · Timed task');
+  const held = await shift();
+  await widget.waitForTimeout(700);
+  expect(await shift()).toBe(held);
   await page.screenshot({ path: 'test-results/focusdesk-desktop.png' });
   await widget.screenshot({ path: 'test-results/focusdesk-widget.png' });
   await widget.getByRole('button', { name: '세션 종료', exact: true }).click();
   await expect(page.locator('.session-row')).toHaveCount(1);
-  await expect(widget.locator('.mini-session-time')).toHaveText('00:00');
+  await expect(widget.locator('.tape-subject')).toHaveText('업무 선택 · 메인 창 열기');
+  await expect(widget.locator('.tape-cell.now .tape-label')).toHaveText('0');
+  await expect(widget.getByRole('button', { name: '세션 종료', exact: true })).toBeDisabled();
+  await expect(widget.locator('.tape-today')).toHaveText(/^오늘 0:0\d$/);
 
   await widget.screenshot({ path: 'test-results/focusdesk-widget-idle.png' });
   await expect(page.getByRole('button', { name: '시작', exact: true })).toBeVisible();
@@ -111,8 +151,18 @@ test('create project/task, time a session, sync widget, persist after restart', 
   await page.getByLabel('집중 시간 (분)').fill('1');
   await page.getByRole('button', { name: '시작', exact: true }).click();
   await expect(page.locator('.timer-digits')).toHaveText(/00:|01:/);
-  await expect(widget.locator('.mini-timer-bar')).toHaveAttribute('data-mode', 'pomo');
+  await expect(tape).toHaveAttribute('data-mode', 'pomo');
+  await expect(widget.locator('.tape-subject')).toHaveText('1분 목표 · Timed task');
   await widget.screenshot({ path: 'test-results/focusdesk-widget-pomodoro.png' });
+  // With the clock hidden in settings the tape keeps moving without its numbers.
+  await page.evaluate(() =>
+    window.focusdesk.command('settings:update', { clockDisplay: 'hidden' }),
+  );
+  await expect(widget.locator('.tape-label')).toHaveCount(0);
+  await expect(widget.locator('.tape-tick.major')).not.toHaveCount(0);
+  await page.evaluate(() =>
+    window.focusdesk.command('settings:update', { clockDisplay: 'default' }),
+  );
   await page.getByRole('button', { name: '세션 종료', exact: true }).click();
   expect(errors).toEqual([]);
   await app.close();
@@ -1639,6 +1689,466 @@ test('amounts count in a unit and give way to steps; a project make-up is saved 
     expect((await snapshot()).templates).toEqual([]);
     await loading.getByRole('button', { name: '닫기' }).last().click();
     expect(errors).toEqual([]);
+  } finally {
+    await launched.close();
+  }
+});
+
+test('the timer heading moves on to another task: same project, another project, search, keys and the shortcut', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-switch-'));
+  testWorkspace(dir);
+  const store = new Store(path.join(dir, 'focusdesk.sqlite'));
+  const [alpha, beta] = store.projects();
+  store.addTask({ projectId: alpha.id, title: 'Alpha notes' });
+  store.addTask({
+    projectId: alpha.id,
+    title: 'Done today',
+    completed: true,
+    completedAt: Date.now(),
+  });
+  store.addTask({
+    projectId: alpha.id,
+    title: 'Done long ago',
+    completed: true,
+    completedAt: Date.now() - 5 * 86400000,
+  });
+  store.addTask({ projectId: beta.id, title: 'Beta reading', tags: ['읽기'] });
+  store.close();
+  const launched = await electron.launch({
+    args: [path.resolve('.')],
+    env: { ...process.env, FOCUSDESK_TEST: '1', FOCUSDESK_DATA_DIR: dir },
+  });
+  try {
+    const win = await launched.firstWindow();
+    await win.waitForLoadState('domcontentloaded');
+    const errors = [];
+    win.on('pageerror', (error) => errors.push(error.message));
+    const mod = isMac ? 'Meta' : 'Control';
+    const resize = (width, height) =>
+      launched.evaluate(
+        ({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setContentSize(...size),
+        [width, height],
+      );
+    const size = () => win.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    const snapshot = () => win.evaluate(() => window.focusdesk.command('snapshot'));
+    const panel = win.getByRole('region', { name: '집중 타이머' });
+    const picker = win.getByRole('dialog', { name: '업무 바꾸기' });
+    const rows = picker.getByRole('option');
+    const titles = () => picker.locator('.picker-row .row-title').allInnerTexts();
+    const byTask = win.getByRole('button', { name: /^업무 바꾸기/ });
+    const byProject = win.getByRole('button', { name: /^프로젝트 바꾸기/ });
+    // Inside the window, whatever its size.
+    const inWindow = async () => {
+      const box = await picker.boundingBox(),
+        area = await size();
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(48);
+      expect(box.x + box.width).toBeLessThanOrEqual(area.width);
+      expect(box.y + box.height).toBeLessThanOrEqual(area.height);
+    };
+    await resize(1280, 800);
+    await expect(win.locator('.day-header h1')).toBeVisible();
+
+    // With no task chosen the empty panel offers the list: the projects first, then one's tasks.
+    await win.getByRole('button', { name: '업무 고르기', exact: true }).click();
+    await expect(picker).toBeVisible();
+    await expect(picker.getByRole('combobox', { name: '업무 찾기' })).toBeFocused();
+    await expect(picker.getByRole('listbox', { name: '프로젝트' })).toBeVisible();
+    expect(await titles()).toEqual(['Project Alpha', 'Project Beta', 'Project Gamma']);
+    await expect(rows.filter({ hasText: 'Project Alpha' })).toContainText('2개');
+    await expect(rows.filter({ hasText: 'Project Gamma' })).toContainText('0개');
+    // Pressing the control that opened it puts it away again; so does Escape.
+    await win.getByRole('button', { name: '업무 고르기', exact: true }).click();
+    await expect(picker).toBeHidden();
+    await win.getByRole('button', { name: '업무 고르기', exact: true }).click();
+    await win.keyboard.press('Escape');
+    await expect(picker).toBeHidden();
+
+    // In a one-column window with nothing chosen there is no timer to open it from: the shortcut
+    // still brings the list, at the top of the window, and it works by keyboard alone.
+    await resize(380, 560);
+    await expect.poll(async () => (await size()).width).toBeLessThan(420);
+    await expect(panel).toBeHidden();
+    await win.keyboard.press(`${mod}+p`);
+    await expect(picker).toBeVisible();
+    await inWindow();
+    await win.keyboard.press('ArrowDown');
+    await expect(rows.filter({ hasText: 'Project Beta' })).toHaveAttribute('aria-selected', 'true');
+    await win.keyboard.press('ArrowRight');
+    await expect(picker.getByRole('listbox', { name: 'Project Beta의 업무' })).toBeVisible();
+    expect(await titles()).toEqual(['Another task', 'Beta reading']);
+    await expect(rows.filter({ hasText: 'Another task' })).toHaveAttribute('aria-selected', 'true');
+    await win.keyboard.press('ArrowDown');
+    await win.keyboard.press('Enter');
+    await expect(picker).toBeHidden();
+    await expect(panel).toBeVisible();
+    await expect(win.locator('.timer-task-name')).toContainText('Beta reading');
+    // Opened from the task's name it is as wide as the panel and stays inside the window.
+    await byTask.click();
+    await inWindow();
+    await expect(rows.filter({ hasText: 'Beta reading' })).toHaveAttribute('aria-current', 'true');
+    await win.keyboard.press('Escape');
+    await expect(byTask).toBeFocused();
+    await resize(1280, 800);
+    await expect.poll(async () => (await size()).width).toBeGreaterThan(1039);
+
+    // The task's name lists its own project, in the order of the project list: one click to a neighbour.
+    await byTask.click();
+    expect(await titles()).toEqual(
+      await win
+        .locator('.project-group', { hasText: 'Project Beta' })
+        .locator('.task-tree-title')
+        .allInnerTexts(),
+    );
+    await rows.filter({ hasText: 'Another task' }).click();
+    await expect(win.locator('.timer-task-name')).toContainText('Another task');
+    await expect(win.locator('.task-tree-row.selected')).toContainText('Another task');
+
+    // Moving to another project's task while a session runs only opens it: the clock keeps going.
+    await panel.getByRole('button', { name: '자율 측정', exact: true }).click();
+    await panel.getByRole('button', { name: '시작', exact: true }).click();
+    await expect.poll(async () => (await snapshot()).timer?.status).toBe('running');
+    await byProject.click();
+    await expect(picker.getByRole('listbox', { name: '프로젝트' })).toBeVisible();
+    await expect(rows.filter({ hasText: 'Project Beta' }).locator('.chip')).toBeVisible();
+    await expect(rows.filter({ hasText: 'Project Beta' })).toHaveAttribute('aria-selected', 'true');
+    await rows.filter({ hasText: 'Project Alpha' }).click();
+    // Finished today stays, struck through at the bottom; finished on an earlier day is gone.
+    expect(await titles()).toEqual(['Sample task', 'Alpha notes', 'Done today']);
+    await expect(rows.filter({ hasText: 'Done today' })).toHaveClass(/done/);
+    await rows.filter({ hasText: 'Alpha notes' }).click();
+    await expect(win.locator('.timer-task-name')).toContainText('Alpha notes');
+    await expect(panel.locator('.running-elsewhere')).toContainText('Another task');
+    let state = await snapshot();
+    expect(state.timer.taskId).toBe(state.tasks.find((t) => t.title === 'Another task').id);
+    // The task being timed carries the clock in the list.
+    await byProject.click();
+    await rows.filter({ hasText: 'Project Beta' }).click();
+    await expect(rows.filter({ hasText: 'Another task' }).locator('.chip')).toBeVisible();
+    // "다른 프로젝트" goes back out, onto the project just left.
+    await rows.filter({ hasText: '다른 프로젝트' }).click();
+    await expect(rows.filter({ hasText: 'Project Beta' })).toHaveAttribute('aria-selected', 'true');
+    // A click anywhere else closes it and changes nothing.
+    await win.locator('.timeline-columns-heading').click();
+    await expect(picker).toBeHidden();
+    await expect(win.locator('.timer-task-name')).toContainText('Alpha notes');
+
+    // The shortcut opens it on the task's own project; typing searches every project by task,
+    // tag and project name, and it also unfolds a timer that was put away.
+    await panel.getByRole('button', { name: '타이머 접기' }).click();
+    await expect(panel).toBeHidden();
+    await win.keyboard.press(`${mod}+p`);
+    await expect(panel).toBeVisible();
+    await expect(picker.getByRole('listbox', { name: 'Project Alpha의 업무' })).toBeVisible();
+    await expect(rows.filter({ hasText: 'Alpha notes' })).toHaveAttribute('aria-selected', 'true');
+    await win.keyboard.type('beta');
+    await expect(picker.getByRole('listbox', { name: '찾은 업무' })).toBeVisible();
+    expect(await titles()).toEqual(['Another task', 'Beta reading']);
+    await win.keyboard.press(`${mod}+a`);
+    await win.keyboard.type('읽기');
+    expect(await titles()).toEqual(['Beta reading']);
+    await win.keyboard.press(`${mod}+a`);
+    await win.keyboard.type('nothing like this');
+    await expect(picker).toContainText('찾는 업무가 없어요.');
+    await win.keyboard.press(`${mod}+a`);
+    await win.keyboard.type('task');
+    expect(await titles()).toEqual(['Sample task', 'Another task']);
+    await win.keyboard.press('ArrowDown');
+    await win.keyboard.press('Enter');
+    await expect(picker).toBeHidden();
+    await expect(win.locator('.timer-task-name')).toContainText('Another task');
+    // Back on the task being timed, the panel is its timer again.
+    await expect(panel.getByRole('button', { name: '일시정지', exact: true })).toBeVisible();
+    // The same shortcut puts the list away.
+    await win.keyboard.press(`${mod}+p`);
+    await expect(picker).toBeVisible();
+    await win.keyboard.press(`${mod}+p`);
+    await expect(picker).toBeHidden();
+
+    // "업무 추가" at the end of a project's tasks opens the task window for that project.
+    await byProject.click();
+    await rows.filter({ hasText: 'Project Gamma' }).click();
+    expect(await titles()).toEqual([]);
+    await rows.filter({ hasText: '업무 추가' }).click();
+    const creating = win.getByRole('dialog', { name: '새로운 업무' });
+    await creating.getByLabel('업무 이름').fill('Gamma first');
+    await creating.getByRole('button', { name: '저장', exact: true }).click();
+    await expect(creating).toBeHidden();
+    await expect(win.locator('.timer-task-name')).toContainText('Gamma first');
+    state = await snapshot();
+    expect(state.tasks.find((t) => t.title === 'Gamma first').projectId).toBe(
+      state.projects.find((p) => p.name === 'Project Gamma').id,
+    );
+    await panel.locator('.running-elsewhere').click();
+    await panel.getByRole('button', { name: '세션 종료', exact: true }).click();
+    await win.screenshot({ path: 'test-results/archive-switch.png' });
+    expect(errors).toEqual([]);
+  } finally {
+    await launched.close();
+  }
+});
+
+test('Google Calendar: first run offers it, events join the plan lane, plans are copied and removed, and signing out revokes access', async () => {
+  test.skip(isMac, 'A Mac offers Apple’s calendar on the first run instead.');
+  const day = new Date();
+  const at = (hour, minute = 0) =>
+    new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute).toISOString();
+  const date = (offset) => {
+    const value = new Date(day.getFullYear(), day.getMonth(), day.getDate() + offset);
+    return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
+  };
+  const me = 'me@example.com',
+    study = 'study@group.calendar.google.com',
+    holidays = 'ko.south_korea#holiday@group.v.calendar.google.com';
+  const google = await startFakeGoogle({
+    calendars: [
+      { id: me, summary: me, primary: true, accessRole: 'owner', selected: true },
+      { id: study, summary: '스터디', accessRole: 'writer', selected: true },
+      // Unticked in Google Calendar: not shown unless chosen.
+      { id: holidays, summary: '대한민국의 휴일', accessRole: 'reader', selected: false },
+    ],
+    events: {
+      [me]: [
+        { id: 'e1', summary: '화학 실험', start: { dateTime: at(10) }, end: { dateTime: at(11) } },
+        { id: 'e2', summary: '기말 주간', start: { date: date(0) }, end: { date: date(1) } },
+        {
+          id: 'e3',
+          summary: '취소된 약속',
+          status: 'cancelled',
+          start: { dateTime: at(12) },
+          end: { dateTime: at(13) },
+        },
+        {
+          id: 'e4',
+          summary: '거절한 회의',
+          start: { dateTime: at(15) },
+          end: { dateTime: at(16) },
+          attendees: [{ email: me, self: true, responseStatus: 'declined' }],
+        },
+      ],
+      [study]: [
+        {
+          id: 's1',
+          summary: '스터디 모임',
+          start: { dateTime: at(14) },
+          end: { dateTime: at(15) },
+        },
+      ],
+      [holidays]: [
+        { id: 'h1', summary: '숨은 휴일', start: { dateTime: at(9) }, end: { dateTime: at(10) } },
+      ],
+    },
+  });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-google-'));
+  const launch = () =>
+    electron.launch({
+      args: [path.resolve('.')],
+      env: { ...process.env, FOCUSDESK_TEST: '1', FOCUSDESK_DATA_DIR: dir, ...google.env },
+    });
+  let launched = await launch();
+  try {
+    let win = await launched.firstWindow();
+    await win.waitForLoadState('domcontentloaded');
+    const errors = [];
+    win.on('pageerror', (error) => errors.push(error.message));
+    await launched.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setSize(1280, 820),
+    );
+    const snapshot = () => win.evaluate(() => window.focusdesk.command('snapshot'));
+    const next = () => win.getByRole('button', { name: '다음', exact: true }).click();
+
+    // The first run asks about Google Calendar after the goal, and signs in from there.
+    await win.getByLabel('사용자 명', { exact: true }).fill('구글');
+    await next();
+    await win
+      .getByRole('group', { name: '사용 방식' })
+      .getByRole('button', { name: /^공부/ })
+      .click();
+    await next();
+    await win.getByRole('button', { name: '나중에 설정', exact: true }).click();
+    await expect(win.getByRole('heading', { name: 'Google 캘린더를 연결할까요?' })).toBeVisible();
+    await expect(win.getByRole('list', { name: '첫 실행 설정 단계' })).toContainText('캘린더 연결');
+    await expect(win.getByRole('button', { name: '나중에 연결', exact: true })).toBeVisible();
+    await win.getByRole('button', { name: 'Google 계정으로 연결', exact: true }).click();
+    await expect(win.locator('.welcome-connected')).toContainText('연결했어요.');
+    await expect(win.locator('.welcome-connected')).toContainText(me);
+    await expect(win.getByRole('button', { name: '나중에 연결', exact: true })).toBeHidden();
+    await win.screenshot({ path: 'test-results/archive-google-onboarding.png' });
+    expect(google.state.grants).toEqual(['authorization_code']);
+    let state = await snapshot();
+    expect(state.settings.googleEnabled).toBe(true);
+    expect(state.google).toMatchObject({ connected: true, account: me, waiting: false });
+    // On to the three guide pages, then into the workspace.
+    for (let page = 0; page < 4; page++)
+      await win
+        .getByRole('button', { name: page === 3 ? '내 작업공간 열기' : '다음', exact: true })
+        .click();
+
+    // The events of the calendars ticked in Google Calendar join the plan lane; cancelled events,
+    // declined invitations and unticked calendars stay out.
+    const lane = win.locator('.planned-lane');
+    await expect(lane).toContainText('화학 실험');
+    await expect(lane).toContainText('스터디 모임');
+    await expect(win.locator('.timeline-allday')).toContainText('기말 주간');
+    for (const hidden of ['취소된 약속', '거절한 회의', '숨은 휴일'])
+      await expect(lane).not.toContainText(hidden);
+    await expect(win.locator('.timeline-columns-heading')).toContainText('계획 · 캘린더');
+    await expect(win.locator('.connection-status')).toHaveText(/^동기화 \d\d:\d\d$/);
+    // The sign-in is kept on disk, never in the clear inside the database.
+    expect(fs.existsSync(path.join(dir, 'google-token.bin'))).toBe(true);
+    expect(fs.readFileSync(path.join(dir, 'focusdesk.sqlite')).includes('r-')).toBe(false);
+
+    // A time plan is copied into Google Calendar, drawn once, and deleted from both places.
+    const project = await win.evaluate(() =>
+      window.focusdesk.command('project:add', { name: '화학' }),
+    );
+    await win.evaluate(
+      (projectId) =>
+        window.focusdesk.command('task:add', {
+          projectId,
+          title: '19장 문제',
+          notes: '',
+          tags: [],
+        }),
+      project.id,
+    );
+    await win.getByRole('button', { name: '시간 계획', exact: true }).click();
+    let planning = win.getByRole('dialog', { name: '시간 계획 추가' });
+    await expect(planning.getByLabel('Google 캘린더에도 넣기')).toBeChecked();
+    await planning.getByRole('button', { name: '계획 저장' }).click();
+    await expect(win.locator('.toast')).toContainText('Google 캘린더에도 넣었어요');
+    state = await snapshot();
+    expect(state.plans).toHaveLength(1);
+    expect(google.state.created).toHaveLength(1);
+    const copy = google.state.created[0];
+    expect(copy.calendarId).toBe(me);
+    expect(copy.event).toMatchObject({
+      summary: '19장 문제',
+      extendedProperties: { private: { archivePlanId: state.plans[0].id } },
+      start: { dateTime: new Date(state.plans[0].startAt).toISOString() },
+      end: { dateTime: new Date(state.plans[0].endAt).toISOString() },
+    });
+    expect(state.plans[0].googleEventId).toBe(copy.event.id);
+    await expect
+      .poll(async () =>
+        (await snapshot()).google.events.some((e) => e.planId === state.plans[0].id),
+      )
+      .toBe(true);
+    await expect(lane.locator('.timeline-block', { hasText: '19장 문제' })).toHaveCount(1);
+    await lane.locator('.timeline-block', { hasText: '19장 문제' }).click();
+    const detail = win.getByRole('dialog', { name: '시간 계획', exact: true });
+    await expect(detail).toContainText('Google 캘린더에도 넣은 계획이에요.');
+    await detail.getByRole('button', { name: '계획 삭제' }).click();
+    await expect(win.locator('.toast')).toContainText('시간 계획을 삭제했어요.');
+    expect(google.state.deleted.map((event) => event.id)).toEqual([copy.event.id]);
+    expect((await snapshot()).plans).toEqual([]);
+    await expect(lane.locator('.timeline-block', { hasText: '19장 문제' })).toHaveCount(0);
+    // Unticked, the plan stays in the app only.
+    await win.getByRole('button', { name: '시간 계획', exact: true }).click();
+    planning = win.getByRole('dialog', { name: '시간 계획 추가' });
+    await planning.getByLabel('Google 캘린더에도 넣기').uncheck();
+    await planning.getByRole('button', { name: '계획 저장' }).click();
+    await expect(win.locator('.toast')).toHaveText(/시간 계획을 추가했어요\.$/);
+    expect(google.state.created).toHaveLength(1);
+
+    // Settings choose one calendar to show instead of every ticked one.
+    await win.getByRole('button', { name: settingsName, exact: true }).click();
+    let settings = win.getByRole('dialog', { name: settingsName });
+    await settings.getByRole('button', { name: 'Google 캘린더', exact: true }).click();
+    await expect(settings.locator('.status-pill')).toHaveText('연결됨');
+    await expect(settings.locator('.google-account')).toContainText(me);
+    await expect(settings.getByLabel('보여 줄 캘린더').locator('option')).toHaveText([
+      'Google 캘린더에서 표시 중인 캘린더 전체',
+      me,
+      '스터디',
+      '대한민국의 휴일',
+    ]);
+    // Only calendars that can be written to take plans.
+    await expect(settings.getByLabel('시간 계획을 넣을 캘린더').locator('option')).toHaveText([
+      `기본 캘린더 (${me})`,
+      '스터디',
+    ]);
+    await settings.getByLabel('보여 줄 캘린더').selectOption(study);
+    await settings.getByRole('button', { name: '저장하고 동기화' }).click();
+    await expect(settings.locator('.settings-message')).toContainText('동기화했어요');
+    await win.screenshot({ path: 'test-results/archive-google-settings.png' });
+    await settings.getByRole('button', { name: '닫기' }).click();
+    await expect(lane).toContainText('스터디 모임');
+    await expect(lane).not.toContainText('화학 실험');
+
+    // The sign-in survives a restart: the app asks Google for a fresh access token.
+    await launched.close();
+    launched = await launch();
+    win = await launched.firstWindow();
+    await win.waitForLoadState('domcontentloaded');
+    await expect(win.locator('.planned-lane')).toContainText('스터디 모임');
+    expect(google.state.grants).toContain('refresh_token');
+
+    // Signing out tells Google to forget the app and removes the sign-in from this computer.
+    await win.getByRole('button', { name: settingsName, exact: true }).click();
+    settings = win.getByRole('dialog', { name: settingsName });
+    await settings.getByRole('button', { name: 'Google 캘린더', exact: true }).click();
+    await settings.getByRole('button', { name: '연결 해제' }).click();
+    await expect(settings.locator('.status-pill')).toHaveText('미연결');
+    expect(google.state.revoked).toHaveLength(1);
+    expect(fs.existsSync(path.join(dir, 'google-token.bin'))).toBe(false);
+    await settings.getByRole('button', { name: '닫기' }).click();
+    await expect(win.locator('.planned-lane')).not.toContainText('스터디 모임');
+    await expect(win.locator('.connection-status')).toHaveCount(0);
+    // With the lane empty again it says how to bring the calendar back.
+    for (const plan of (await snapshot()).plans)
+      await win.evaluate((id) => window.focusdesk.command('plan:delete', { id }), plan.id);
+    const prompt = win.getByRole('button', {
+      name: 'Google 캘린더를 연결하면 예정된 일정이 여기에 보여요.',
+    });
+    await expect(prompt).toBeVisible();
+
+    // Google lets the user untick a permission; the app says what it needs instead of half-working.
+    google.state.granted = SCOPES[1];
+    await prompt.click();
+    settings = win.getByRole('dialog', { name: settingsName });
+    await settings.getByRole('button', { name: 'Google 계정 연결' }).click();
+    await expect(settings.locator('.settings-message')).toContainText('모두 허용해야 연결돼요');
+    await expect(settings.locator('.status-pill')).toHaveText('미연결');
+    google.state.granted = SCOPES.join(' ');
+    await settings.getByRole('button', { name: 'Google 계정 연결' }).click();
+    await expect(settings.locator('.status-pill')).toHaveText('연결됨');
+    expect(errors).toEqual([]);
+  } finally {
+    await launched.close();
+    await google.close();
+  }
+});
+
+test('a build without Google sign-in details takes them in settings', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-google-client-'));
+  testWorkspace(dir);
+  const launched = await electron.launch({
+    args: [path.resolve('.')],
+    env: { ...process.env, FOCUSDESK_TEST: '1', FOCUSDESK_DATA_DIR: dir },
+  });
+  try {
+    const win = await launched.firstWindow();
+    await win.waitForLoadState('domcontentloaded');
+    await win.getByRole('button', { name: settingsName, exact: true }).click();
+    const settings = win.getByRole('dialog', { name: settingsName });
+    await settings.getByRole('button', { name: 'Google 캘린더', exact: true }).click();
+    await expect(settings).toContainText('이 빌드에는 Google 연결 정보가 들어 있지 않아요.');
+    await settings.getByLabel('클라이언트 ID').fill('not-a-client');
+    await settings.getByRole('button', { name: '연결 정보 저장' }).click();
+    await expect(settings.locator('.settings-message')).toContainText('apps.googleusercontent.com');
+    await settings.getByLabel('클라이언트 ID').fill('123-abc.apps.googleusercontent.com');
+    await settings.getByLabel('클라이언트 보안 비밀번호').fill('GOCSPX-test');
+    await settings.getByRole('button', { name: '연결 정보 저장' }).click();
+    await expect(settings.getByRole('button', { name: 'Google 계정 연결' })).toBeVisible();
+    await expect(settings).toContainText('직접 넣은 연결 정보를 쓰고 있어요.');
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'google-client.json'), 'utf8'))).toEqual({
+      clientId: '123-abc.apps.googleusercontent.com',
+      clientSecret: 'GOCSPX-test',
+    });
+    await settings.getByRole('button', { name: '연결 정보 지우기' }).click();
+    await expect(settings.getByLabel('클라이언트 ID')).toBeVisible();
+    expect(fs.existsSync(path.join(dir, 'google-client.json'))).toBe(false);
   } finally {
     await launched.close();
   }

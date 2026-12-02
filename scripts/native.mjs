@@ -8,10 +8,15 @@ if (process.platform !== 'darwin') {
 mkdirSync('native/build', { recursive: true });
 mkdirSync('.cache/clang', { recursive: true });
 // Objective-C uses the same EventKit API without depending on matching Swift SDK modules.
+// One universal binary serves both the Apple Silicon and the Intel app.
 const result = spawnSync(
   'xcrun',
   [
     'clang',
+    '-arch',
+    'arm64',
+    '-arch',
+    'x86_64',
     '-fobjc-arc',
     '-fblocks',
     '-fno-modules',

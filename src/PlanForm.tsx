@@ -3,7 +3,7 @@ import { DateField } from './DateField';
 import type { Snapshot } from './types';
 import { dayKey, duration, errors, fromDay, recordDay } from './utils';
 
-export type PlanInput = { taskId: string; startAt: number; endAt: number };
+export type PlanInput = { taskId: string; startAt: number; endAt: number; google: boolean };
 const pad = (value: number) => String(value).padStart(2, '0');
 const timeText = (timestamp: number) => {
   const date = new Date(timestamp);
@@ -51,6 +51,9 @@ export default function PlanForm({
   const [date, setDate] = useState(dayKey(new Date(first))),
     [start, setStart] = useState(timeText(first)),
     [minutes, setMinutes] = useState(60);
+  // With Google Calendar connected the plan can be copied into it, as the settings choose by default.
+  const googleOn = !!data.settings.googleEnabled && data.google.connected;
+  const [google, setGoogle] = useState(data.settings.googlePlans);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const saving = useRef(false);
@@ -64,7 +67,7 @@ export default function PlanForm({
     setBusy(true);
     setError('');
     try {
-      await onSave({ taskId: selected, startAt, endAt });
+      await onSave({ taskId: selected, startAt, endAt, google: googleOn && google });
     } catch (error) {
       setError(errors(error));
     } finally {
@@ -138,6 +141,18 @@ export default function PlanForm({
             : '—'}
         </strong>
       </div>
+      {googleOn && (
+        <label className="check-label">
+          <input
+            type="checkbox"
+            aria-label="Google 캘린더에도 넣기"
+            checked={google}
+            disabled={busy}
+            onChange={(event) => setGoogle(event.target.checked)}
+          />
+          Google 캘린더에도 넣기
+        </label>
+      )}
       <p className="form-hint">
         계획은 타임라인의 ‘계획한 시간’ 칸에 표시되고, 시작 시각에 알려 드려요. 집중 기록에는
         들어가지 않아요.

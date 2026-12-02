@@ -45,6 +45,8 @@ const SPEC = {
     values: ['manual', 'due', 'priority', 'name', 'recent'],
     fallback: 'manual',
   },
+  // With Google Calendar connected, new time plans are copied into it unless the user unticks this.
+  googlePlans: { type: 'bool', fallback: true },
 };
 
 function valid(spec, value) {

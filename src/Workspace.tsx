@@ -61,6 +61,8 @@ export type Ctx = {
   open: (dialog: DialogState) => void;
   /** Opens a menu at the pointer, for a right-click or a menu button. */
   menu: (event: MouseEvent, label: string, items: MenuEntry[]) => void;
+  /** Opens the list for moving to another task, under the control that asks: a project's tasks, or the projects. */
+  pick: (anchor: HTMLElement | null, projectId?: string) => void;
   run: Run;
   toast: (message: string) => void;
   taskSeconds: (id: string) => number;
@@ -640,7 +642,18 @@ export function Timeline({ ctx }: { ctx: Ctx }) {
         });
       }
   }
-  const planned: Block[] = data.apple.events
+  // Apple's calendar on a Mac and Google's anywhere. A Google event made from one of the app's
+  // plans is the plan itself, drawn once below.
+  const googleOn = !!data.settings.googleEnabled && data.google.connected;
+  const events = [
+    ...(isMac ? data.apple.events : []),
+    ...(googleOn
+      ? data.google.events.filter(
+          (event) => !event.planId || !data.plans.some((plan) => plan.id === event.planId),
+        )
+      : []),
+  ];
+  const planned: Block[] = events
     .filter((event) => !event.allDay && event.end > range.start && event.start < range.end)
     .map((event) => ({
       id: event.id,
@@ -665,8 +678,10 @@ export function Timeline({ ctx }: { ctx: Ctx }) {
       plan,
     });
   }
-  const showPlanned = isMac || plans.length > 0;
-  const allDay = data.apple.events.filter(
+  // Where a calendar could be connected the lane is always there, to say so when it is empty.
+  const calendarHere = isMac || data.google.available;
+  const showPlanned = calendarHere || plans.length > 0 || events.length > 0;
+  const allDay = events.filter(
     (event) => event.allDay && event.end > range.start && event.start < range.end,
   );
   // Rows are hours since the day's start, so a day that begins at 4 a.m. still fills one column.
@@ -720,7 +735,7 @@ export function Timeline({ ctx }: { ctx: Ctx }) {
     <section className={`timeline-shell${showPlanned ? '' : ' single-lane'}`} aria-label="타임라인">
       <div className="timeline-columns-heading">
         <span />
-        {showPlanned && <span>{isMac ? '계획 · 캘린더' : '계획'}</span>}
+        {showPlanned && <span>{calendarHere ? '계획 · 캘린더' : '계획'}</span>}
         <span>집중 기록</span>
         {!isMac && (
           <button
@@ -759,9 +774,19 @@ export function Timeline({ ctx }: { ctx: Ctx }) {
             {lane(planned, true)}
             {planned.length === 0 && (
               <p className="lane-empty">
-                {isMac && !data.settings.appleEnabled ? (
-                  <button className="link" onClick={() => ctx.open({ type: 'settings' })}>
+                {isMac && !data.settings.appleEnabled && !googleOn ? (
+                  <button
+                    className="link"
+                    onClick={() => ctx.open({ type: 'settings', page: 'apple' })}
+                  >
                     캘린더를 연결하면 예정된 일정이 여기에 보여요.
+                  </button>
+                ) : !isMac && data.google.available && !googleOn ? (
+                  <button
+                    className="link"
+                    onClick={() => ctx.open({ type: 'settings', page: 'google' })}
+                  >
+                    Google 캘린더를 연결하면 예정된 일정이 여기에 보여요.
                   </button>
                 ) : (
                   '이날 예정된 일정이 없어요.'

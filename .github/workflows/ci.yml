@@ -69,3 +69,34 @@ jobs:
           path: test-results/
           if-no-files-found: ignore
           retention-days: 7
+
+  # The Mac apps are built only when a release is published; this checks on every pull request
+  # that both still package, sign and carry the calendar entitlement.
+  macos:
+    name: Package (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Package (Apple Silicon)
+        run: npm run package
+
+      - name: Package (Intel)
+        run: npm run package:mac-intel
+
+      - name: Check the architectures
+        run: |
+          for arch in arm64 x64; do
+            test -f "release/archive-v$(node -p "require('./package.json').version")-mac-$arch.zip"
+          done
+          lipo -archs release/archive-darwin-arm64/archive.app/Contents/MacOS/archive | grep -qx arm64
+          lipo -archs release/archive-darwin-x64/archive.app/Contents/MacOS/archive | grep -qx x86_64
+          lipo -archs release/archive-darwin-x64/archive.app/Contents/Resources/app/native/build/FocusdeskBridge | grep -q x86_64

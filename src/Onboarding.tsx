@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import type { Preferences } from './types';
+import type { Snapshot } from './types';
 import { PeriodField } from './DateField';
 import { errors, dayKey, goalCountdown } from './utils';
 import { GuidePage, guidePages } from './UsageGuide';
+import { GoogleConnect } from './GoogleSettings';
+import { isMac } from './platform';
+
+const api = window.focusdesk;
 
 export type WelcomeProfile = {
   username: string;
@@ -11,28 +15,45 @@ export type WelcomeProfile = {
   goalEndDate: string;
   useMode: 'study' | 'work';
 };
-const steps = [
-  '사용자 이름',
-  '용도',
-  '나의 목표',
-  '프로젝트 만들기',
-  '집중 시간 측정',
-  guidePages[2].short,
-];
-
 export default function Onboarding({
-  preferences,
+  data,
   onFinish,
 }: {
-  preferences: Preferences;
+  data: Snapshot;
   onFinish: (profile: WelcomeProfile) => Promise<void>;
 }) {
+  const preferences = data.settings;
+  // The calendar this computer can connect: Apple's on a Mac, Google's elsewhere. A build that
+  // can connect neither skips the question.
+  const calendar = isMac
+    ? data.apple.available
+      ? 'apple'
+      : null
+    : data.google.available
+      ? 'google'
+      : null;
+  const steps = [
+    '사용자 이름',
+    '용도',
+    '나의 목표',
+    ...(calendar ? ['캘린더 연결'] : []),
+    '프로젝트 만들기',
+    '집중 시간 측정',
+    guidePages[2].short,
+  ];
+  // The guide pages follow the questions.
+  const guideFrom = calendar ? 4 : 3;
+  const calendarConnected =
+    calendar === 'apple'
+      ? data.settings.appleEnabled
+      : !!data.settings.googleEnabled && data.google.connected;
   const [step, setStep] = useState(0),
     [username, setUsername] = useState(preferences.username || ''),
     [goalName, setGoalName] = useState(preferences.goalName || ''),
     [goalDate, setGoalDate] = useState(preferences.goalDate || ''),
     [goalEnd, setGoalEnd] = useState(preferences.goalEndDate || ''),
-    [useMode, setUseMode] = useState<'' | 'study' | 'work'>(preferences.useMode);
+    [useMode, setUseMode] = useState<'' | 'study' | 'work'>(preferences.useMode),
+    [connecting, setConnecting] = useState(false);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const content = useRef<HTMLElement>(null),
@@ -199,8 +220,57 @@ export default function Onboarding({
                   </p>
                 )}
               </section>
+            ) : step === 3 && calendar ? (
+              <section className="welcome-fields">
+                <h1 tabIndex={-1}>
+                  {calendar === 'apple' ? 'Apple 캘린더를' : 'Google 캘린더를'} 연결할까요?
+                </h1>
+                <p>
+                  연결하면 캘린더 일정이 타임라인에 함께 보이고,
+                  <br />
+                  {calendar === 'apple'
+                    ? '업무 시간을 캘린더에 예약할 수 있어요.'
+                    : '시간 계획을 Google 캘린더에도 넣을 수 있어요.'}
+                </p>
+                <div className="welcome-calendar">
+                  {calendarConnected ? (
+                    <p className="welcome-connected" role="status">
+                      <b>연결했어요.</b>
+                      {calendar === 'google' && data.google.account && (
+                        <span>{data.google.account}</span>
+                      )}
+                    </p>
+                  ) : calendar === 'google' ? (
+                    <GoogleConnect data={data} label="Google 계정으로 연결" onError={setError} />
+                  ) : (
+                    <button
+                      type="button"
+                      className="primary"
+                      disabled={connecting}
+                      onClick={() => {
+                        setError('');
+                        setConnecting(true);
+                        // macOS asks for permission to the calendars on the first connection.
+                        api
+                          .command('apple:connect')
+                          .then(() => api.command('settings:update', { appleEnabled: true }))
+                          .then(() => api.command('apple:sync').catch(() => undefined))
+                          .catch((error) => setError(errors(error)))
+                          .finally(() => setConnecting(false));
+                      }}
+                    >
+                      {connecting ? '연결하는 중…' : 'Apple 캘린더 연결'}
+                    </button>
+                  )}
+                </div>
+                <p className="form-hint">
+                  {calendar === 'apple'
+                    ? '미리 알림 목록과 보여 줄 캘린더는 설정 → Apple 연동에서 고를 수 있어요.'
+                    : '보여 줄 캘린더는 설정 → Google 캘린더에서 고를 수 있어요. 나중에 연결해도 돼요.'}
+                </p>
+              </section>
             ) : (
-              <GuidePage index={step - 3} />
+              <GuidePage index={step - guideFrom} />
             )}
           </main>
           <footer className="welcome-footer">
@@ -238,9 +308,28 @@ export default function Onboarding({
                   나중에 설정
                 </button>
               )}
+              {step === 3 && calendar && !calendarConnected && (
+                <button
+                  type="button"
+                  className="welcome-skip"
+                  onClick={() => {
+                    if (data.google.waiting) void api.command('google:cancel');
+                    setError('');
+                    setStep(4);
+                  }}
+                >
+                  나중에 연결
+                </button>
+              )}
               <button
                 className="primary"
-                disabled={busy || !name || (step === 1 && !useMode) || (step === 2 && !goalValid)}
+                disabled={
+                  busy ||
+                  !name ||
+                  (step === 1 && !useMode) ||
+                  (step === 2 && !goalValid) ||
+                  (step === 3 && !!calendar && (data.google.waiting || connecting))
+                }
               >
                 {step === steps.length - 1 ? '내 작업공간 열기' : '다음'}
                 <span aria-hidden="true"> ›</span>

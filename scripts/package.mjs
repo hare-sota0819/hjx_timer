@@ -5,13 +5,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 
 // The target defaults to this machine: `darwin-arm64` on a Mac, `win32-<arch>` on
-// Windows. `--target=win32-x64` cross-builds the Windows app from macOS or Linux.
+// Windows. `--target=win32-x64` cross-builds the Windows app from macOS or Linux, and
+// `--target=darwin-x64` builds the Intel Mac app on an Apple Silicon Mac.
 const target =
   process.argv.find((argument) => argument.startsWith('--target='))?.slice(9) ||
   (process.platform === 'darwin' ? 'darwin-arm64' : `${process.platform}-${process.arch}`);
 const [platform, arch] = target.split('-');
-if (target !== 'darwin-arm64' && platform !== 'win32')
-  throw new Error(`Packaging supports darwin-arm64 and win32-x64/arm64, not ${target}.`);
+if (!['darwin-arm64', 'darwin-x64'].includes(target) && platform !== 'win32')
+  throw new Error(`Packaging supports darwin-arm64/x64 and win32-x64/arm64, not ${target}.`);
 if (platform === 'darwin' && process.platform !== 'darwin')
   throw new Error('The macOS app must be built and signed on a Mac.');
 
@@ -38,6 +39,24 @@ fs.cpSync('dist', path.join(stage, 'dist'), { recursive: true });
 fs.mkdirSync(path.join(stage, 'electron'));
 for (const file of fs.readdirSync('electron').filter((file) => file.endsWith('.cjs')))
   fs.copyFileSync(path.join('electron', file), path.join(stage, 'electron', file));
+// Google sign-in for the release: the OAuth client comes from the build's environment (a GitHub
+// secret) or a local, untracked .google-client.json. It never lives in the repository. Google
+// treats a desktop app's client as public, so shipping it inside the app is how it is meant to work.
+const googleClient = process.env.ARCHIVE_GOOGLE_CLIENT_ID
+  ? {
+      clientId: process.env.ARCHIVE_GOOGLE_CLIENT_ID.trim(),
+      clientSecret: (process.env.ARCHIVE_GOOGLE_CLIENT_SECRET || '').trim(),
+    }
+  : fs.existsSync('.google-client.json')
+    ? JSON.parse(fs.readFileSync('.google-client.json', 'utf8'))
+    : null;
+if (googleClient?.clientId) {
+  fs.writeFileSync(
+    path.join(stage, 'electron', 'google-client.json'),
+    JSON.stringify({ clientId: googleClient.clientId, clientSecret: googleClient.clientSecret }),
+  );
+  console.log('Google Calendar sign-in: included.');
+} else console.log('Google Calendar sign-in: not included (no client given).');
 if (platform === 'win32') {
   // Windows has no EventKit bridge. It ships the tray and window icon instead.
   fs.mkdirSync(path.join(stage, 'assets'));
@@ -101,7 +120,7 @@ const result = await packager({
   icon: path.resolve('assets/Focusdesk.icns'),
   appBundleId: 'dev.archive.desktop',
   platform: 'darwin',
-  arch: 'arm64',
+  arch,
   appVersion: metadata.version,
   extendInfo: {
     LSMinimumSystemVersion: '14.0',
@@ -136,7 +155,7 @@ const result = await packager({
   asar: false,
 });
 const bundle = path.resolve(result[0], 'archive.app');
-const archive = path.resolve(`release/archive-v${metadata.version}-mac-arm64.zip`);
+const archive = path.resolve(`release/archive-v${metadata.version}-mac-${arch}.zip`);
 execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', '--verbose=2', bundle], {
   stdio: 'inherit',
 });

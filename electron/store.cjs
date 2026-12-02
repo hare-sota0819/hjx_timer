@@ -22,6 +22,14 @@ class Store {
         .some((column) => column.name === 'archived')
     )
       this.db.exec('ALTER TABLE projects ADD COLUMN archived INTEGER NOT NULL DEFAULT 0');
+    // A plan copied into Google Calendar remembers the event, so deleting the plan removes it too.
+    const planColumns = this.db
+      .prepare('PRAGMA table_info(plans)')
+      .all()
+      .map((column) => column.name);
+    for (const name of ['googleEventId', 'googleCalendarId'])
+      if (!planColumns.includes(name))
+        this.db.exec(`ALTER TABLE plans ADD COLUMN ${name} TEXT NOT NULL DEFAULT ''`);
     // The shape drawn before a project's name. Empty means "not chosen yet" and is filled in on read.
     if (
       !this.db
@@ -316,10 +324,18 @@ class Store {
   updatePreferences(input) {
     const old = this.getSetting('preferences', {}),
       next = { ...old };
-    for (const key of ['notifications', 'appleEnabled'])
+    for (const key of ['notifications', 'appleEnabled', 'googleEnabled'])
       if (typeof input[key] === 'boolean') next[key] = input[key];
-    for (const key of ['reminderListId', 'eventCalendarId'])
-      if (typeof input[key] === 'string') next[key] = input[key];
+    for (const key of [
+      'reminderListId',
+      'eventCalendarId',
+      'googleCalendarId',
+      'googlePlanCalendarId',
+    ])
+      if (typeof input[key] === 'string') {
+        if (input[key].length > 1024) throw new Error('설정 값을 확인해 주세요.');
+        next[key] = input[key];
+      }
     Object.assign(next, pickPreferences(input));
     const drafts =
       input.reminderLinks === undefined ? old.reminderLinks || [] : input.reminderLinks;
@@ -651,11 +667,29 @@ class Store {
       throw new Error('계획한 시간을 확인해 주세요.');
     if (endAt - startAt < 5 * 60000) throw new Error('계획은 5분 이상이어야 해요.');
     if (endAt - startAt > 24 * 3600000) throw new Error('계획은 하루를 넘길 수 없어요.');
-    const plan = { id: randomUUID(), taskId, startAt, endAt };
+    const plan = {
+      id: randomUUID(),
+      taskId,
+      startAt,
+      endAt,
+      googleEventId: '',
+      googleCalendarId: '',
+    };
     this.db
-      .prepare('INSERT INTO plans VALUES(?,?,?,?)')
+      .prepare('INSERT INTO plans (id, taskId, startAt, endAt) VALUES(?,?,?,?)')
       .run(plan.id, plan.taskId, plan.startAt, plan.endAt);
     return plan;
+  }
+  plan(id) {
+    const row = this.db.prepare('SELECT * FROM plans WHERE id=?').get(id);
+    return row ? { ...row } : null;
+  }
+  /** Notes the Google Calendar event a plan was copied to. */
+  linkPlan(id, { googleEventId, googleCalendarId }) {
+    this.db
+      .prepare('UPDATE plans SET googleEventId=?, googleCalendarId=? WHERE id=?')
+      .run(googleEventId, googleCalendarId, id);
+    return this.plan(id);
   }
   deletePlan(id) {
     if (!this.db.prepare('DELETE FROM plans WHERE id=?').run(id).changes)
