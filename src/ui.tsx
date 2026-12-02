@@ -42,6 +42,8 @@ export function Mark({
   );
 }
 
+// What an amount can count. A task keeps its own word if it has another.
+export const UNITS = ['문제', '쪽', '강', '장', '개', '단어'];
 // Not every task gets done. 'Optional' marks the ones that may be dropped when the day runs out.
 export const PRIORITIES: [number, string][] = [
   [2, '꼭'],

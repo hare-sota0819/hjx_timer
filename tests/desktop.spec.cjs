@@ -938,6 +938,9 @@ test('study options, timer extras, the day queue, session edits, statistics and 
     expect((await snapshot()).timer.targetSeconds).toBe(1800);
 
     // Progress, review count, the stuck flag and the day's queue belong to the task.
+    // The amount is not there until it is asked for: a total first, then counting toward it.
+    await expect(panel.getByLabel('전체 분량')).toHaveCount(0);
+    await panel.getByRole('button', { name: '분량 정하기' }).click();
     await panel.getByLabel('전체 분량').fill('40');
     await panel.getByLabel('전체 분량').press('Enter');
     await panel.getByRole('button', { name: '분량 하나 늘리기' }).click();
@@ -1474,6 +1477,128 @@ test('lists and forms: periods, steps written like a document, drafts, menus, sh
     await expect(sidebar).toBeVisible();
     await win.keyboard.press('Escape');
     await expect(sidebar).toBeHidden();
+    expect(errors).toEqual([]);
+  } finally {
+    await launched.close();
+  }
+});
+
+test('amounts count in a unit and give way to steps; a project make-up is saved and loaded into another', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-makeup-'));
+  testWorkspace(dir);
+  const launched = await electron.launch({
+    args: [path.resolve('.')],
+    env: { ...process.env, FOCUSDESK_TEST: '1', FOCUSDESK_DATA_DIR: dir },
+  });
+  try {
+    const win = await launched.firstWindow();
+    await win.waitForLoadState('domcontentloaded');
+    const errors = [];
+    win.on('pageerror', (error) => errors.push(error.message));
+    const snapshot = () => win.evaluate(() => window.focusdesk.command('snapshot'));
+    await launched.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setContentSize(1280, 800),
+    );
+    await expect.poll(() => win.evaluate(() => innerWidth)).toBeGreaterThan(1100);
+    const sidebar = win.locator('.sidebar'),
+      panel = win.getByRole('region', { name: '집중 타이머' }),
+      editing = win.getByRole('dialog', { name: '업무 수정' });
+    const tasksIn = async (name) => {
+      const state = await snapshot(),
+        project = state.projects.find((item) => item.name === name);
+      return state.tasks
+        .filter((task) => task.projectId === project.id)
+        .sort((a, b) => a.position - b.position);
+    };
+
+    // A task with no amount shows no "0 / 전체": only a way to set one up.
+    await sidebar.locator('.task-tree-row', { hasText: 'Sample task' }).click();
+    await expect(panel.getByRole('button', { name: '분량 정하기' })).toBeVisible();
+    await expect(panel.getByRole('button', { name: '분량 하나 늘리기' })).toHaveCount(0);
+    await panel.getByRole('button', { name: '선택한 업무 수정' }).click();
+    await expect(editing.getByLabel('끝낸 분량')).toBeDisabled();
+    await editing.getByLabel('전체 분량').fill('120');
+    await editing.getByLabel('분량 단위').selectOption('문제');
+    await editing.getByLabel('끝낸 분량').fill('45');
+    await editing.getByRole('button', { name: '저장', exact: true }).click();
+    await expect(panel.getByLabel('업무 진행')).toContainText('45/120문제');
+    await panel.getByRole('button', { name: '분량 하나 늘리기' }).click();
+    await win.getByRole('button', { name: '모든 업무', exact: true }).click();
+    const card = win.locator('.task-card', { hasText: 'Sample task' });
+    await expect(card).toContainText('46/120문제');
+
+    // Once the task has steps, they say how far along it is and the amount steps aside.
+    await panel.getByLabel('단계 추가').click();
+    await win.keyboard.type('1장');
+    await win.keyboard.press('Enter');
+    await win.keyboard.type('2장');
+    await win.keyboard.press('Enter');
+    await expect(card).toContainText('단계 0/2');
+    await expect(panel.getByRole('button', { name: '분량 하나 늘리기' })).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: '분량 정하기' })).toHaveCount(0);
+    await panel.getByRole('checkbox', { name: '1장 완료' }).click();
+    await expect(card).toContainText('단계 1/2');
+    await panel.getByRole('button', { name: '선택한 업무 수정' }).click();
+    await expect(editing).toContainText('단계가 있어서 단계 진행으로 보여 줘요');
+    await expect(editing.getByLabel('전체 분량')).toHaveCount(0);
+    await editing.getByRole('button', { name: '취소' }).click();
+
+    // The project's make-up is saved under a name from its right-click menu.
+    const menuOf = async (name, item) => {
+      await sidebar.locator('.project-row', { hasText: name }).click({ button: 'right' });
+      await win.getByRole('menu', { name }).getByRole('menuitem', { name: item }).click();
+    };
+    await menuOf('Project Alpha', '구성 저장');
+    const saving = win.getByRole('dialog', { name: '구성 저장' });
+    await expect(saving.getByLabel('구성 이름')).toHaveValue('Project Alpha');
+    await saving.getByLabel('구성 이름').fill('프젝1');
+    await saving.getByRole('button', { name: '저장', exact: true }).click();
+    await expect(win.locator('.toast')).toContainText('‘프젝1’ 구성을 저장했어요. 업무 1개');
+
+    // A new project can start from it: the same tasks and steps, with nothing done yet.
+    await sidebar.getByRole('button', { name: '프로젝트 추가' }).click();
+    const creating = win.getByRole('dialog', { name: '새 프로젝트' });
+    await creating.getByLabel('프로젝트 이름').fill('프젝2');
+    await creating.getByLabel('저장한 구성').selectOption({ label: '프젝1 · 업무 1개' });
+    await creating.getByRole('button', { name: '저장', exact: true }).click();
+    await expect(win.locator('.toast')).toContainText('업무 1개를 불러왔어요');
+    const copy = (await tasksIn('프젝2'))[0];
+    expect(copy).toMatchObject({
+      title: 'Sample task',
+      completed: false,
+      dueDate: '',
+      progressDone: 0,
+      progressTotal: 120,
+      progressUnit: '문제',
+      tags: ['과제'],
+    });
+    expect(copy.steps.map((step) => [step.title, step.done])).toEqual([
+      ['1장', false],
+      ['2장', false],
+    ]);
+    await expect(sidebar.locator('.project-group', { hasText: '프젝2' })).toContainText(
+      'Sample task',
+    );
+
+    // Loading into a project that already has tasks adds to the end and changes nothing there.
+    await menuOf('Project Beta', '구성 불러오기');
+    const loading = win.getByRole('dialog', { name: '구성 불러오기' });
+    await expect(loading.getByRole('radio')).toBeChecked();
+    await loading.getByRole('button', { name: '불러오기' }).click();
+    await expect
+      .poll(async () => (await tasksIn('Project Beta')).map((task) => task.title))
+      .toEqual(['Another task', 'Sample task']);
+    // The original still has its tick and its amount.
+    const original = (await tasksIn('Project Alpha'))[0];
+    expect([original.progressDone, original.steps[0].done]).toEqual([46, true]);
+
+    // A saved make-up is deleted from the same window, after being asked twice.
+    await menuOf('Project Beta', '구성 불러오기');
+    await loading.getByRole('button', { name: '프젝1 구성 삭제', exact: true }).click();
+    await loading.getByRole('button', { name: '프젝1 구성 삭제 확인' }).click();
+    await expect(loading).toContainText('저장한 구성이 없어요');
+    expect((await snapshot()).templates).toEqual([]);
+    await loading.getByRole('button', { name: '닫기' }).last().click();
     expect(errors).toEqual([]);
   } finally {
     await launched.close();

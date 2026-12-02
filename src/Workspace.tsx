@@ -22,6 +22,7 @@ import { Importance, Mark, Segmented, Stuck } from './ui';
 import { dayQueue } from './queue';
 import { shiftDay as shiftKey } from './statistics';
 import {
+  amountText,
   compareDue,
   completionDay,
   dayKey,
@@ -209,6 +210,18 @@ export function Sidebar({
     ctx.menu(event, project.name, [
       { label: '프로젝트 수정', onSelect: () => ctx.open({ type: 'project', project }) },
       { label: '업무 추가', onSelect: () => ctx.open({ type: 'task', projectId: project.id }) },
+      null,
+      // The project's tasks and steps, kept under a name for the next project like it.
+      {
+        label: '구성 저장',
+        disabled: !data.tasks.some((t) => t.projectId === project.id && !t.archived),
+        onSelect: () => ctx.open({ type: 'template', mode: 'save', project }),
+      },
+      {
+        label: '구성 불러오기',
+        disabled: data.templates.length === 0,
+        onSelect: () => ctx.open({ type: 'template', mode: 'load', project }),
+      },
       null,
       {
         label: '위로 옮기기',
@@ -1098,7 +1111,7 @@ export function TasksView({
           <div className={`task-table-head${study ? '' : ' work'}`}>
             <span />
             <span>업무</span>
-            {study && <span>분량</span>}
+            {study && <span>진행</span>}
             {study && <span>회독</span>}
             <span>기간 · 마감</span>
             <span>누적</span>
@@ -1119,18 +1132,26 @@ export function TasksView({
                 <small>
                   {ctx.projectName(t)}
                   {t.tags.length > 0 && ` · ${tagsText(t)}`}
-                  {t.steps.length > 0 &&
-                    ` · 단계 ${t.steps.filter((step) => step.done).length}/${t.steps.length}`}
                 </small>
               </button>
+              {/* How far along: by steps when the task has them, otherwise by its amount. */}
               {study &&
-                (t.progressTotal ? (
+                (t.steps.length || t.progressTotal ? (
                   <span className="amount cell-extra">
-                    {t.progressDone}/{t.progressTotal}
+                    {t.steps.length
+                      ? `단계 ${t.steps.filter((step) => step.done).length}/${t.steps.length}`
+                      : amountText(t)}
                     <i>
                       <i
                         style={{
-                          width: `${Math.min(1, t.progressDone / t.progressTotal) * 100}%`,
+                          width: `${
+                            Math.min(
+                              1,
+                              t.steps.length
+                                ? t.steps.filter((step) => step.done).length / t.steps.length
+                                : t.progressDone / t.progressTotal,
+                            ) * 100
+                          }%`,
                         }}
                       />
                     </i>

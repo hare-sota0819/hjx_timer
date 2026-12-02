@@ -67,6 +67,8 @@ class Store {
       ['startDate', "TEXT NOT NULL DEFAULT ''"],
       // The step the next session of this task counts toward. Empty when none was chosen.
       ['activeStep', "TEXT NOT NULL DEFAULT ''"],
+      // What the amount counts: 문제, 쪽, 강… Empty when it is a bare number.
+      ['progressUnit', "TEXT NOT NULL DEFAULT ''"],
     ])
       if (!taskColumns.includes(name)) this.db.exec(`ALTER TABLE tasks ADD COLUMN ${name} ${type}`);
     // The step a session was spent on, kept beside the sessions table rather than in it: versions
@@ -484,6 +486,7 @@ class Store {
       ...t,
       progressDone: 0,
       progressTotal: 0,
+      progressUnit: '',
       reviewCount: 0,
       stuck: false,
       queueDay: '',
@@ -676,6 +679,7 @@ class Store {
         100000,
       ),
       progressTotal: count(input.progressTotal, old.progressTotal, 100000),
+      progressUnit: old.progressUnit || '',
       reviewCount: within(
         count(input.reviewCount, old.reviewCount, 1000) + step(input.reviewStep),
         1000,
@@ -687,6 +691,12 @@ class Store {
       steps: old.steps.map((item) => ({ ...item })),
       activeStep: old.activeStep || '',
     };
+    if (input.progressUnit !== undefined) {
+      const unit = typeof input.progressUnit === 'string' ? input.progressUnit.trim() : null;
+      if (unit === null || unit.length > 8 || /[\x00-\x1f\x7f]/.test(unit))
+        throw new Error('진행 정보를 확인해 주세요.');
+      next.progressUnit = unit;
+    }
     // Postponing moves the task to another day's queue and remembers how often that happened.
     if (input.postpone !== undefined) {
       if (input.postpone !== true || !input.queueDay) throw new Error('진행 정보를 확인해 주세요.');
@@ -754,11 +764,12 @@ class Store {
     const queuedAt = next.queueDay === old.queueDay ? old.queuedAt : next.queueDay ? Date.now() : 0;
     this.db
       .prepare(
-        'UPDATE tasks SET progressDone=?, progressTotal=?, reviewCount=?, stuck=?, queueDay=?, queuedAt=?, priority=?, postponed=?, steps=?, activeStep=? WHERE id=?',
+        'UPDATE tasks SET progressDone=?, progressTotal=?, progressUnit=?, reviewCount=?, stuck=?, queueDay=?, queuedAt=?, priority=?, postponed=?, steps=?, activeStep=? WHERE id=?',
       )
       .run(
         next.progressDone,
         next.progressTotal,
+        next.progressUnit,
         next.reviewCount,
         +next.stuck,
         next.queueDay,
@@ -843,12 +854,95 @@ class Store {
       throw error;
     }
   }
+  // A saved make-up of a project: its tasks, in order, with their steps. It carries what is to be
+  // done, not what was done, so dates, ticks, review counts and focus records stay behind.
+  templates() {
+    return this.getSetting('templates', []);
+  }
+  templateSummaries() {
+    return this.templates().map((template) => ({
+      id: template.id,
+      name: template.name,
+      savedAt: template.savedAt,
+      taskCount: template.tasks.length,
+      stepCount: template.tasks.reduce((sum, task) => sum + task.steps.length, 0),
+    }));
+  }
+  saveTemplate(projectId, name) {
+    if (!this.projects().some((project) => project.id === projectId))
+      throw new Error('프로젝트를 찾을 수 없어요.');
+    name = typeof name === 'string' ? name.trim() : '';
+    if (!name || name.length > 60 || /[\x00-\x1f\x7f]/.test(name))
+      throw new Error('구성 이름을 1–60자로 입력해 주세요.');
+    const tasks = this.tasks()
+      .filter((task) => task.projectId === projectId && !task.archived)
+      .sort((a, b) => a.position - b.position || b.updatedAt - a.updatedAt)
+      .slice(0, 300)
+      .map((task) => ({
+        title: task.title,
+        notes: task.notes,
+        tags: task.tags,
+        priority: task.priority,
+        progressTotal: task.progressTotal,
+        progressUnit: task.progressUnit,
+        steps: task.steps.map((step) => step.title),
+      }));
+    if (!tasks.length) throw new Error('저장할 업무가 없어요.');
+    // Saving under a name already in use replaces that one.
+    const all = this.templates(),
+      old = all.find((template) => template.name === name);
+    if (!old && all.length >= 50) throw new Error('구성은 50개까지 저장할 수 있어요.');
+    const template = { id: old?.id || randomUUID(), name, savedAt: Date.now(), tasks };
+    this.setSetting(
+      'templates',
+      old ? all.map((item) => (item.id === old.id ? template : item)) : [...all, template],
+    );
+    return this.templateSummaries().find((item) => item.id === template.id);
+  }
+  // Adds the saved tasks to the end of a project. Nothing already there is changed.
+  applyTemplate(id, projectId) {
+    const template = this.templates().find((item) => item.id === id);
+    if (!template) throw new Error('구성을 찾을 수 없어요.');
+    if (!this.projects().some((project) => project.id === projectId && !project.archived))
+      throw new Error('프로젝트를 선택해 주세요.');
+    this.db.exec('BEGIN');
+    try {
+      for (const item of template.tasks) {
+        const task = this.addLocalTask({
+          projectId,
+          title: item.title,
+          notes: item.notes || '',
+          tags: item.tags || [],
+        });
+        this.updateTaskExtras(task.id, {
+          priority: item.priority ?? 1,
+          progressTotal: item.progressTotal || 0,
+          progressUnit: item.progressUnit || '',
+          steps: (item.steps || []).map((title) => ({ title })),
+        });
+      }
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+    return { added: template.tasks.length };
+  }
+  deleteTemplate(id) {
+    const all = this.templates();
+    if (!all.some((template) => template.id === id)) throw new Error('구성을 찾을 수 없어요.');
+    this.setSetting(
+      'templates',
+      all.filter((template) => template.id !== id),
+    );
+  }
   snapshot() {
     return {
       projects: this.projects(),
       tasks: this.tasks(),
       sessions: this.sessions(),
       plans: this.plans(),
+      templates: this.templateSummaries(),
       settings: this.getSetting('preferences', {
         notifications: true,
         reminderListId: '',
