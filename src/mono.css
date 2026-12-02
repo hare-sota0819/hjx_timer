@@ -3066,80 +3066,247 @@ h1 .date-field-wrap {
   padding: 0 22px;
 }
 
-/* Mini timer: a 240×88 always-on-top window. */
+/* Mini timer: the "tape". A 440×141 always-on-top window, dark whatever the app's appearance,
+   with rounded corners on a transparent window. Numbers never change in place: a ruler of minutes
+   drifts left under a fixed line. Measures and colours follow the design handoff exactly. */
+@font-face {
+  font-family: 'Geist Mono';
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+  src: url('../node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2')
+    format('woff2-variations');
+}
+@font-face {
+  font-family: 'Pretendard';
+  font-weight: 45 920;
+  font-style: normal;
+  font-display: block;
+  src: url('../node_modules/pretendard/dist/web/variable/woff2/PretendardVariable.woff2')
+    format('woff2-variations');
+}
+html.widget,
+html.widget body,
+html.widget #root {
+  background: transparent;
+}
 .mini-timer-window {
   height: 100%;
-  background: var(--panel);
 }
-.mini-timer-bar {
+.tape-timer {
+  --tape-bg: #111316;
+  --tape-border: #26292e;
+  --tape-button-border: #303338;
+  --tape-button-hover: #1f2227;
+  --tape-fg: #f0f2f5;
+  --tape-subject: #babec4;
+  --tape-more: #aaaeb4;
+  --tape-today: #83868c;
+  --tape-dim: #52555b;
+  --tape-major: #6e7278;
+  --tape-minor: #45484d;
+  --tape-accent: #5ee9c9;
+  --tape-category: #e6443a;
+  position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  gap: 16px;
+  width: 440px;
   height: 100%;
-  padding: 6px 10px 7px;
-  border: 1px solid var(--text);
+  padding: 18px 20px 16px;
+  overflow: hidden;
+  border: 1px solid var(--tape-border);
+  border-radius: 16px;
+  background: var(--tape-bg);
+  color: var(--tape-fg);
+  font:
+    400 14px Pretendard,
+    system-ui,
+    sans-serif;
   -webkit-app-region: drag;
 }
-.mini-timer-bar button {
+.tape-timer button {
   -webkit-app-region: no-drag;
 }
-.mini-top {
+.tape-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 16px;
 }
-.mini-session-time .timer-digits {
-  margin: 0;
-  font-size: 52px;
-  line-height: 46px;
-  letter-spacing: 0;
+.tape {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 72px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent);
 }
-.mini-session-time .timer-digits.long {
-  font-size: 36px;
+.tape-strip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  will-change: transform;
 }
-.mini-controls {
+.tape-cell {
+  position: absolute;
+  top: 0;
+  width: 48px;
+  height: 72px;
+}
+.tape-label {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  transform: translateX(-50%);
+  color: var(--tape-dim);
+  font:
+    300 26px/1.2 'Geist Mono',
+    monospace;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.tape-tick {
+  position: absolute;
+  bottom: 6px;
+  width: 1px;
+  background: var(--tape-minor);
+}
+.tape-tick.major {
+  left: 0;
+  height: 20px;
+  background: var(--tape-major);
+}
+.tape-tick.q1 {
+  left: 12px;
+  height: 6px;
+}
+.tape-tick.q2 {
+  left: 24px;
+  height: 10px;
+}
+.tape-tick.q3 {
+  left: 36px;
+  height: 6px;
+}
+.tape-cell.now .tape-label {
+  color: var(--tape-fg);
+}
+.tape-cell.now .tape-tick.major {
+  background: var(--tape-accent);
+}
+.tape-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  margin-left: -0.5px;
+  background: var(--tape-accent);
+  box-shadow: 0 0 10px var(--tape-accent);
+}
+.tape-buttons {
   display: flex;
-  gap: 4px;
-}
-.mini-controls button {
-  display: grid;
-  place-items: center;
-  min-width: 28px;
-  height: 28px;
-  padding: 0 5px;
-  border: 1px solid var(--text);
-  font-size: 12px;
-  transition:
-    background-color 0.12s,
-    color 0.12s;
-}
-.mini-controls button:hover:not(:disabled),
-.mini-controls button.filled {
-  background: var(--text);
-  color: var(--panel);
-}
-.mini-controls button:disabled {
-  border: 1px dashed var(--line);
-  color: var(--muted);
-}
-.mini-session {
-  display: flex;
-  align-items: center;
+  flex-shrink: 0;
   gap: 6px;
-  width: 100%;
-  font-size: 12px;
 }
-.mini-task-name {
+.tape-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--tape-button-border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--tape-fg);
+  font:
+    400 14px Pretendard,
+    system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+.tape-button:hover:not(:disabled) {
+  background: var(--tape-button-hover);
+}
+.tape-button:disabled {
+  color: var(--tape-dim);
+  cursor: default;
+}
+.tape-button.text {
+  padding: 0 14px;
+}
+.tape-button.more {
+  color: var(--tape-more);
+  letter-spacing: 1px;
+}
+.tape-button.alert {
+  border-color: var(--tape-category);
+  color: var(--tape-category);
+}
+.tape-bar {
+  width: 3px;
+  height: 13px;
+  border-radius: 1px;
+  background: currentColor;
+}
+.tape-play {
+  width: 0;
+  height: 0;
+  margin-left: 3px;
+  border-top: 7px solid transparent;
+  border-bottom: 7px solid transparent;
+  border-left: 11px solid currentColor;
+}
+.tape-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tape-category {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--tape-category);
+}
+.tape-subject {
   flex: 1;
   min-width: 0;
   overflow: hidden;
+  color: var(--tape-subject);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.mini-total {
-  flex: none;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
+.tape-foot:hover .tape-subject {
+  color: var(--tape-fg);
+}
+.tape-today {
+  flex-shrink: 0;
+  color: var(--tape-today);
+  font:
+    400 13px 'Geist Mono',
+    Pretendard,
+    monospace;
+  white-space: nowrap;
+}
+.tape-timer .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
 }
 
 /* Narrow windows. The shell folds by window width: first the project list becomes a drawer,

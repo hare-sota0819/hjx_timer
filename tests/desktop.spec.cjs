@@ -88,23 +88,62 @@ test('create project/task, time a session, sync widget, persist after restart', 
   await page.getByRole('button', { name: '미니 타이머' }).click();
   const widget = await newWindow;
   await widget.waitForLoadState('domcontentloaded');
-  await expect(widget.locator('.mini-task-name')).toHaveText('경과 · Timed task');
-  await expect(widget.locator('.mini-timer-bar')).toHaveAttribute('data-mode', 'free');
-  const miniBounds = await widget.locator('.mini-timer-bar').boundingBox();
-  expect(miniBounds.height).toBe(88);
-  const layout = await widget.evaluate(() => {
-    const bar = document.querySelector('.mini-timer-bar');
-    return { width: bar.clientWidth, scroll: bar.scrollWidth, viewport: innerWidth };
+  // The mini timer is the tape: a ruler of minutes drifting under a fixed line, 440×141.
+  const tape = widget.locator('.tape-timer');
+  await expect(widget.locator('.tape-subject')).toHaveText('경과 · Timed task');
+  await expect(tape).toHaveAttribute('data-mode', 'free');
+  const miniBounds = await tape.boundingBox();
+  expect([miniBounds.width, miniBounds.height]).toEqual([440, 141]);
+  const layout = await widget.evaluate(async () => {
+    await document.fonts.ready;
+    const bar = document.querySelector('.tape-timer');
+    return {
+      width: bar.clientWidth,
+      scroll: bar.scrollWidth,
+      viewport: [innerWidth, innerHeight],
+      background: getComputedStyle(document.body).backgroundColor,
+      fonts: ['300 26px "Geist Mono"', '14px Pretendard'].map((font) => document.fonts.check(font)),
+    };
   });
   expect(layout.scroll).toBeLessThanOrEqual(layout.width);
-  expect(layout.viewport).toBe(240);
+  expect(layout.viewport).toEqual([440, 141]);
+  // The window is see-through around the rounded corners, and both fonts ship with the app.
+  expect(layout.background).toBe('rgba(0, 0, 0, 0)');
+  expect(layout.fonts).toEqual([true, true]);
+  // Minute 0 sits on the line; the minutes before it are not drawn, six after it are.
+  await expect(widget.locator('.tape-cell.now .tape-label')).toHaveText('0');
+  await expect(widget.locator('.tape-label')).toHaveText(['0', '1', '2', '3', '4', '5', '6']);
+  await expect(widget.locator('.sr-only')).toHaveText('0분 경과');
+  const shift = () =>
+    widget.evaluate(
+      () => new DOMMatrix(getComputedStyle(document.querySelector('.tape-strip')).transform).m41,
+    );
+  // It drifts left at 48px a minute while running…
+  const before = await shift();
+  await widget.waitForTimeout(1500);
+  const after = await shift();
+  expect(after).toBeLessThan(before);
+  expect(before - after).toBeLessThan(2.5);
+  await expect(
+    widget.getByRole('button', { name: '일시정지', exact: true }).locator('.tape-bar'),
+  ).toHaveCount(2);
   await widget.getByRole('button', { name: '일시정지', exact: true }).click();
   await expect(page.getByRole('button', { name: '계속', exact: true })).toBeVisible();
+  // …and stands still while paused, offering to resume.
+  const resume = widget.getByRole('button', { name: '재개', exact: true });
+  await expect(resume.locator('.tape-play')).toHaveCount(1);
+  await expect(widget.locator('.tape-subject')).toHaveText('일시정지 · Timed task');
+  const held = await shift();
+  await widget.waitForTimeout(700);
+  expect(await shift()).toBe(held);
   await page.screenshot({ path: 'test-results/focusdesk-desktop.png' });
   await widget.screenshot({ path: 'test-results/focusdesk-widget.png' });
   await widget.getByRole('button', { name: '세션 종료', exact: true }).click();
   await expect(page.locator('.session-row')).toHaveCount(1);
-  await expect(widget.locator('.mini-session-time')).toHaveText('00:00');
+  await expect(widget.locator('.tape-subject')).toHaveText('업무 선택 · 메인 창 열기');
+  await expect(widget.locator('.tape-cell.now .tape-label')).toHaveText('0');
+  await expect(widget.getByRole('button', { name: '세션 종료', exact: true })).toBeDisabled();
+  await expect(widget.locator('.tape-today')).toHaveText(/^오늘 0:0\d$/);
 
   await widget.screenshot({ path: 'test-results/focusdesk-widget-idle.png' });
   await expect(page.getByRole('button', { name: '시작', exact: true })).toBeVisible();
@@ -112,8 +151,18 @@ test('create project/task, time a session, sync widget, persist after restart', 
   await page.getByLabel('집중 시간 (분)').fill('1');
   await page.getByRole('button', { name: '시작', exact: true }).click();
   await expect(page.locator('.timer-digits')).toHaveText(/00:|01:/);
-  await expect(widget.locator('.mini-timer-bar')).toHaveAttribute('data-mode', 'pomo');
+  await expect(tape).toHaveAttribute('data-mode', 'pomo');
+  await expect(widget.locator('.tape-subject')).toHaveText('1분 목표 · Timed task');
   await widget.screenshot({ path: 'test-results/focusdesk-widget-pomodoro.png' });
+  // With the clock hidden in settings the tape keeps moving without its numbers.
+  await page.evaluate(() =>
+    window.focusdesk.command('settings:update', { clockDisplay: 'hidden' }),
+  );
+  await expect(widget.locator('.tape-label')).toHaveCount(0);
+  await expect(widget.locator('.tape-tick.major')).not.toHaveCount(0);
+  await page.evaluate(() =>
+    window.focusdesk.command('settings:update', { clockDisplay: 'default' }),
+  );
   await page.getByRole('button', { name: '세션 종료', exact: true }).click();
   expect(errors).toEqual([]);
   await app.close();

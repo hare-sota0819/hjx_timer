@@ -73,6 +73,8 @@ import {
 } from './utils';
 const api = window.focusdesk;
 const isWidget = new URLSearchParams(location.search).has('widget');
+// The mini timer's window is transparent around its rounded corners.
+if (isWidget) document.documentElement.classList.add('widget');
 /** What loading a make-up reports: how many tasks, and which still need their dates. */
 type Loaded = { added: number; undated: string[] };
 // Below this width the project list is a drawer; it must match the stylesheet.

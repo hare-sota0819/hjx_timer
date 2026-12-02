@@ -183,7 +183,6 @@ function syncChrome() {
     if (!isMac)
       mainWindow.setTitleBarOverlay({ color: '#00000000', symbolColor: ink(), height: 48 });
   }
-  if (widget && !widget.isDestroyed()) widget.setBackgroundColor(paper(true));
 }
 function snapshot() {
   const base = store.snapshot();
@@ -339,6 +338,8 @@ function showMain() {
   mainWindow.show();
   mainWindow.focus();
 }
+// The mini timer's size: the tape design's widget, to the pixel.
+const WIDGET = { width: 440, height: 141 };
 function showWidget() {
   if (widget && !widget.isDestroyed()) {
     widget.show();
@@ -356,22 +357,27 @@ function showWidget() {
         (d) =>
           saved.x >= d.workArea.x &&
           saved.y >= d.workArea.y &&
-          saved.x + 240 <= d.workArea.x + d.workArea.width &&
-          saved.y + 88 <= d.workArea.y + d.workArea.height,
+          saved.x + WIDGET.width <= d.workArea.x + d.workArea.width &&
+          saved.y + WIDGET.height <= d.workArea.y + d.workArea.height,
       )
       ? saved
-      : { x: area.x + area.width - 256, y: isMac ? area.y + 12 : area.y + area.height - 100 };
+      : {
+          x: area.x + area.width - WIDGET.width - 16,
+          y: isMac ? area.y + 12 : area.y + area.height - WIDGET.height - 12,
+        };
   widget = new BrowserWindow({
-    width: 240,
-    height: 88,
+    ...WIDGET,
     x: candidate.x,
     y: candidate.y,
     resizable: false,
     minimizable: false,
     maximizable: false,
     frame: false,
-    backgroundColor: paper(true),
-    hasShadow: true,
+    // The tape has rounded corners, so the window around them is see-through. macOS draws its
+    // shadow from the visible shape; Windows draws none for a see-through window.
+    transparent: true,
+    backgroundColor: '#00000000',
+    hasShadow: isMac,
     skipTaskbar: true,
     alwaysOnTop: true,
     show: false,
