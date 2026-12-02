@@ -140,7 +140,7 @@ test('create project/task, time a session, sync widget, persist after restart', 
   await widget.screenshot({ path: 'test-results/focusdesk-widget.png' });
   await widget.getByRole('button', { name: '세션 종료', exact: true }).click();
   await expect(page.locator('.session-row')).toHaveCount(1);
-  await expect(widget.locator('.tape-subject')).toHaveText('업무 선택 · 메인 창 열기');
+  await expect(widget.locator('.tape-subject')).toHaveText('업무 선택');
   await expect(widget.locator('.tape-cell.now .tape-label')).toHaveText('0');
   await expect(widget.getByRole('button', { name: '세션 종료', exact: true })).toBeDisabled();
   await expect(widget.locator('.tape-today')).toHaveText(/^오늘 0:0\d$/);
@@ -572,14 +572,17 @@ test('manual focus records update daily totals, validate overlaps, cross midnigh
     const initial = await win.evaluate(() => window.focusdesk.command('snapshot'));
     const task = initial.tasks.find((task) => task.title === 'Sample task'),
       other = initial.tasks.find((task) => task.title === 'Another task');
+    // A session started elsewhere brings its task into view; the record form then follows the
+    // task picked afterwards, even once it is completed.
+    await win.evaluate(async (id) => {
+      await window.focusdesk.command('timer:start', { taskId: id, mode: 'free' });
+      await window.focusdesk.command('timer:pause');
+    }, other.id);
+    await expect(win.locator('.timer-task-name')).toContainText('Another task');
     await win.locator('.task-tree-row', { hasText: 'Sample task' }).click();
     await win.evaluate(
-      async (ids) => {
-        await window.focusdesk.command('task:complete', { id: ids.task, completed: true });
-        await window.focusdesk.command('timer:start', { taskId: ids.other, mode: 'free' });
-        await window.focusdesk.command('timer:pause');
-      },
-      { task: task.id, other: other.id },
+      (id) => window.focusdesk.command('task:complete', { id, completed: true }),
+      task.id,
     );
     const before = await win.evaluate(() => window.focusdesk.command('snapshot'));
     const past = new Date();
@@ -1457,6 +1460,8 @@ test('lists and forms: periods, steps written like a document, drafts, menus, sh
     await win.keyboard.press(`${mod}+k`);
     await expect(win.getByLabel('업무 검색')).toBeFocused();
     await win.keyboard.press(`${mod}+2`);
+    await expect(win.getByRole('region', { name: '달력' })).toBeVisible();
+    await win.keyboard.press(`${mod}+3`);
     await expect(win.getByRole('heading', { name: '모든 업무' })).toBeVisible();
     await win.keyboard.press(`${mod}+1`);
     await expect(win.locator('.day-header h1')).toBeVisible();
@@ -1882,6 +1887,342 @@ test('the timer heading moves on to another task: same project, another project,
     await panel.locator('.running-elsewhere').click();
     await panel.getByRole('button', { name: '세션 종료', exact: true }).click();
     await win.screenshot({ path: 'test-results/archive-switch.png' });
+    expect(errors).toEqual([]);
+  } finally {
+    await launched.close();
+  }
+});
+
+test('the mini timer resizes, takes its own theme, stays inside the screen and switches work from its footer', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-mini-'));
+  testWorkspace(dir);
+  const store = new Store(path.join(dir, 'focusdesk.sqlite'));
+  const alpha = store.projects().find((p) => p.name === 'Project Alpha');
+  store.addTask({ projectId: alpha.id, title: 'Alpha & notes' });
+  store.addTask({
+    projectId: alpha.id,
+    title: 'Alpha done',
+    completed: true,
+    completedAt: Date.now(),
+  });
+  store.close();
+  const launched = await electron.launch({
+    args: [path.resolve('.')],
+    env: { ...process.env, FOCUSDESK_TEST: '1', FOCUSDESK_DATA_DIR: dir },
+  });
+  try {
+    const win = await launched.firstWindow();
+    await win.waitForLoadState('domcontentloaded');
+    const errors = [];
+    win.on('pageerror', (error) => errors.push(error.message));
+    const snapshot = () => win.evaluate(() => window.focusdesk.command('snapshot'));
+    const opened = launched.waitForEvent('window');
+    await win.getByRole('button', { name: '미니 타이머', exact: true }).click();
+    const mini = await opened;
+    await mini.waitForLoadState('domcontentloaded');
+    mini.on('pageerror', (error) => errors.push(error.message));
+    const bounds = () =>
+      launched.evaluate(({ BrowserWindow }) => {
+        const found = BrowserWindow.getAllWindows().find((w) =>
+          w.webContents.getURL().includes('widget'),
+        );
+        return { ...found.getBounds(), top: found.isAlwaysOnTop() };
+      });
+    const size = () =>
+      mini.evaluate(() => [innerWidth, innerHeight, document.documentElement.style.zoom]);
+    expect(await bounds()).toMatchObject({ width: 440, height: 141, top: true });
+    const menu = () => mini.evaluate(() => window.focusdesk.command('test:widget-menu'));
+
+    // Sizes from the ··· menu, the corner grip and Ctrl + wheel; the tape is zoomed to fit.
+    await mini.getByRole('button', { name: '미니 타이머 메뉴' }).click();
+    const items = await menu();
+    expect(items[0]).toBe('타이머로 돌아가기');
+    expect(items.find((item) => item.label === '크기').items).toContain('✓ 100%');
+    expect(items.find((item) => item.label === '테마').items).toEqual([
+      '✓ 어둡게',
+      '밝게',
+      '앱 모양 따라가기',
+    ]);
+    await mini.evaluate(() => window.focusdesk.command('widget:scale', { scale: 0.6, save: true }));
+    await expect.poll(size).toEqual([264, 85, '0.6']);
+    expect((await snapshot()).settings.widgetScale).toBe(60);
+    const grip = await mini.locator('.tape-grip').boundingBox();
+    await mini.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await mini.mouse.down();
+    await mini.mouse.move(grip.x + 80, grip.y + grip.height / 2, { steps: 4 });
+    await mini.mouse.up();
+    await expect.poll(async () => (await snapshot()).settings.widgetScale).toBeGreaterThan(70);
+    await mini.evaluate(() => window.focusdesk.command('widget:scale', { scale: 0.8, save: true }));
+    await expect.poll(size).toEqual([352, 113, '0.8']);
+    await mini.keyboard.down('Control');
+    await mini.mouse.move(100, 40);
+    await mini.mouse.wheel(0, -100);
+    await mini.keyboard.up('Control');
+    await expect.poll(async () => (await snapshot()).settings.widgetScale).toBe(85);
+    // Settings take the size too, and it is kept within half to one and a half times.
+    await win.getByRole('button', { name: settingsName, exact: true }).click();
+    const settings = win.getByRole('dialog', { name: settingsName });
+    await settings.getByRole('button', { name: '타이머와 휴식', exact: true }).click();
+    await settings.getByLabel('크기', { exact: true }).selectOption('100');
+    await expect.poll(size).toEqual([440, 141, '1']);
+    await mini.evaluate(() => window.focusdesk.command('widget:scale', { scale: 9, save: true }));
+    await expect.poll(async () => (await snapshot()).settings.widgetScale).toBe(150);
+    await settings.getByLabel('크기', { exact: true }).selectOption('100');
+
+    // Its own theme and accent, apart from the app's appearance.
+    const tape = mini.locator('.tape-timer');
+    await expect(tape).toHaveAttribute('data-theme', 'dark');
+    const background = () => tape.evaluate((element) => getComputedStyle(element).backgroundColor);
+    expect(await background()).toBe('rgb(17, 19, 22)');
+    await settings.getByLabel('테마', { exact: true }).selectOption('light');
+    await expect(tape).toHaveAttribute('data-theme', 'light');
+    expect(await background()).toBe('rgb(251, 251, 252)');
+    await settings.getByRole('radio', { name: '파랑' }).click();
+    await expect(tape).toHaveAttribute('data-accent', 'blue');
+    expect(
+      await mini
+        .locator('.tape-line')
+        .evaluate((element) => getComputedStyle(element).backgroundColor),
+    ).toBe('rgb(47, 111, 223)');
+    await expect(settings.getByRole('radio', { name: '파랑' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await settings.getByLabel('테마', { exact: true }).selectOption('dark');
+    await settings.getByRole('button', { name: '닫기' }).click();
+
+    // Dropped past the screen's edge (or over the taskbar) it slides back inside and stays on top.
+    const area = await launched.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea);
+    await launched.evaluate(
+      ({ BrowserWindow }, at) => {
+        const found = BrowserWindow.getAllWindows().find((w) =>
+          w.webContents.getURL().includes('widget'),
+        );
+        found.setPosition(at.x, at.y);
+        found.emit('moved');
+      },
+      { x: area.x + area.width - 100, y: area.y + area.height - 20 },
+    );
+    await expect
+      .poll(async () => {
+        const now = await bounds();
+        return (
+          now.x + now.width <= area.x + area.width &&
+          now.y + now.height <= area.y + area.height &&
+          now.top
+        );
+      })
+      .toBe(true);
+
+    // With nothing timed, the name picks a task from any project; the square does the same.
+    await expect(mini.locator('.tape-subject')).toHaveText('업무 선택');
+    await mini.getByRole('button', { name: '업무 고르기' }).click();
+    let list = await menu();
+    expect(list[0]).toBe('고르면 바로 시작해요 (안내)');
+    const alphaMenu = list.find((item) => item.label === 'Project Alpha');
+    // Open tasks in the list's order; finished ones stay out; '&' shows as itself.
+    expect(alphaMenu.items).toEqual([
+      'Sample task',
+      process.platform === 'darwin' ? 'Alpha & notes' : 'Alpha && notes',
+    ]);
+    expect(list.find((item) => item.label === 'Project Gamma').items).toEqual([
+      '남은 업무가 없어요 (안내)',
+    ]);
+    // Choosing starts timing it at once with the default way of measuring.
+    let state = await snapshot();
+    const sample = state.tasks.find((t) => t.title === 'Sample task'),
+      notes = state.tasks.find((t) => t.title === 'Alpha & notes'),
+      another = state.tasks.find((t) => t.title === 'Another task');
+    await mini.evaluate(
+      (id) => window.focusdesk.command('widget:start', { taskId: id }),
+      sample.id,
+    );
+    await expect.poll(async () => (await snapshot()).timer?.taskId).toBe(sample.id);
+    expect((await snapshot()).timer.mode).toBe(state.settings.defaultMode);
+    // The main window brings the task being timed into view.
+    await expect(win.locator('.timer-task-name')).toContainText('Sample task');
+    await expect(mini.getByRole('button', { name: '업무 바꾸기: Sample task' })).toBeVisible();
+
+    // The name lists the same project's tasks; switching saves the session and starts the next.
+    await mini.getByRole('button', { name: '업무 바꾸기: Sample task' }).click();
+    list = await menu();
+    expect(list[0]).toBe('Project Alpha · 고르면 지금 세션을 저장하고 바로 시작해요 (안내)');
+    expect(list.slice(2)).toEqual([
+      '✓ Sample task',
+      process.platform === 'darwin' ? 'Alpha & notes' : 'Alpha && notes',
+    ]);
+    await mini.waitForTimeout(1100);
+    await mini.evaluate((id) => window.focusdesk.command('widget:start', { taskId: id }), notes.id);
+    await expect.poll(async () => (await snapshot()).timer?.taskId).toBe(notes.id);
+    state = await snapshot();
+    expect(state.sessions.some((session) => session.taskId === sample.id)).toBe(true);
+    await expect(win.locator('.timer-task-name')).toContainText('Alpha & notes');
+    // The square lists every project, the current one marked, each opening onto its tasks.
+    await mini.getByRole('button', { name: '프로젝트 바꾸기' }).click();
+    list = await menu();
+    expect(list.slice(2).map((item) => item.label)).toEqual([
+      '● Project Alpha',
+      'Project Beta',
+      'Project Gamma',
+    ]);
+    await mini.evaluate(
+      (id) => window.focusdesk.command('widget:start', { taskId: id }),
+      another.id,
+    );
+    await expect.poll(async () => (await snapshot()).timer?.taskId).toBe(another.id);
+    await expect(mini.locator('.tape-subject')).toContainText('Another task');
+    await mini.screenshot({ path: 'test-results/archive-mini-footer.png' });
+    await mini.getByRole('button', { name: '세션 종료' }).click();
+    expect(errors).toEqual([]);
+  } finally {
+    await launched.close();
+  }
+});
+
+test('the calendar shows the month for planning and the settings window keeps one size', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-calendar-'));
+  testWorkspace(dir);
+  const pad = (value) => String(value).padStart(2, '0');
+  const now = new Date(),
+    key = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  const today = key(now),
+    // A day in this month other than today, so both show up on the first page.
+    other = key(new Date(now.getFullYear(), now.getMonth(), now.getDate() > 15 ? 3 : 25));
+  const store = new Store(path.join(dir, 'focusdesk.sqlite'));
+  const [alpha] = store.projects();
+  const due = store.addTask({ projectId: alpha.id, title: 'Report due', dueDate: other });
+  store.addTask({
+    projectId: alpha.id,
+    title: 'Long project',
+    startDate: today,
+    dueDate: other > today ? other : today,
+  });
+  store.addTask({
+    projectId: alpha.id,
+    title: 'Done thing',
+    dueDate: other,
+    completed: true,
+    completedAt: Date.now(),
+  });
+  const planAt = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    Number(other.slice(8)),
+    14,
+    0,
+  ).getTime();
+  store.addPlan({ taskId: due.id, startAt: planAt, endAt: planAt + 3600000 });
+  for (const title of ['Extra one', 'Extra two', 'Extra three'])
+    store.addTask({ projectId: alpha.id, title, dueDate: other });
+  store.setSetting('preferences', {
+    ...store.getSetting('preferences', {}),
+    goalName: '기말 시작',
+    goalDate: other,
+  });
+  // An hour of focus today shades today's cell.
+  store.addManualSession?.({
+    taskId: due.id,
+    startedAt: now.getTime() - 3 * 3600000,
+    endedAt: now.getTime() - 2 * 3600000,
+  });
+  store.close();
+  const launched = await electron.launch({
+    args: [path.resolve('.')],
+    env: { ...process.env, FOCUSDESK_TEST: '1', FOCUSDESK_DATA_DIR: dir },
+  });
+  try {
+    const win = await launched.firstWindow();
+    await win.waitForLoadState('domcontentloaded');
+    const errors = [];
+    win.on('pageerror', (error) => errors.push(error.message));
+    await launched.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setContentSize(1280, 860),
+    );
+    await expect(win.locator('.day-header h1')).toBeVisible();
+    // Ctrl/Cmd+2 opens it, between the timeline and all tasks.
+    await win.keyboard.press(`${isMac ? 'Meta' : 'Control'}+2`);
+    const calendar = win.getByRole('region', { name: '달력' });
+    await expect(calendar).toBeVisible();
+    await expect(win.getByRole('navigation', { name: '화면' }).getByRole('button')).toHaveText([
+      '타임라인',
+      '달력',
+      '모든 업무',
+      '통계',
+      '보관한 업무',
+      '+ 새 업무',
+    ]);
+    await expect(calendar.locator('h1')).toHaveText(
+      `${now.getFullYear()}년 ${now.getMonth() + 1}월`,
+    );
+    await expect(calendar.locator(`.month-day[data-day="${today}"]`)).toHaveClass(/today/);
+    const cell = calendar.locator(`.month-day[data-day="${other}"]`);
+    // The goal first, then deadlines; four or more items fold the rest into "+N개 더".
+    await expect(cell.locator('.month-item').first()).toHaveClass(/goal/);
+    await expect(cell.locator('.month-item').first()).toHaveText('기말 시작');
+    await expect(cell.locator('.month-item')).toHaveCount(2);
+    await expect(cell.locator('.month-more')).toHaveText(/^\+\d+개 더$/);
+    const start = calendar.locator(`.month-day[data-day="${today}"] .month-item.start`);
+    if (other > today) await expect(start).toContainText('Long project');
+    // A deadline opens its task in the timer panel; the date opens that day's timeline.
+    await cell.locator('.month-item.due').first().click();
+    await expect(win.locator('.timer-task-name')).toBeVisible();
+    await cell.locator('.month-date').click();
+    await expect(win.locator('.day-header h1')).toContainText(`${Number(other.slice(8))}일`);
+    await win.getByRole('button', { name: '달력', exact: true }).click();
+    // Months move with ‹ › and come back with 이번 달.
+    await calendar.getByRole('button', { name: '다음 달' }).click();
+    const next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    await expect(calendar.locator('h1')).toHaveText(
+      `${next.getFullYear()}년 ${next.getMonth() + 1}월`,
+    );
+    await expect(calendar.locator(`.month-day[data-day="${key(next)}"]`)).not.toHaveClass(/other/);
+    await calendar.getByRole('button', { name: '이번 달' }).click();
+    await expect(calendar.locator('h1')).toHaveText(
+      `${now.getFullYear()}년 ${now.getMonth() + 1}월`,
+    );
+    await win.screenshot({ path: 'test-results/archive-calendar.png' });
+    // A narrow window shows dots instead of lines, inside the window.
+    await launched.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setContentSize(380, 640),
+    );
+    // A window this narrow shows the timer or the list; switch to the list.
+    await win.getByRole('navigation', { name: '화면 전환' }).getByRole('button').first().click();
+    await expect(cell.locator('.month-dots')).toBeVisible();
+    await expect(cell.locator('.month-items')).toBeHidden();
+    expect(
+      await win.evaluate(
+        () =>
+          document.querySelector('.month-view').scrollWidth <=
+          document.querySelector('.month-view').clientWidth,
+      ),
+    ).toBe(true);
+    await win.screenshot({ path: 'test-results/archive-calendar-narrow.png' });
+    await launched.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setContentSize(1280, 860),
+    );
+
+    // Settings keep one size on every page; only the page scrolls.
+    await win.getByRole('button', { name: settingsName, exact: true }).click();
+    const settings = win.getByRole('dialog', { name: settingsName });
+    const heights = [];
+    for (const name of await settings
+      .getByRole('navigation', { name: '설정 메뉴' })
+      .getByRole('button')
+      .allInnerTexts()) {
+      await settings.getByRole('button', { name, exact: true }).click();
+      heights.push(Math.round((await settings.boundingBox()).height));
+    }
+    expect(new Set(heights).size).toBe(1);
+    await settings.getByRole('button', { name: '타이머와 휴식', exact: true }).click();
+    const content = settings.locator('.settings-content');
+    expect(await content.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
+      true,
+    );
+    await content.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+    await expect(settings.getByText('미니 타이머', { exact: true })).toBeInViewport();
+    // Another page starts at its top.
+    await settings.getByRole('button', { name: '기록과 저장', exact: true }).click();
+    expect(await content.evaluate((element) => element.scrollTop)).toBe(0);
     expect(errors).toEqual([]);
   } finally {
     await launched.close();

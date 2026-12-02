@@ -126,7 +126,7 @@ export function Modal({
   title: string;
   onClose: () => void;
   children: ReactNode;
-  size?: '' | 'wide' | 'narrow';
+  size?: '' | 'wide' | 'narrow' | 'settings';
   /** Something has been typed: a stray click beside the window must not close it. */
   guard?: boolean;
 }) {

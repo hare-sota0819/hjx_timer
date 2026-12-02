@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Snapshot, StudyPreferences } from './types';
+import type { Snapshot, StudyPreferences, WidgetAccent } from './types';
 import { errors } from './utils';
 import { playSound } from './sound';
 import { isMac } from './platform';
@@ -89,6 +89,14 @@ export function Toggle({
     </label>
   );
 }
+const ACCENTS: [WidgetAccent, string][] = [
+  ['mint', '민트'],
+  ['red', '빨강'],
+  ['blue', '파랑'],
+  ['yellow', '노랑'],
+  ['violet', '보라'],
+  ['mono', '흑백'],
+];
 function Choice<T extends string | number>({
   label,
   value,
@@ -494,6 +502,49 @@ export default function StudySettings({
         checked={settings.openAtLogin}
         onChange={(value) => update({ openAtLogin: value })}
       />
+      <h3>미니 타이머</h3>
+      <div className="study-grid">
+        <Choice
+          label="크기"
+          value={settings.widgetScale}
+          options={[50, 60, 70, 80, 90, 100, 120, 150].map((percent) => [
+            percent,
+            `${percent}%${percent === 100 ? ' (기본)' : ''}`,
+          ])}
+          onChange={(value) => update({ widgetScale: value })}
+        />
+        <Choice
+          label="테마"
+          value={settings.widgetTheme}
+          options={[
+            ['dark', '어둡게 (기본)'],
+            ['light', '밝게'],
+            ['app', '앱 모양 따라가기'],
+          ]}
+          onChange={(value) => update({ widgetTheme: value })}
+        />
+      </div>
+      <div className="study-field">
+        <span>강조색</span>
+        <div className="accent-options" role="radiogroup" aria-label="미니 타이머 강조색">
+          {ACCENTS.map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={settings.widgetAccent === value}
+              aria-label={label}
+              title={label}
+              className={`accent-swatch ${value}`}
+              onClick={() => update({ widgetAccent: value })}
+            />
+          ))}
+        </div>
+      </div>
+      <p className="form-hint">
+        미니 타이머의 오른쪽 아래 모서리를 끌거나 Ctrl을 누른 채 휠을 돌려도 크기가 바뀌어요. ···
+        메뉴에서도 크기·테마·강조색을 고를 수 있어요.
+      </p>
     </section>
   );
 }

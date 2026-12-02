@@ -2515,10 +2515,22 @@ h1 .date-field-wrap {
 .modal.wide .modal-body {
   padding: 0;
 }
+/* Settings keep one size whichever page is open: the menu stays, the page scrolls. */
+.modal.settings {
+  width: 760px;
+  height: min(640px, 100%);
+}
+.modal.settings .modal-body {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+  padding: 0;
+}
 .settings-layout {
   display: grid;
+  flex: 1;
   grid-template-columns: 150px minmax(0, 1fr);
-  min-height: 460px;
+  min-height: 0;
   margin-top: 14px;
   border-top: 1px solid var(--line);
 }
@@ -2542,7 +2554,10 @@ h1 .date-field-wrap {
 }
 .settings-content {
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
   padding: 16px 24px 20px;
+  overscroll-behavior: contain;
 }
 .settings-content h3 {
   margin-top: 16px;
@@ -3066,6 +3081,248 @@ h1 .date-field-wrap {
   padding: 0 22px;
 }
 
+/* Month calendar: the month for planning. Each day lists what is due, planned and scheduled; the focus
+   recorded that day shades it, darker for longer. A narrow window shows one dot per item. */
+.month-view {
+  container-type: inline-size;
+}
+.month-head .month-summary {
+  margin-left: auto;
+  color: var(--text);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.month-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 10px 0 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.month-legend span::before {
+  display: inline-block;
+  width: 10px;
+  height: 8px;
+  margin-right: 5px;
+  vertical-align: 0;
+  content: '';
+}
+.month-legend .due::before {
+  background: var(--text);
+}
+.month-legend .plan::before {
+  width: 2px;
+  height: 10px;
+  background: var(--text);
+}
+.month-legend .event::before {
+  width: 0;
+  height: 10px;
+  border-left: 1px dashed var(--muted);
+}
+.month-legend .heat::before {
+  background: linear-gradient(
+    90deg,
+    var(--soft),
+    color-mix(in srgb, var(--text) 32%, var(--panel))
+  );
+}
+.month-grid {
+  border-top: 1px solid var(--text);
+  border-left: 1px solid var(--line);
+}
+.month-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.month-weekday {
+  padding: 6px 8px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+}
+.month-day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 112px;
+  padding: 4px 6px 6px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.month-day[data-level='1'] {
+  background: color-mix(in srgb, var(--text) 5%, var(--panel));
+}
+.month-day[data-level='2'] {
+  background: color-mix(in srgb, var(--text) 10%, var(--panel));
+}
+.month-day[data-level='3'] {
+  background: color-mix(in srgb, var(--text) 17%, var(--panel));
+}
+.month-day[data-level='4'] {
+  background: color-mix(in srgb, var(--text) 26%, var(--panel));
+}
+.month-day.other {
+  color: var(--muted);
+}
+.month-day.other .month-items,
+.month-day.other .month-dots {
+  opacity: 0.55;
+}
+.month-day.picked {
+  box-shadow: inset 0 0 0 1px var(--text);
+}
+.month-date {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  min-height: 22px;
+  text-align: left;
+}
+.month-date b {
+  min-width: 22px;
+  padding: 0 4px;
+  font: 800 15px/22px var(--num);
+  text-align: center;
+}
+.month-day.today .month-date b {
+  background: var(--text);
+  color: var(--panel);
+}
+.month-date:hover b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.month-focus {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.month-items {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.month-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  padding: 0 3px;
+  font-size: 11.5px;
+  line-height: 18px;
+  text-align: left;
+}
+.month-item:hover {
+  background: var(--soft);
+}
+.month-item .mark {
+  flex: none;
+}
+.month-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.month-item.due .month-label {
+  font-weight: 700;
+}
+.month-item.start,
+.month-item.event {
+  color: var(--muted);
+}
+.month-item.plan {
+  border-left: 2px solid var(--text);
+}
+.month-item.event {
+  border-left: 1px dashed var(--muted);
+}
+.month-item.goal {
+  background: var(--text);
+  color: var(--panel);
+  font-weight: 700;
+}
+.month-item.done .month-label {
+  color: var(--muted);
+  font-weight: 400;
+  text-decoration: line-through;
+}
+.month-time,
+.month-tag {
+  flex: none;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+.month-tag {
+  margin-left: auto;
+}
+.month-more {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 0 3px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.month-more:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+.month-dots {
+  display: none;
+  gap: 3px;
+  margin-top: auto;
+}
+.month-dots i {
+  width: 5px;
+  height: 5px;
+  background: var(--text);
+}
+.month-dots i.event,
+.month-dots i.start {
+  border: 1px solid var(--muted);
+  background: none;
+}
+@container (max-width: 600px) {
+  .month-day {
+    min-height: 58px;
+    padding: 3px;
+  }
+  .month-items,
+  .month-more {
+    display: none;
+  }
+  .month-dots {
+    display: flex;
+  }
+  .month-date {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+  .month-date b {
+    font-size: 13px;
+    line-height: 20px;
+  }
+  .month-focus {
+    font-size: 10px;
+  }
+  .month-head .month-summary,
+  .month-legend {
+    display: none;
+  }
+}
+
 /* Mini timer: the "tape". A 440×141 always-on-top window, dark whatever the app's appearance,
    with rounded corners on a transparent window. Numbers never change in place: a ruler of minutes
    drifts left under a fixed line. Measures and colours follow the design handoff exactly. */
@@ -3127,6 +3384,83 @@ html.widget #root {
 }
 .tape-timer button {
   -webkit-app-region: no-drag;
+}
+/* The light tape: the same proportions on paper, its greys stepped the other way. */
+.tape-timer[data-theme='light'] {
+  --tape-bg: #fbfbfc;
+  --tape-border: #d6d9de;
+  --tape-button-border: #cfd2d7;
+  --tape-button-hover: #eef0f3;
+  --tape-fg: #15171a;
+  --tape-subject: #474b52;
+  --tape-more: #5b5f66;
+  --tape-today: #6b6f76;
+  --tape-dim: #b3b7bd;
+  --tape-major: #8a8e95;
+  --tape-minor: #c6c9ce;
+}
+@media (prefers-color-scheme: light) {
+  .tape-timer[data-theme='app'] {
+    --tape-bg: #fbfbfc;
+    --tape-border: #d6d9de;
+    --tape-button-border: #cfd2d7;
+    --tape-button-hover: #eef0f3;
+    --tape-fg: #15171a;
+    --tape-subject: #474b52;
+    --tape-more: #5b5f66;
+    --tape-today: #6b6f76;
+    --tape-dim: #b3b7bd;
+    --tape-major: #8a8e95;
+    --tape-minor: #c6c9ce;
+  }
+}
+/* Accents: a bright one on the dark tape, a deeper one on the light tape so the line still reads. */
+.tape-timer[data-accent='red'] {
+  --tape-accent: #ff6b5f;
+}
+.tape-timer[data-accent='blue'] {
+  --tape-accent: #6aa8ff;
+}
+.tape-timer[data-accent='yellow'] {
+  --tape-accent: #ffd166;
+}
+.tape-timer[data-accent='violet'] {
+  --tape-accent: #b89bff;
+}
+.tape-timer[data-accent='mono'] {
+  --tape-accent: var(--tape-fg);
+}
+.tape-timer[data-theme='light'][data-accent='mint'] {
+  --tape-accent: #0fa98a;
+}
+.tape-timer[data-theme='light'][data-accent='red'] {
+  --tape-accent: #e0392f;
+}
+.tape-timer[data-theme='light'][data-accent='blue'] {
+  --tape-accent: #2f6fdf;
+}
+.tape-timer[data-theme='light'][data-accent='yellow'] {
+  --tape-accent: #c48a00;
+}
+.tape-timer[data-theme='light'][data-accent='violet'] {
+  --tape-accent: #7a52e0;
+}
+@media (prefers-color-scheme: light) {
+  .tape-timer[data-theme='app'][data-accent='mint'] {
+    --tape-accent: #0fa98a;
+  }
+  .tape-timer[data-theme='app'][data-accent='red'] {
+    --tape-accent: #e0392f;
+  }
+  .tape-timer[data-theme='app'][data-accent='blue'] {
+    --tape-accent: #2f6fdf;
+  }
+  .tape-timer[data-theme='app'][data-accent='yellow'] {
+    --tape-accent: #c48a00;
+  }
+  .tape-timer[data-theme='app'][data-accent='violet'] {
+    --tape-accent: #7a52e0;
+  }
 }
 .tape-row {
   display: flex;
@@ -3266,6 +3600,8 @@ html.widget #root {
   align-items: center;
   gap: 10px;
   width: 100%;
+}
+.tape-foot button {
   padding: 0;
   border: 0;
   background: none;
@@ -3273,6 +3609,19 @@ html.widget #root {
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+/* The square stays 10px; the button around it is bigger so it is easy to hit. */
+.tape-project {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin: -4px;
+  border-radius: 4px;
+}
+.tape-project:hover {
+  background: var(--tape-button-hover);
 }
 .tape-category {
   flex-shrink: 0;
@@ -3289,8 +3638,10 @@ html.widget #root {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.tape-foot:hover .tape-subject {
+.tape-subject:hover {
   color: var(--tape-fg);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .tape-today {
   flex-shrink: 0;
@@ -3300,6 +3651,75 @@ html.widget #root {
     Pretendard,
     monospace;
   white-space: nowrap;
+}
+.tape-grip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 18px;
+  height: 18px;
+  cursor: nwse-resize;
+  -webkit-app-region: no-drag;
+}
+/* Two short diagonal strokes in the corner, shown only when the pointer is over the timer. */
+.tape-grip::before {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 8px;
+  height: 8px;
+  border-right: 1px solid var(--tape-major);
+  border-bottom: 1px solid var(--tape-major);
+  border-bottom-right-radius: 6px;
+  opacity: 0;
+  transition: opacity 0.15s;
+  content: '';
+}
+.tape-timer:hover .tape-grip::before {
+  opacity: 1;
+}
+/* Settings: the accent colours to choose from. */
+.accent-options {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+.accent-swatch {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line);
+  background: #111316;
+}
+.accent-swatch::after {
+  display: block;
+  width: 2px;
+  height: 18px;
+  margin: 0 auto;
+  background: var(--swatch);
+  box-shadow: 0 0 6px var(--swatch);
+  content: '';
+}
+.accent-swatch[aria-checked='true'] {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.accent-swatch.mint {
+  --swatch: #5ee9c9;
+}
+.accent-swatch.red {
+  --swatch: #ff6b5f;
+}
+.accent-swatch.blue {
+  --swatch: #6aa8ff;
+}
+.accent-swatch.yellow {
+  --swatch: #ffd166;
+}
+.accent-swatch.violet {
+  --swatch: #b89bff;
+}
+.accent-swatch.mono {
+  --swatch: #f0f2f5;
 }
 .tape-timer .sr-only {
   position: absolute;
@@ -3491,7 +3911,7 @@ html.widget #root {
   }
   .settings-layout {
     grid-template-columns: minmax(0, 1fr);
-    min-height: 0;
+    grid-template-rows: auto minmax(0, 1fr);
   }
   .settings-menu {
     display: flex;

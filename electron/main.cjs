@@ -338,16 +338,128 @@ function showMain() {
   mainWindow.show();
   mainWindow.focus();
 }
-// The mini timer's size: the tape design's widget, to the pixel.
+// Menus opened from the mini timer. Tests read the last one instead of a native pop-up.
+let lastWidgetMenu = [];
+const menuText = (value, length = 40) => {
+  const short = value.length > length ? `${value.slice(0, length - 1)}…` : value;
+  // Windows reads '&' in a menu label as a keyboard hint; doubled it shows as itself.
+  return isMac ? short : short.replace(/&/g, '&&');
+};
+function popupWidgetMenu(template) {
+  if (!widget || widget.isDestroyed()) return;
+  const flat = (items) =>
+    items.map((item) =>
+      item.type === 'separator'
+        ? '—'
+        : item.submenu
+          ? { label: item.label, items: flat(item.submenu) }
+          : `${item.checked ? '✓ ' : ''}${item.label}${item.enabled === false ? ' (안내)' : ''}`,
+    );
+  lastWidgetMenu = flat(template);
+  if (!testing) Menu.buildFromTemplate(template).popup({ window: widget });
+}
+const widgetHint = () =>
+  timer.snapshot() ? '고르면 지금 세션을 저장하고 바로 시작해요' : '고르면 바로 시작해요';
+/** A project's open tasks, in the order the list shows them, each starting the timer. */
+function widgetTasks(projectId) {
+  const active = timer.snapshot();
+  const tasks = store
+    .tasks()
+    .filter((task) => task.projectId === projectId && !task.archived && !task.completed)
+    .sort((a, b) => a.position - b.position);
+  return tasks.length
+    ? tasks.map((task) => ({
+        label: menuText(task.title),
+        type: 'radio',
+        checked: active?.taskId === task.id,
+        click: () => {
+          try {
+            widgetStart(task.id);
+          } catch (error) {
+            notice(error.message);
+          }
+        },
+      }))
+    : [{ label: '남은 업무가 없어요', enabled: false }];
+}
+function widgetProjects() {
+  const active = store.task(timer.snapshot()?.taskId || '');
+  const projects = store
+    .projects()
+    .filter(
+      (project) =>
+        !project.archived &&
+        (!project.isInbox || store.tasks().some((task) => task.projectId === project.id)),
+    );
+  return projects.length
+    ? projects.map((project) => ({
+        label: `${active?.projectId === project.id ? '● ' : ''}${menuText(project.isInbox ? '미분류' : project.name)}`,
+        submenu: widgetTasks(project.id),
+      }))
+    : [{ label: '프로젝트가 없어요. 메인 창에서 만들어 주세요.', enabled: false }];
+}
+/**
+ * Starts timing a task from the mini timer. A session already running is saved first and the
+ * new one keeps its way of measuring; otherwise the defaults from settings apply.
+ */
+function widgetStart(taskId) {
+  const active = timer.snapshot();
+  if (active?.taskId === taskId) return active;
+  const prefs = withDefaults(store.getSetting('preferences', {}));
+  const mode = active ? active.mode : prefs.defaultMode,
+    minutes =
+      active?.mode === 'pomo' ? Math.round(active.targetSeconds / 60) : prefs.defaultMinutes;
+  if (active) stopSession();
+  extras.clearBreak();
+  const result = timer.start(taskId, mode, minutes);
+  broadcast();
+  return result;
+}
+/**
+ * Keeps the mini timer above other windows. Windows needs the highest topmost level and a nudge
+ * back to the top of that band; macOS floats it above ordinary windows, below menus.
+ */
+function keepOnTop() {
+  if (!widget || widget.isDestroyed()) return;
+  widget.setAlwaysOnTop(true, isMac ? 'floating' : 'screen-saver');
+  if (!isMac && widget.isVisible()) widget.moveTop();
+}
+// The mini timer: the tape design's widget, to the pixel, at the size the user chose.
 const WIDGET = { width: 440, height: 141 };
+function widgetSize(scale = withDefaults(store.getSetting('preferences', {})).widgetScale / 100) {
+  return {
+    width: Math.round(WIDGET.width * scale),
+    height: Math.round(WIDGET.height * scale),
+  };
+}
+/** Resizes the mini timer from its top-left corner, keeping it on the screen it is on. */
+function scaleWidget(scale, save) {
+  if (!widget || widget.isDestroyed() || !Number.isFinite(scale)) return;
+  const clamped = Math.min(1.5, Math.max(0.5, scale)),
+    size = widgetSize(clamped),
+    [x, y] = widget.getPosition(),
+    area = screen.getDisplayMatching(widget.getBounds()).workArea;
+  widget.setBounds({
+    x: Math.max(area.x, Math.min(x, area.x + area.width - size.width)),
+    y: Math.max(area.y, Math.min(y, area.y + area.height - size.height)),
+    ...size,
+  });
+  keepOnTop();
+  if (save) {
+    store.updatePreferences({ widgetScale: Math.round(clamped * 100) });
+    broadcast();
+  }
+}
 function showWidget() {
   if (widget && !widget.isDestroyed()) {
     widget.show();
+    keepOnTop();
     broadcast();
     return;
   }
   // Default corner: under the macOS menu bar, or above the Windows taskbar clear of other apps' caption buttons.
-  const area = screen.getPrimaryDisplay().workArea;
+  const area = screen.getPrimaryDisplay().workArea,
+    size = widgetSize();
   const saved = store.getSetting('widgetPosition');
   const candidate =
     saved &&
@@ -357,16 +469,16 @@ function showWidget() {
         (d) =>
           saved.x >= d.workArea.x &&
           saved.y >= d.workArea.y &&
-          saved.x + WIDGET.width <= d.workArea.x + d.workArea.width &&
-          saved.y + WIDGET.height <= d.workArea.y + d.workArea.height,
+          saved.x + size.width <= d.workArea.x + d.workArea.width &&
+          saved.y + size.height <= d.workArea.y + d.workArea.height,
       )
       ? saved
       : {
-          x: area.x + area.width - WIDGET.width - 16,
-          y: isMac ? area.y + 12 : area.y + area.height - WIDGET.height - 12,
+          x: area.x + area.width - size.width - 16,
+          y: isMac ? area.y + 12 : area.y + area.height - size.height - 12,
         };
   widget = new BrowserWindow({
-    ...WIDGET,
+    ...size,
     x: candidate.x,
     y: candidate.y,
     resizable: false,
@@ -388,20 +500,29 @@ function showWidget() {
       sandbox: true,
     },
   });
-  widget.setAlwaysOnTop(true, 'floating');
+  keepOnTop();
   widget.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   secure(widget);
   load(widget, true);
   widget.once('ready-to-show', () => {
     widget.showInactive();
+    keepOnTop();
     broadcast();
   });
   widget.on('moved', () => {
-    if (widget && !widget.isDestroyed()) {
-      const [x, y] = widget.getPosition();
-      store.setSetting('widgetPosition', { x, y });
-    }
+    if (!widget || widget.isDestroyed()) return;
+    // Dropped over the taskbar or past a screen edge, it slides back into the usable area: the
+    // taskbar is topmost too, and Windows would otherwise draw it over the timer.
+    const bounds = widget.getBounds(),
+      area = screen.getDisplayMatching(bounds).workArea;
+    const x = Math.max(area.x, Math.min(bounds.x, area.x + area.width - bounds.width)),
+      y = Math.max(area.y, Math.min(bounds.y, area.y + area.height - bounds.height));
+    if (x !== bounds.x || y !== bounds.y) widget.setPosition(x, y);
+    store.setSetting('widgetPosition', { x, y });
+    keepOnTop();
   });
+  // Another app taking the focus can push a topmost window down on Windows; take the place back.
+  widget.on('blur', keepOnTop);
   widget.on('closed', () => {
     widget = null;
     broadcast();
@@ -605,8 +726,8 @@ function setupIPC() {
         case 'widget:menu': {
           if (!widget || widget.isDestroyed()) break;
           const active = timer.snapshot();
-          Menu.buildFromTemplate([
-            { label: '메인 창 열기', click: showMain },
+          popupWidgetMenu([
+            { label: '타이머로 돌아가기', click: showMain },
             { type: 'separator' },
             {
               label: active?.status === 'running' ? '일시정지' : '계속하기',
@@ -628,13 +749,95 @@ function setupIPC() {
               },
             },
             { type: 'separator' },
+            {
+              label: '크기',
+              submenu: [50, 60, 70, 80, 90, 100, 120, 150].map((percent) => ({
+                label: `${percent}%`,
+                type: 'radio',
+                checked: withDefaults(store.getSetting('preferences', {})).widgetScale === percent,
+                click: () => scaleWidget(percent / 100, true),
+              })),
+            },
+            {
+              label: '테마',
+              submenu: [
+                ['dark', '어둡게'],
+                ['light', '밝게'],
+                ['app', '앱 모양 따라가기'],
+              ].map(([value, label]) => ({
+                label,
+                type: 'radio',
+                checked: withDefaults(store.getSetting('preferences', {})).widgetTheme === value,
+                click: () => {
+                  store.updatePreferences({ widgetTheme: value });
+                  broadcast();
+                },
+              })),
+            },
+            {
+              label: '강조색',
+              submenu: [
+                ['mint', '민트'],
+                ['red', '빨강'],
+                ['blue', '파랑'],
+                ['yellow', '노랑'],
+                ['violet', '보라'],
+                ['mono', '흑백'],
+              ].map(([value, label]) => ({
+                label,
+                type: 'radio',
+                checked: withDefaults(store.getSetting('preferences', {})).widgetAccent === value,
+                click: () => {
+                  store.updatePreferences({ widgetAccent: value });
+                  broadcast();
+                },
+              })),
+            },
             { label: '미니 타이머 닫기', click: () => widget?.close() },
-          ]).popup({ window: widget });
+          ]);
           break;
         }
+        // The square switches project, the task's name another task of the same project.
+        case 'widget:projects':
+          popupWidgetMenu([
+            { label: widgetHint(), enabled: false },
+            { type: 'separator' },
+            ...widgetProjects(),
+          ]);
+          break;
+        case 'widget:tasks': {
+          const task = store.task(timer.snapshot()?.taskId || '');
+          const project = task && store.projects().find((item) => item.id === task.projectId);
+          popupWidgetMenu(
+            project
+              ? [
+                  { label: `${menuText(project.name)} · ${widgetHint()}`, enabled: false },
+                  { type: 'separator' },
+                  ...widgetTasks(project.id),
+                ]
+              : [
+                  { label: widgetHint(), enabled: false },
+                  { type: 'separator' },
+                  ...widgetProjects(),
+                ],
+          );
+          break;
+        }
+        case 'widget:start':
+          if (event.sender.id !== widget?.webContents.id && !testing) break;
+          result = widgetStart(text(p.taskId));
+          break;
+        case 'test:widget-menu':
+          if (!testing) throw new Error('지원하지 않는 요청이에요.');
+          return lastWidgetMenu;
         case 'main:show':
           showMain();
           break;
+        // Dragging the corner sends sizes as it goes and saves the last one.
+        case 'widget:scale':
+          if (event.sender.id !== widget?.webContents.id) break;
+          scaleWidget(Number(p.scale), !!p.save);
+          return null;
         case 'onboarding:done':
         case 'profile:update': {
           if (event.sender.id !== mainWindow?.webContents.id)
@@ -656,6 +859,7 @@ function setupIPC() {
           result = store.updatePreferences(p);
           extras.applyPrefs();
           applyAppearance();
+          if (p.widgetScale !== undefined) scaleWidget(result.widgetScale / 100, false);
           break;
         case 'apple:connect':
           result = await apple.connect();

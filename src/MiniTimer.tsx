@@ -13,6 +13,69 @@ type Props = {
 // One minute of tape, and how many minutes are kept either side of now.
 const CELL = 48,
   RANGE = 6;
+// The design's width. The window may be scaled from half to one and a half times it.
+const WIDTH = 440,
+  MIN = 0.5,
+  MAX = 1.5;
+const api = window.focusdesk;
+const scaleTo = (scale: number, save: boolean) =>
+  void api.command('widget:scale', { scale: Math.min(MAX, Math.max(MIN, scale)), save });
+
+/**
+ * The whole tape is drawn at the design's size and zoomed to fit the window, so every measure
+ * keeps its proportion at any size. The corner grip and Ctrl + wheel resize the window.
+ */
+function useScale() {
+  useLayoutEffect(() => {
+    const fit = () => {
+      document.documentElement.style.zoom = String(innerWidth / WIDTH);
+    };
+    fit();
+    addEventListener('resize', fit);
+    return () => removeEventListener('resize', fit);
+  }, []);
+  useEffect(() => {
+    const wheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      scaleTo(innerWidth / WIDTH + (event.deltaY < 0 ? 0.05 : -0.05), true);
+    };
+    addEventListener('wheel', wheel, { passive: false });
+    return () => removeEventListener('wheel', wheel);
+  }, []);
+}
+
+/** The bottom-right corner: drag it to resize the mini timer, keeping its shape. */
+function Grip() {
+  return (
+    <span
+      className="tape-grip"
+      title="끌어서 크기 조절 · Ctrl+휠로도 바꿀 수 있어요"
+      onPointerDown={(event) => {
+        event.preventDefault();
+        const grip = event.currentTarget,
+          from = event.screenX,
+          width = innerWidth;
+        grip.setPointerCapture(event.pointerId);
+        let frame = 0,
+          scale = width / WIDTH;
+        const move = (next: PointerEvent) => {
+          scale = (width + next.screenX - from) / WIDTH;
+          cancelAnimationFrame(frame);
+          frame = requestAnimationFrame(() => scaleTo(scale, false));
+        };
+        const end = () => {
+          cancelAnimationFrame(frame);
+          scaleTo(scale, true);
+          grip.removeEventListener('pointermove', move);
+        };
+        grip.addEventListener('pointermove', move);
+        grip.addEventListener('pointerup', end, { once: true });
+        grip.addEventListener('pointercancel', end, { once: true });
+      }}
+    />
+  );
+}
 
 /**
  * A ruler of minutes that drifts left under a fixed line: the minute passing the line is the one
@@ -80,6 +143,7 @@ function Tape({
 
 /** The small always-on-top window: the tape, three controls, and the task being timed. */
 export default function MiniTimer({ data, now, error, command, clearError }: Props) {
+  useScale();
   const timer = data.timer;
   const task = data.tasks.find((item) => item.id === timer?.taskId),
     project = data.projects.find((item) => item.id === task?.projectId);
@@ -99,13 +163,15 @@ export default function MiniTimer({ data, now, error, command, clearError }: Pro
   const label = rest
     ? `${rest.long ? '긴 휴식' : '휴식'} · ${Math.ceil(restLeft(now) / 60)}분 남음`
     : !timer
-      ? '업무 선택 · 메인 창 열기'
+      ? '업무 선택'
       : `${paused ? '일시정지' : timer.mode === 'pomo' ? `${Math.round(timer.targetSeconds / 60)}분 목표` : '경과'} · ${task?.title || '집중 중'}`;
   return (
     <div className="mini-timer-window">
       <div
         className="tape-timer"
         aria-label="미니 타이머"
+        data-theme={data.settings.widgetTheme}
+        data-accent={data.settings.widgetAccent}
         data-mode={timer?.mode || (rest ? 'rest' : 'ready')}
         data-status={timer?.status || (rest ? 'rest' : 'idle')}
       >
@@ -163,22 +229,38 @@ export default function MiniTimer({ data, now, error, command, clearError }: Pro
             )}
           </div>
         </div>
-        <button
-          className="tape-foot"
-          aria-label="메인 창 열기"
-          title={task ? `${task.title} · 메인 창 열기` : '업무 선택 · 메인 창 열기'}
-          onClick={() => command('main:show')}
-        >
-          <span
-            className="tape-category"
-            style={project?.color ? { background: project.color } : undefined}
-          />
-          <span className="tape-subject">{label}</span>
+        {/* The square switches project, the name another task of the same project; both start
+            timing right away. Going back to the main window is the first item under ···. */}
+        <div className="tape-foot">
+          <button
+            className="tape-project"
+            aria-label="프로젝트 바꾸기"
+            title={
+              project
+                ? `${project.isInbox ? '미분류' : project.name} · 프로젝트 바꾸기`
+                : '프로젝트 고르기'
+            }
+            onClick={() => command('widget:projects')}
+          >
+            <span
+              className="tape-category"
+              style={project?.color ? { background: project.color } : undefined}
+            />
+          </button>
+          <button
+            className="tape-subject"
+            aria-label={task ? `업무 바꾸기: ${task.title}` : '업무 고르기'}
+            title={task ? `${task.title} · 같은 프로젝트의 다른 업무로 바꾸기` : '업무 고르기'}
+            onClick={() => command(task ? 'widget:tasks' : 'widget:projects')}
+          >
+            {label}
+          </button>
           <span className="tape-today" title="오늘 실제 집중한 시간 · 일시정지 시간 제외">
             오늘 {hm(total)}
           </span>
-        </button>
+        </div>
         <span className="sr-only">{Math.floor(seconds / 60)}분 경과</span>
+        <Grip />
       </div>
     </div>
   );
