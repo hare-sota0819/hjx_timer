@@ -1047,6 +1047,10 @@ html:not([data-platform='darwin']) .titlebar {
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
 }
+/* In a narrow block the time and mode give way first, so the task's name stays readable. */
+.timeline-block .block-note {
+  flex-shrink: 100;
+}
 .block-length {
   flex: none;
   margin-left: auto;
@@ -3368,8 +3372,7 @@ html.widget #root {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  width: 440px;
-  height: 100%;
+  /* Width and height come from the window, in the design's measures (see MiniTimer). */
   padding: 18px 20px 16px;
   overflow: hidden;
   border: 1px solid var(--tape-border);
@@ -3467,11 +3470,34 @@ html.widget #root {
   align-items: center;
   gap: 16px;
 }
-.tape {
-  position: relative;
+.tape-area {
   flex: 1;
   min-width: 0;
-  height: 72px;
+}
+/* Square or tall: the tape across the top, as tall as the room allows, the buttons under it. */
+.tape-timer[data-layout='stack'] .tape-row {
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  min-height: 0;
+  gap: 14px;
+}
+.tape-timer[data-layout='stack'] .tape-area {
+  display: flex;
+  align-items: center;
+  min-height: 0;
+}
+.tape-timer[data-layout='stack'] .tape-buttons {
+  gap: 8px;
+}
+.tape-timer[data-layout='stack'] .tape-button {
+  flex: 1;
+}
+/* Everything on the tape is measured in --k: one at its first size, more in a big square. */
+.tape {
+  position: relative;
+  width: 100%;
+  height: calc(72px * var(--k, 1));
   overflow: hidden;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent);
   mask-image: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent);
@@ -3486,49 +3512,54 @@ html.widget #root {
 .tape-cell {
   position: absolute;
   top: 0;
-  width: 48px;
-  height: 72px;
+  width: calc(48px * var(--k, 1));
+  height: 100%;
 }
+/* --near is 1 on the line and falls to 0 a minute away, so a number brightens as it comes to
+   the line and fades as it moves on: one minute hands over to the next a little at a time. */
 .tape-label {
   position: absolute;
-  top: 4px;
+  top: calc(4px * var(--k, 1));
   left: 0;
   transform: translateX(-50%);
-  color: var(--tape-dim);
+  color: var(--tape-fg);
+  opacity: calc(0.3 + 0.7 * var(--near, 0));
   font:
-    300 26px/1.2 'Geist Mono',
+    300 calc(26px * var(--k, 1)) / 1.2 'Geist Mono',
     monospace;
   letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
 }
 .tape-tick {
   position: absolute;
-  bottom: 6px;
+  bottom: calc(6px * var(--k, 1));
   width: 1px;
   background: var(--tape-minor);
 }
 .tape-tick.major {
   left: 0;
-  height: 20px;
+  height: calc(20px * var(--k, 1));
   background: var(--tape-major);
 }
+/* The minute's mark takes the accent the same way its number brightens. */
+.tape-tick.major::after {
+  position: absolute;
+  inset: 0;
+  background: var(--tape-accent);
+  opacity: var(--near, 0);
+  content: '';
+}
 .tape-tick.q1 {
-  left: 12px;
-  height: 6px;
+  left: calc(12px * var(--k, 1));
+  height: calc(6px * var(--k, 1));
 }
 .tape-tick.q2 {
-  left: 24px;
-  height: 10px;
+  left: calc(24px * var(--k, 1));
+  height: calc(10px * var(--k, 1));
 }
 .tape-tick.q3 {
-  left: 36px;
-  height: 6px;
-}
-.tape-cell.now .tape-label {
-  color: var(--tape-fg);
-}
-.tape-cell.now .tape-tick.major {
-  background: var(--tape-accent);
+  left: calc(36px * var(--k, 1));
+  height: calc(6px * var(--k, 1));
 }
 .tape-line {
   position: absolute;
@@ -3652,31 +3683,64 @@ html.widget #root {
     monospace;
   white-space: nowrap;
 }
-.tape-grip {
+/* The window's frame: six screen pixels along every edge, a little more at the corners. */
+.tape-edge {
   position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 18px;
-  height: 18px;
-  cursor: nwse-resize;
+  z-index: 3;
   -webkit-app-region: no-drag;
 }
-/* Two short diagonal strokes in the corner, shown only when the pointer is over the timer. */
-.tape-grip::before {
-  position: absolute;
-  right: 4px;
-  bottom: 4px;
-  width: 8px;
-  height: 8px;
-  border-right: 1px solid var(--tape-major);
-  border-bottom: 1px solid var(--tape-major);
-  border-bottom-right-radius: 6px;
-  opacity: 0;
-  transition: opacity 0.15s;
-  content: '';
+.tape-edge.n,
+.tape-edge.s {
+  right: var(--corner);
+  left: var(--corner);
+  height: var(--edge);
+  cursor: ns-resize;
 }
-.tape-timer:hover .tape-grip::before {
-  opacity: 1;
+.tape-edge.e,
+.tape-edge.w {
+  top: var(--corner);
+  bottom: var(--corner);
+  width: var(--edge);
+  cursor: ew-resize;
+}
+.tape-edge.n {
+  top: 0;
+}
+.tape-edge.s {
+  bottom: 0;
+}
+.tape-edge.e {
+  right: 0;
+}
+.tape-edge.w {
+  left: 0;
+}
+.tape-edge.ne,
+.tape-edge.se,
+.tape-edge.sw,
+.tape-edge.nw {
+  width: var(--corner);
+  height: var(--corner);
+}
+.tape-edge.ne {
+  top: 0;
+  right: 0;
+  cursor: nesw-resize;
+}
+.tape-edge.sw {
+  bottom: 0;
+  left: 0;
+  cursor: nesw-resize;
+}
+.tape-edge.se {
+  right: 0;
+  bottom: 0;
+  cursor: nwse-resize;
+}
+.tape-edge.nw {
+  top: 0;
+  left: 0;
+  cursor: nwse-resize;
 }
 /* Settings: the accent colours to choose from. */
 .accent-options {

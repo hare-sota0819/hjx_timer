@@ -701,26 +701,42 @@ export function Timeline({ ctx }: { ctx: Ctx }) {
   const top = (minute: number) => ((minute - startHour * 60) / 60) * HOUR;
   const nowTop = top(nowMinute),
     showNow = isToday && nowMinute >= startHour * 60 && nowMinute <= endHour * 60;
+  // A block is never drawn shorter than one line, so a few-minute session takes more room than
+  // its time. Blocks share the width only where they meet on screen, and only with the blocks
+  // they meet: a crowded evening doesn't halve the morning.
+  const MIN_BLOCK = 20;
   const lane = (blocks: Block[], isPlan: boolean) => {
-    const sorted = [...blocks].sort((a, b) => a.start - b.start),
-      ends: number[] = [];
-    const placed = sorted.map((block) => {
-      let column = ends.findIndex((end) => end <= block.start);
-      if (column < 0) column = ends.length;
-      ends[column] = block.end;
-      return { block, column };
-    });
-    const columns = Math.max(1, ends.length);
-    return placed.map(({ block, column }) => (
+    const sorted = [...blocks].sort((a, b) => a.start - b.start || b.end - a.end);
+    const placed: { block: Block; y: number; height: number; column: number; group: number }[] = [];
+    const groups: number[] = [];
+    let bottoms: number[] = [],
+      groupBottom = -Infinity;
+    for (const block of sorted) {
+      const y = top(toMinute(block.start)),
+        height = Math.max(MIN_BLOCK, ((block.end - block.start) / 3600000) * HOUR);
+      // A block below everything drawn so far starts a new group with the full width.
+      if (y >= groupBottom) {
+        groups.push(0);
+        bottoms = [];
+        groupBottom = y + height;
+      } else groupBottom = Math.max(groupBottom, y + height);
+      let column = bottoms.findIndex((bottom) => bottom <= y);
+      if (column < 0) column = bottoms.length;
+      bottoms[column] = y + height;
+      const group = groups.length - 1;
+      groups[group] = Math.max(groups[group], column + 1);
+      placed.push({ block, y, height, column, group });
+    }
+    return placed.map(({ block, y, height, column, group }) => (
       <SessionBlock
         key={block.id}
         block={block}
         planned={isPlan}
         style={{
-          top: top(toMinute(block.start)),
-          height: Math.max(20, ((block.end - block.start) / 3600000) * HOUR),
-          left: `${(column / columns) * 100}%`,
-          width: `${100 / columns}%`,
+          top: y,
+          height,
+          left: `${(column / groups[group]) * 100}%`,
+          width: `${100 / groups[group]}%`,
         }}
         onClick={() => {
           if (block.plan) ctx.open({ type: 'planDetail', plan: block.plan });

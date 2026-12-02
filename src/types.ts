@@ -136,7 +136,6 @@ export type StudyPreferences = {
   projectSort: 'manual' | 'name' | 'created';
   listSort: 'manual' | 'due' | 'priority' | 'name' | 'recent';
   googlePlans: boolean;
-  widgetScale: number;
   widgetTheme: 'dark' | 'light' | 'app';
   widgetAccent: WidgetAccent;
 };
