@@ -15,5 +15,8 @@ playwright-report/
 *.pfx
 *.key
 credentials.json
+.google-client.json
+google-client.json
+client_secret*.json
 archive-focus-*.json
 hjxarchive-focus-*.json

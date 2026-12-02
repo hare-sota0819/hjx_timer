@@ -64,7 +64,7 @@ export function modeDefaults(mode: 'study' | 'work'): Patch {
     ? { useMode: 'work', taskSort: 'due' }
     : { useMode: 'study', taskSort: 'priority' };
 }
-function Toggle({
+export function Toggle({
   label,
   hint,
   checked,

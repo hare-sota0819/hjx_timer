@@ -54,7 +54,15 @@ export type TemplateSummary = {
   taskCount: number;
   stepCount: number;
 };
-export type Plan = { id: string; taskId: string; startAt: number; endAt: number };
+export type Plan = {
+  id: string;
+  taskId: string;
+  startAt: number;
+  endAt: number;
+  /** The Google Calendar event the plan was copied to, if any. */
+  googleEventId?: string;
+  googleCalendarId?: string;
+};
 export type Segment = { start: number; end: number };
 export type Session = {
   id: string;
@@ -91,6 +99,8 @@ export type CalendarEvent = {
   end: number;
   allDay: boolean;
   calendar: string;
+  /** Google events made from one of this app's time plans carry the plan's ID. */
+  planId?: string;
 };
 export type ReminderLink = { listId: string; projectId: string };
 // Study options. The main process fills in defaults, so these are always present in a snapshot.
@@ -125,6 +135,7 @@ export type StudyPreferences = {
   taskSort: 'recent' | 'priority' | 'due';
   projectSort: 'manual' | 'name' | 'created';
   listSort: 'manual' | 'due' | 'priority' | 'name' | 'recent';
+  googlePlans: boolean;
 };
 export type Preferences = StudyPreferences & {
   username?: string;
@@ -137,6 +148,11 @@ export type Preferences = StudyPreferences & {
   reminderListId: string;
   eventCalendarId: string;
   appleEnabled: boolean;
+  googleEnabled?: boolean;
+  /** The calendar whose events are shown. Empty: every calendar ticked in Google Calendar. */
+  googleCalendarId?: string;
+  /** The calendar time plans are copied to. Empty: the account's own. */
+  googlePlanCalendarId?: string;
 };
 export type Rest = {
   seconds: number;
@@ -170,6 +186,26 @@ export type Snapshot = {
     error: string | null;
     busy: boolean;
   };
+  google: {
+    /** An OAuth client is at hand, shipped with the build or typed into settings. */
+    available: boolean;
+    ownClient: boolean;
+    connected: boolean;
+    account: string;
+    calendars: {
+      id: string;
+      title: string;
+      writable: boolean;
+      primary: boolean;
+      selected: boolean;
+    }[];
+    events: CalendarEvent[];
+    lastSync: number | null;
+    error: string | null;
+    busy: boolean;
+    /** Waiting for the sign-in in the browser. */
+    waiting: boolean;
+  };
 };
 export type API = {
   platform: string;
@@ -184,6 +220,7 @@ declare global {
   }
 }
 
+export type SettingsPage = 'study' | 'detail' | 'apple' | 'google' | 'records';
 /** The window opened over the workspace, if any. */
 export type DialogState =
   | { type: 'task'; task?: Task; projectId?: string }
@@ -194,7 +231,7 @@ export type DialogState =
   | { type: 'editSession'; session: Session }
   | { type: 'deleteSession'; session: Session }
   | { type: 'goal' }
-  | { type: 'settings' }
+  | { type: 'settings'; page?: SettingsPage }
   | { type: 'profile' }
   | { type: 'guide' }
   | { type: 'schedule'; task: Task }

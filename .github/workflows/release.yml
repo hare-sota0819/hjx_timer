@@ -68,8 +68,13 @@ jobs:
       - name: Unit tests
         run: npm test
 
+      # The Google Calendar sign-in client comes from the repository's secrets. Without them the
+      # app is built all the same, and its settings take a client by hand.
       - name: Package
         run: npm run package:win
+        env:
+          ARCHIVE_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          ARCHIVE_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
 
       - name: Use a desktop-sized display
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
@@ -87,7 +92,7 @@ jobs:
           retention-days: 7
 
   macos:
-    name: macOS arm64
+    name: macOS (Apple Silicon and Intel)
     needs: version
     if: needs.version.outputs.release == 'true'
     runs-on: macos-latest
@@ -108,13 +113,24 @@ jobs:
       # Builds the EventKit bridge, signs the app ad hoc and verifies the
       # signatures and entitlements. The desktop tests are not run here: they
       # have never been tried on a hosted Mac.
-      - name: Package
+      - name: Package (Apple Silicon)
         run: npm run package
+        env:
+          ARCHIVE_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          ARCHIVE_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+
+      - name: Package (Intel)
+        run: npm run package:mac-intel
+        env:
+          ARCHIVE_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          ARCHIVE_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
 
       - uses: actions/upload-artifact@v7
         with:
           name: macos
-          path: release/archive-v${{ needs.version.outputs.version }}-mac-arm64.zip
+          path: |
+            release/archive-v${{ needs.version.outputs.version }}-mac-arm64.zip
+            release/archive-v${{ needs.version.outputs.version }}-mac-x64.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -147,10 +163,12 @@ jobs:
             echo "**Windows 10(1803 이상)·11 x64** — \`archive-v$VERSION-win-x64.zip\`의 압축을 풀고 \`archive-win32-x64\\archive.exe\`를 실행합니다. 서명하지 않은 빌드라 첫 실행 때 **Windows의 PC 보호** 화면이 나오면 **추가 정보 → 실행**을 누릅니다."
             echo
             if [ "$MACOS_RESULT" = success ]; then
-              echo "**macOS 14 이상 · Apple Silicon** — \`archive-v$VERSION-mac-arm64.zip\`의 압축을 풀고 \`archive.app\`을 응용 프로그램 폴더로 옮겨 실행합니다. 공증하지 않은 빌드라 첫 실행 때 **시스템 설정 → 개인정보 보호 및 보안 → 확인 없이 열기**가 필요할 수 있습니다."
+              echo "**macOS 14 이상** — Apple Silicon(M1 이후)은 \`archive-v$VERSION-mac-arm64.zip\`, 인텔 Mac은 \`archive-v$VERSION-mac-x64.zip\`의 압축을 풀고 \`archive.app\`을 응용 프로그램 폴더로 옮겨 실행합니다. 공증하지 않은 빌드라 처음 열 때 막히면 **시스템 설정 → 개인정보 보호 및 보안** 맨 아래에서 archive를 열도록 허용합니다."
             else
               echo "macOS 빌드는 이번 릴리스에 포함되지 않았습니다(빌드 실패)."
             fi
+            echo
+            echo "첫 실행 때 Mac은 Apple 캘린더, Windows는 Google 캘린더 연결 여부를 묻습니다. Google 캘린더는 두 운영체제 모두 설정에서 연결할 수 있습니다."
             echo
             echo "기록은 앱 폴더가 아니라 사용자 데이터 폴더에 있어서, 새 버전을 실행해도 그대로 이어집니다."
           } > notes.md

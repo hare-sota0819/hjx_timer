@@ -1,9 +1,9 @@
 {
   "name": "archive",
   "productName": "archive",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "private": true,
-  "description": "A local-first desktop workspace for projects and focus sessions, with Apple reminders on macOS.",
+  "description": "A local-first desktop workspace for projects and focus sessions, with Apple reminders on macOS and Google Calendar everywhere.",
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "node scripts/dev.mjs",
@@ -16,6 +16,7 @@
     "format:check": "prettier --check .",
     "package": "npm run build && npm run build:native && node scripts/package.mjs",
     "package:win": "npm run build && node scripts/ensure-electron.mjs --target=win32-x64 && node scripts/package.mjs --target=win32-x64",
+    "package:mac-intel": "npm run build && npm run build:native && node scripts/ensure-electron.mjs --target=darwin-x64 && node scripts/package.mjs --target=darwin-x64",
     "icon:win": "node scripts/icon-win.mjs",
     "predev": "node scripts/ensure-electron.mjs",
     "prestart": "node scripts/ensure-electron.mjs",

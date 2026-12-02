@@ -13,6 +13,7 @@ const {
   globalShortcut,
   clipboard,
   nativeTheme,
+  safeStorage,
 } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -20,6 +21,7 @@ const { randomUUID } = require('node:crypto');
 const { Store } = require('./store.cjs');
 const { Timer } = require('./timer.cjs');
 const { AppleBridge } = require('./apple.cjs');
+const { GoogleCalendar } = require('./google.cjs');
 const {
   exportRecords,
   previewRecords,
@@ -47,6 +49,7 @@ const appleOn = () => isMac && !!store.getSetting('preferences', {}).appleEnable
 let store,
   timer,
   apple,
+  google,
   extras,
   mainWindow,
   widget,
@@ -69,6 +72,18 @@ else {
       fs.mkdirSync(app.getPath('userData'), { recursive: true });
       store = new Store(path.join(app.getPath('userData'), 'focusdesk.sqlite'));
       apple = new AppleBridge(store, app.getAppPath());
+      google = new GoogleCalendar(store, {
+        userData: app.getPath('userData'),
+        appPath: app.getAppPath(),
+        safeStorage,
+        testing,
+        onChange: () => broadcast(),
+        // Tests have no browser: they follow Google's redirect back to the app themselves.
+        open: (url) =>
+          testing && process.env.ARCHIVE_GOOGLE_BASE
+            ? fetch(url).then(() => undefined)
+            : shell.openExternal(url),
+      });
       timer = new Timer(store, {
         onChange: broadcast,
         overtime: () => !!extras?.prefs().overtime,
@@ -119,6 +134,7 @@ else {
           .sync()
           .then(broadcast)
           .catch(() => broadcast());
+      syncGoogle(true);
       if (timer.state?.recovered) notice('앱이 종료되기 전 세션을 일시정지 상태로 복구했어요.');
       tickHandle = setInterval(() => {
         timer.tick();
@@ -132,6 +148,7 @@ else {
             .sync()
             .then(broadcast)
             .catch(() => broadcast());
+        syncGoogle();
       }, 60000);
       powerMonitor.on('suspend', () => {
         timer.pause();
@@ -176,8 +193,17 @@ function snapshot() {
     ...(extras ? extras.snapshot() : {}),
     timer: timer.snapshot(),
     apple: { ...apple.state, busy: apple.busy },
+    google: google.publicState(),
     widgetVisible: !!widget && !widget.isDestroyed() && widget.isVisible(),
   };
+}
+// Google Calendar is read every five minutes, and at once after a change made in the app.
+function syncGoogle(force = false, minAge) {
+  if (google?.enabled())
+    google
+      .sync({ force, minAge })
+      .then(broadcast)
+      .catch(() => broadcast());
 }
 function broadcast() {
   if (!store || !timer) return;
@@ -296,6 +322,8 @@ function createMain() {
     if (!startHidden) mainWindow.show();
     startHidden = false;
   });
+  // Coming back to the app after a minute or more brings Google Calendar up to date.
+  mainWindow.on('focus', () => syncGoogle(false, 60000));
   mainWindow.on('close', (event) => {
     if (!mainWindow.isMinimized()) store.setSetting('windowBounds', mainWindow.getNormalBounds());
     if (!quitting) {
@@ -626,6 +654,57 @@ function setupIPC() {
         case 'apple:connect':
           result = await apple.connect();
           break;
+        case 'google:connect': {
+          if (event.sender.id !== mainWindow?.webContents.id)
+            throw new Error('메인 앱에서 Google 캘린더를 연결해 주세요.');
+          result = await google.connect();
+          store.updatePreferences({ googleEnabled: true });
+          showMain();
+          syncGoogle(true);
+          break;
+        }
+        case 'google:cancel':
+          google.cancel();
+          break;
+        case 'google:sync':
+          result = await google.sync({ force: true });
+          break;
+        case 'google:disconnect':
+          store.updatePreferences({ googleEnabled: false });
+          result = await google.disconnect();
+          break;
+        case 'google:client': {
+          if (event.sender.id !== mainWindow?.webContents.id)
+            throw new Error('메인 앱에서 연결 정보를 넣어 주세요.');
+          result = google.setClient(p);
+          break;
+        }
+        case 'plan:add': {
+          const plan = (await extras.command('plan:add', p)).result;
+          result = plan;
+          // The plan is kept even when Google is out of reach; the renderer says so.
+          if (p.google && google.enabled())
+            try {
+              result = store.linkPlan(plan.id, await google.addPlan(plan, store.task(plan.taskId)));
+              syncGoogle(true);
+            } catch (error) {
+              result = { ...plan, googleError: error.message };
+            }
+          break;
+        }
+        case 'plan:delete': {
+          const plan = store.plan(String(p.id || ''));
+          await extras.command('plan:delete', p);
+          result = null;
+          if (plan?.googleEventId && google.enabled())
+            try {
+              await google.deletePlan(plan);
+              syncGoogle(true);
+            } catch (error) {
+              result = { googleError: error.message };
+            }
+          break;
+        }
         case 'apple:sync':
           result = await apple.sync();
           break;

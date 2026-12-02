@@ -2593,6 +2593,67 @@ h1 .date-field-wrap {
 .reminder-project-links {
   margin-top: 16px;
 }
+/* Google Calendar: the account in use, and the wait for the browser's sign-in. */
+.google-account {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  font-size: 12.5px;
+}
+.google-account span {
+  color: var(--muted);
+}
+.google-account b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: text;
+}
+.google-waiting {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px dashed var(--text);
+  font-size: 12.5px;
+}
+.google-waiting small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.google-waiting .secondary {
+  flex: none;
+}
+.google-client .form-hint {
+  margin-top: 10px;
+}
+.welcome-calendar {
+  display: flex;
+  margin-top: 22px;
+}
+.welcome-calendar > .primary {
+  height: 40px;
+  padding: 0 18px;
+}
+.welcome-connected {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--text);
+}
+.welcome-connected span {
+  color: var(--muted);
+  font-size: 12.5px;
+  user-select: text;
+}
 .reminder-project-links .section-header {
   margin-top: 0;
   justify-content: space-between;

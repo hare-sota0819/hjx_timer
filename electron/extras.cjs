@@ -267,6 +267,7 @@ function createExtras({
           timer.setStep(result.activeStep);
         return { result };
       }
+      // The app's main process answers these itself first, to copy plans into Google Calendar.
       case 'plan:add':
         return {
           result: store.addPlan({

@@ -3,6 +3,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const { Store } = require('../electron/store.cjs');
+const { startFakeGoogle, SCOPES } = require('./fake-google.cjs');
 // Apple Reminders/Calendar and their settings exist only in the macOS build.
 const isMac = process.platform === 'darwin';
 const settingsName = isMac ? '설정 및 연동' : '설정';
@@ -1833,6 +1834,272 @@ test('the timer heading moves on to another task: same project, another project,
     await panel.getByRole('button', { name: '세션 종료', exact: true }).click();
     await win.screenshot({ path: 'test-results/archive-switch.png' });
     expect(errors).toEqual([]);
+  } finally {
+    await launched.close();
+  }
+});
+
+test('Google Calendar: first run offers it, events join the plan lane, plans are copied and removed, and signing out revokes access', async () => {
+  test.skip(isMac, 'A Mac offers Apple’s calendar on the first run instead.');
+  const day = new Date();
+  const at = (hour, minute = 0) =>
+    new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute).toISOString();
+  const date = (offset) => {
+    const value = new Date(day.getFullYear(), day.getMonth(), day.getDate() + offset);
+    return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
+  };
+  const me = 'me@example.com',
+    study = 'study@group.calendar.google.com',
+    holidays = 'ko.south_korea#holiday@group.v.calendar.google.com';
+  const google = await startFakeGoogle({
+    calendars: [
+      { id: me, summary: me, primary: true, accessRole: 'owner', selected: true },
+      { id: study, summary: '스터디', accessRole: 'writer', selected: true },
+      // Unticked in Google Calendar: not shown unless chosen.
+      { id: holidays, summary: '대한민국의 휴일', accessRole: 'reader', selected: false },
+    ],
+    events: {
+      [me]: [
+        { id: 'e1', summary: '화학 실험', start: { dateTime: at(10) }, end: { dateTime: at(11) } },
+        { id: 'e2', summary: '기말 주간', start: { date: date(0) }, end: { date: date(1) } },
+        {
+          id: 'e3',
+          summary: '취소된 약속',
+          status: 'cancelled',
+          start: { dateTime: at(12) },
+          end: { dateTime: at(13) },
+        },
+        {
+          id: 'e4',
+          summary: '거절한 회의',
+          start: { dateTime: at(15) },
+          end: { dateTime: at(16) },
+          attendees: [{ email: me, self: true, responseStatus: 'declined' }],
+        },
+      ],
+      [study]: [
+        {
+          id: 's1',
+          summary: '스터디 모임',
+          start: { dateTime: at(14) },
+          end: { dateTime: at(15) },
+        },
+      ],
+      [holidays]: [
+        { id: 'h1', summary: '숨은 휴일', start: { dateTime: at(9) }, end: { dateTime: at(10) } },
+      ],
+    },
+  });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-google-'));
+  const launch = () =>
+    electron.launch({
+      args: [path.resolve('.')],
+      env: { ...process.env, FOCUSDESK_TEST: '1', FOCUSDESK_DATA_DIR: dir, ...google.env },
+    });
+  let launched = await launch();
+  try {
+    let win = await launched.firstWindow();
+    await win.waitForLoadState('domcontentloaded');
+    const errors = [];
+    win.on('pageerror', (error) => errors.push(error.message));
+    await launched.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setSize(1280, 820),
+    );
+    const snapshot = () => win.evaluate(() => window.focusdesk.command('snapshot'));
+    const next = () => win.getByRole('button', { name: '다음', exact: true }).click();
+
+    // The first run asks about Google Calendar after the goal, and signs in from there.
+    await win.getByLabel('사용자 명', { exact: true }).fill('구글');
+    await next();
+    await win
+      .getByRole('group', { name: '사용 방식' })
+      .getByRole('button', { name: /^공부/ })
+      .click();
+    await next();
+    await win.getByRole('button', { name: '나중에 설정', exact: true }).click();
+    await expect(win.getByRole('heading', { name: 'Google 캘린더를 연결할까요?' })).toBeVisible();
+    await expect(win.getByRole('list', { name: '첫 실행 설정 단계' })).toContainText('캘린더 연결');
+    await expect(win.getByRole('button', { name: '나중에 연결', exact: true })).toBeVisible();
+    await win.getByRole('button', { name: 'Google 계정으로 연결', exact: true }).click();
+    await expect(win.locator('.welcome-connected')).toContainText('연결했어요.');
+    await expect(win.locator('.welcome-connected')).toContainText(me);
+    await expect(win.getByRole('button', { name: '나중에 연결', exact: true })).toBeHidden();
+    await win.screenshot({ path: 'test-results/archive-google-onboarding.png' });
+    expect(google.state.grants).toEqual(['authorization_code']);
+    let state = await snapshot();
+    expect(state.settings.googleEnabled).toBe(true);
+    expect(state.google).toMatchObject({ connected: true, account: me, waiting: false });
+    // On to the three guide pages, then into the workspace.
+    for (let page = 0; page < 4; page++)
+      await win
+        .getByRole('button', { name: page === 3 ? '내 작업공간 열기' : '다음', exact: true })
+        .click();
+
+    // The events of the calendars ticked in Google Calendar join the plan lane; cancelled events,
+    // declined invitations and unticked calendars stay out.
+    const lane = win.locator('.planned-lane');
+    await expect(lane).toContainText('화학 실험');
+    await expect(lane).toContainText('스터디 모임');
+    await expect(win.locator('.timeline-allday')).toContainText('기말 주간');
+    for (const hidden of ['취소된 약속', '거절한 회의', '숨은 휴일'])
+      await expect(lane).not.toContainText(hidden);
+    await expect(win.locator('.timeline-columns-heading')).toContainText('계획 · 캘린더');
+    await expect(win.locator('.connection-status')).toHaveText(/^동기화 \d\d:\d\d$/);
+    // The sign-in is kept on disk, never in the clear inside the database.
+    expect(fs.existsSync(path.join(dir, 'google-token.bin'))).toBe(true);
+    expect(fs.readFileSync(path.join(dir, 'focusdesk.sqlite')).includes('r-')).toBe(false);
+
+    // A time plan is copied into Google Calendar, drawn once, and deleted from both places.
+    const project = await win.evaluate(() =>
+      window.focusdesk.command('project:add', { name: '화학' }),
+    );
+    await win.evaluate(
+      (projectId) =>
+        window.focusdesk.command('task:add', {
+          projectId,
+          title: '19장 문제',
+          notes: '',
+          tags: [],
+        }),
+      project.id,
+    );
+    await win.getByRole('button', { name: '시간 계획', exact: true }).click();
+    let planning = win.getByRole('dialog', { name: '시간 계획 추가' });
+    await expect(planning.getByLabel('Google 캘린더에도 넣기')).toBeChecked();
+    await planning.getByRole('button', { name: '계획 저장' }).click();
+    await expect(win.locator('.toast')).toContainText('Google 캘린더에도 넣었어요');
+    state = await snapshot();
+    expect(state.plans).toHaveLength(1);
+    expect(google.state.created).toHaveLength(1);
+    const copy = google.state.created[0];
+    expect(copy.calendarId).toBe(me);
+    expect(copy.event).toMatchObject({
+      summary: '19장 문제',
+      extendedProperties: { private: { archivePlanId: state.plans[0].id } },
+      start: { dateTime: new Date(state.plans[0].startAt).toISOString() },
+      end: { dateTime: new Date(state.plans[0].endAt).toISOString() },
+    });
+    expect(state.plans[0].googleEventId).toBe(copy.event.id);
+    await expect
+      .poll(async () =>
+        (await snapshot()).google.events.some((e) => e.planId === state.plans[0].id),
+      )
+      .toBe(true);
+    await expect(lane.locator('.timeline-block', { hasText: '19장 문제' })).toHaveCount(1);
+    await lane.locator('.timeline-block', { hasText: '19장 문제' }).click();
+    const detail = win.getByRole('dialog', { name: '시간 계획', exact: true });
+    await expect(detail).toContainText('Google 캘린더에도 넣은 계획이에요.');
+    await detail.getByRole('button', { name: '계획 삭제' }).click();
+    await expect(win.locator('.toast')).toContainText('시간 계획을 삭제했어요.');
+    expect(google.state.deleted.map((event) => event.id)).toEqual([copy.event.id]);
+    expect((await snapshot()).plans).toEqual([]);
+    await expect(lane.locator('.timeline-block', { hasText: '19장 문제' })).toHaveCount(0);
+    // Unticked, the plan stays in the app only.
+    await win.getByRole('button', { name: '시간 계획', exact: true }).click();
+    planning = win.getByRole('dialog', { name: '시간 계획 추가' });
+    await planning.getByLabel('Google 캘린더에도 넣기').uncheck();
+    await planning.getByRole('button', { name: '계획 저장' }).click();
+    await expect(win.locator('.toast')).toHaveText(/시간 계획을 추가했어요\.$/);
+    expect(google.state.created).toHaveLength(1);
+
+    // Settings choose one calendar to show instead of every ticked one.
+    await win.getByRole('button', { name: settingsName, exact: true }).click();
+    let settings = win.getByRole('dialog', { name: settingsName });
+    await settings.getByRole('button', { name: 'Google 캘린더', exact: true }).click();
+    await expect(settings.locator('.status-pill')).toHaveText('연결됨');
+    await expect(settings.locator('.google-account')).toContainText(me);
+    await expect(settings.getByLabel('보여 줄 캘린더').locator('option')).toHaveText([
+      'Google 캘린더에서 표시 중인 캘린더 전체',
+      me,
+      '스터디',
+      '대한민국의 휴일',
+    ]);
+    // Only calendars that can be written to take plans.
+    await expect(settings.getByLabel('시간 계획을 넣을 캘린더').locator('option')).toHaveText([
+      `기본 캘린더 (${me})`,
+      '스터디',
+    ]);
+    await settings.getByLabel('보여 줄 캘린더').selectOption(study);
+    await settings.getByRole('button', { name: '저장하고 동기화' }).click();
+    await expect(settings.locator('.settings-message')).toContainText('동기화했어요');
+    await win.screenshot({ path: 'test-results/archive-google-settings.png' });
+    await settings.getByRole('button', { name: '닫기' }).click();
+    await expect(lane).toContainText('스터디 모임');
+    await expect(lane).not.toContainText('화학 실험');
+
+    // The sign-in survives a restart: the app asks Google for a fresh access token.
+    await launched.close();
+    launched = await launch();
+    win = await launched.firstWindow();
+    await win.waitForLoadState('domcontentloaded');
+    await expect(win.locator('.planned-lane')).toContainText('스터디 모임');
+    expect(google.state.grants).toContain('refresh_token');
+
+    // Signing out tells Google to forget the app and removes the sign-in from this computer.
+    await win.getByRole('button', { name: settingsName, exact: true }).click();
+    settings = win.getByRole('dialog', { name: settingsName });
+    await settings.getByRole('button', { name: 'Google 캘린더', exact: true }).click();
+    await settings.getByRole('button', { name: '연결 해제' }).click();
+    await expect(settings.locator('.status-pill')).toHaveText('미연결');
+    expect(google.state.revoked).toHaveLength(1);
+    expect(fs.existsSync(path.join(dir, 'google-token.bin'))).toBe(false);
+    await settings.getByRole('button', { name: '닫기' }).click();
+    await expect(win.locator('.planned-lane')).not.toContainText('스터디 모임');
+    await expect(win.locator('.connection-status')).toHaveCount(0);
+    // With the lane empty again it says how to bring the calendar back.
+    for (const plan of (await snapshot()).plans)
+      await win.evaluate((id) => window.focusdesk.command('plan:delete', { id }), plan.id);
+    const prompt = win.getByRole('button', {
+      name: 'Google 캘린더를 연결하면 예정된 일정이 여기에 보여요.',
+    });
+    await expect(prompt).toBeVisible();
+
+    // Google lets the user untick a permission; the app says what it needs instead of half-working.
+    google.state.granted = SCOPES[1];
+    await prompt.click();
+    settings = win.getByRole('dialog', { name: settingsName });
+    await settings.getByRole('button', { name: 'Google 계정 연결' }).click();
+    await expect(settings.locator('.settings-message')).toContainText('모두 허용해야 연결돼요');
+    await expect(settings.locator('.status-pill')).toHaveText('미연결');
+    google.state.granted = SCOPES.join(' ');
+    await settings.getByRole('button', { name: 'Google 계정 연결' }).click();
+    await expect(settings.locator('.status-pill')).toHaveText('연결됨');
+    expect(errors).toEqual([]);
+  } finally {
+    await launched.close();
+    await google.close();
+  }
+});
+
+test('a build without Google sign-in details takes them in settings', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-google-client-'));
+  testWorkspace(dir);
+  const launched = await electron.launch({
+    args: [path.resolve('.')],
+    env: { ...process.env, FOCUSDESK_TEST: '1', FOCUSDESK_DATA_DIR: dir },
+  });
+  try {
+    const win = await launched.firstWindow();
+    await win.waitForLoadState('domcontentloaded');
+    await win.getByRole('button', { name: settingsName, exact: true }).click();
+    const settings = win.getByRole('dialog', { name: settingsName });
+    await settings.getByRole('button', { name: 'Google 캘린더', exact: true }).click();
+    await expect(settings).toContainText('이 빌드에는 Google 연결 정보가 들어 있지 않아요.');
+    await settings.getByLabel('클라이언트 ID').fill('not-a-client');
+    await settings.getByRole('button', { name: '연결 정보 저장' }).click();
+    await expect(settings.locator('.settings-message')).toContainText('apps.googleusercontent.com');
+    await settings.getByLabel('클라이언트 ID').fill('123-abc.apps.googleusercontent.com');
+    await settings.getByLabel('클라이언트 보안 비밀번호').fill('GOCSPX-test');
+    await settings.getByRole('button', { name: '연결 정보 저장' }).click();
+    await expect(settings.getByRole('button', { name: 'Google 계정 연결' })).toBeVisible();
+    await expect(settings).toContainText('직접 넣은 연결 정보를 쓰고 있어요.');
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'google-client.json'), 'utf8'))).toEqual({
+      clientId: '123-abc.apps.googleusercontent.com',
+      clientSecret: 'GOCSPX-test',
+    });
+    await settings.getByRole('button', { name: '연결 정보 지우기' }).click();
+    await expect(settings.getByLabel('클라이언트 ID')).toBeVisible();
+    expect(fs.existsSync(path.join(dir, 'google-client.json'))).toBe(false);
   } finally {
     await launched.close();
   }
