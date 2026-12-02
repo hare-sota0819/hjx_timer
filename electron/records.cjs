@@ -75,7 +75,10 @@ function validateRecords(doc) {
       s.targetSeconds < 0 ||
       !Array.isArray(s.segments) ||
       !s.segments.length ||
-      s.segments.length > 10000
+      s.segments.length > 10000 ||
+      // Files from before sessions could name a step have neither field.
+      (s.stepId !== undefined && !string(s.stepId, 100, true)) ||
+      (s.stepTitle !== undefined && !string(s.stepTitle, 500, true))
     )
       fail();
     if (s.mode === 'pomo' ? s.targetSeconds < 60 || s.targetSeconds > 14400 : s.targetSeconds !== 0)
@@ -256,7 +259,7 @@ function importRecords(store, input, mappings) {
             project = { ...source };
             store.db
               .prepare(
-                'INSERT INTO projects(id,name,color,createdAt,archived,mark) VALUES(?,?,?,?,?,?)',
+                'INSERT INTO projects(id,name,color,createdAt,archived,mark,position) VALUES(?,?,?,?,?,?,?)',
               )
               .run(
                 project.id,
@@ -265,6 +268,7 @@ function importRecords(store, input, mappings) {
                 project.createdAt,
                 +project.archived,
                 typeof project.mark === 'string' ? project.mark : '',
+                store.nextProjectPosition(),
               );
             newProjects.set(source.id, project);
             stats.createdProjects++;
@@ -273,7 +277,7 @@ function importRecords(store, input, mappings) {
           // New record-only tasks never become outbound Apple reminders.
           store.db
             .prepare(
-              'INSERT INTO tasks(id,projectId,title,notes,tags,dueDate,completed,archived,updatedAt,createdDate,completedAt) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+              'INSERT INTO tasks(id,projectId,title,notes,tags,dueDate,completed,archived,updatedAt,createdDate,completedAt,position) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
             )
             .run(
               task.id,
@@ -287,6 +291,7 @@ function importRecords(store, input, mappings) {
               Date.now(),
               task.createdDate,
               task.completedAt,
+              store.nextTaskPosition(project.id),
             );
           targetId = task.id;
           stats.createdTasks++;

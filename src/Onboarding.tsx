@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Preferences } from './types';
+import { PeriodField } from './DateField';
 import { errors, dayKey, goalCountdown } from './utils';
 import { GuidePage, guidePages } from './UsageGuide';
 
@@ -7,6 +8,7 @@ export type WelcomeProfile = {
   username: string;
   goalName: string;
   goalDate: string;
+  goalEndDate: string;
   useMode: 'study' | 'work';
 };
 const steps = [
@@ -29,6 +31,7 @@ export default function Onboarding({
     [username, setUsername] = useState(preferences.username || ''),
     [goalName, setGoalName] = useState(preferences.goalName || ''),
     [goalDate, setGoalDate] = useState(preferences.goalDate || ''),
+    [goalEnd, setGoalEnd] = useState(preferences.goalEndDate || ''),
     [useMode, setUseMode] = useState<'' | 'study' | 'work'>(preferences.useMode);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
@@ -52,7 +55,13 @@ export default function Onboarding({
     saving.current = true;
     setBusy(true);
     try {
-      await onFinish({ username: name, goalName: goalName.trim(), goalDate, useMode });
+      await onFinish({
+        username: name,
+        goalName: goalName.trim(),
+        goalDate,
+        goalEndDate: goalDate ? goalEnd : '',
+        useMode,
+      });
     } catch (error) {
       setError(errors(error));
     } finally {
@@ -163,21 +172,25 @@ export default function Onboarding({
                     onChange={(event) => setGoalName(event.target.value)}
                   />
                 </label>
-                <label className="field">
+                <div className="field">
                   <span>
-                    목표 날짜 <small>선택</small>
+                    목표 날짜 <small>선택 · 며칠에 걸친 목표는 끝나는 날도</small>
                   </span>
-                  <input
-                    type="date"
-                    required={!!goalName.trim()}
-                    value={goalDate}
-                    onChange={(event) => setGoalDate(event.target.value)}
+                  <PeriodField
+                    label="목표 날짜"
+                    period={{ start: goalDate, end: goalEnd }}
+                    primary="start"
+                    names={{ start: '목표일', end: '끝나는 날' }}
+                    onChange={(period) => {
+                      setGoalDate(period.start);
+                      setGoalEnd(period.end);
+                    }}
                   />
-                </label>
+                </div>
                 {goalName.trim() && goalDate && (
                   <div className="goal-preview">
                     <strong>{goalName.trim()}</strong>
-                    <b>{goalCountdown(goalDate, dayKey(new Date()))}</b>
+                    <b>{goalCountdown(goalDate, dayKey(new Date()), goalEnd)}</b>
                   </div>
                 )}
                 {!goalValid && (
@@ -218,6 +231,7 @@ export default function Onboarding({
                   onClick={() => {
                     setGoalName('');
                     setGoalDate('');
+                    setGoalEnd('');
                     setStep(3);
                   }}
                 >

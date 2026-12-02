@@ -1,6 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { type FormEvent, useState } from 'react';
 import type { Snapshot, Task } from './types';
 import { isMac } from './platform';
+import { PeriodField } from './DateField';
+import StepsEditor, { type StepDraft } from './StepsEditor';
+import { useDraft } from './draft';
 import { Modal, PRIORITIES, Segmented } from './ui';
 import { errors } from './utils';
 
@@ -10,6 +13,7 @@ export type TaskFields = {
   notes: string;
   tags: string[];
   dueDate: string;
+  startDate: string;
   priority: number;
 };
 /** What is saved after the task itself: its amount, review count, stuck flag and steps. */
@@ -18,8 +22,22 @@ export type TaskProgress = {
   progressTotal: number;
   reviewCount: number;
   stuck: boolean;
-  addSteps: string[];
-  removeSteps: string[];
+  /** The whole list as written. A step that keeps its id keeps its tick. */
+  steps: { id?: string; title: string }[];
+};
+type Form = {
+  title: string;
+  project: string;
+  notes: string;
+  tags: string;
+  due: string;
+  start: string;
+  priority: number;
+  done: string;
+  total: string;
+  review: number;
+  stuck: boolean;
+  steps: StepDraft[];
 };
 
 export default function TaskDialog({
@@ -27,6 +45,7 @@ export default function TaskDialog({
   projectId,
   data,
   close,
+  notify,
   onSave,
   onArchive,
   busy,
@@ -35,89 +54,100 @@ export default function TaskDialog({
   projectId?: string;
   data: Snapshot;
   close: () => void;
-  onSave: (fields: TaskFields, progress: TaskProgress) => Promise<void>;
+  notify: (message: string) => void;
+  /** Resolves to whether the task was saved. */
+  onSave: (fields: TaskFields, progress: TaskProgress) => Promise<boolean>;
   onArchive: () => Promise<void>;
   busy: boolean;
 }) {
   const study = data.settings.useMode !== 'work';
-  const [title, setTitle] = useState(task?.title || ''),
-    [project, setProject] = useState(
+  const draft = useDraft<Form>(task ? `task:${task.id}` : 'task:new', {
+    title: task?.title || '',
+    project:
       task?.projectId ||
-        projectId ||
-        data.projects.find((p) => !p.archived && !p.isInbox)?.id ||
-        '',
-    ),
-    [notes, setNotes] = useState(task?.notes || ''),
-    [tags, setTags] = useState(task?.tags.join(', ') || ''),
-    [due, setDue] = useState(task?.dueDate || ''),
-    [priority, setPriority] = useState(task?.priority ?? 1),
-    [done, setDone] = useState(String(task?.progressDone || '')),
-    [total, setTotal] = useState(String(task?.progressTotal || '')),
-    [review, setReview] = useState(task?.reviewCount || 0),
-    [stuck, setStuck] = useState(task?.stuck || false),
+      projectId ||
+      data.projects.find((p) => !p.archived && !p.isInbox)?.id ||
+      '',
+    notes: task?.notes || '',
+    tags: task?.tags.join(', ') || '',
+    due: task?.dueDate || '',
+    start: task?.startDate || '',
+    priority: task?.priority ?? 1,
+    done: String(task?.progressDone || ''),
+    total: String(task?.progressTotal || ''),
+    review: task?.reviewCount || 0,
+    stuck: task?.stuck || false,
     // Steps already saved keep their id; the ones typed here get one when the task is saved.
-    [steps, setSteps] = useState<{ id?: string; title: string; done: boolean }[]>(
-      task?.steps || [],
-    ),
-    [stepTitle, setStepTitle] = useState(''),
-    [error, setError] = useState('');
-  const addStep = () => {
-    const text = stepTitle.trim();
-    if (!text || steps.length >= 30) return;
-    setSteps([...steps, { title: text, done: false }]);
-    setStepTitle('');
+    steps: (task?.steps || []).map(({ id, title, done }) => ({ id, title, done })),
+  });
+  const form = draft.value,
+    set = draft.set;
+  const [error, setError] = useState('');
+  // Closing without saving keeps what was typed; the next time this window opens it is back.
+  const leave = () => {
+    if (draft.dirty) notify('쓰던 내용은 보관해 뒀어요. 다시 열면 이어서 쓸 수 있어요.');
+    close();
   };
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const amount = Math.min(100000, Number(total) || 0);
-    const pending = stepTitle.trim();
-    void onSave(
+    const amount = Math.min(100000, Number(form.total) || 0);
+    const saved = await onSave(
       {
-        title,
-        projectId: project,
-        notes,
-        tags: tags
+        title: form.title,
+        projectId: form.project,
+        notes: form.notes,
+        tags: form.tags
           .split(',')
           .map((t) => t.trim().replace(/^#/, ''))
           .filter(Boolean),
-        dueDate: due,
-        priority,
+        dueDate: form.due,
+        startDate: form.start,
+        priority: form.priority,
       },
       {
         progressTotal: amount,
-        progressDone: Math.min(amount || 100000, Number(done) || 0),
-        reviewCount: review,
-        stuck,
-        addSteps: [
-          ...steps.filter((step) => !step.id).map((step) => step.title),
-          ...(pending && steps.length < 30 ? [pending] : []),
-        ],
-        removeSteps: (task?.steps || [])
-          .filter((old) => !steps.some((step) => step.id === old.id))
-          .map((old) => old.id),
+        progressDone: Math.min(amount || 100000, Number(form.done) || 0),
+        reviewCount: form.review,
+        stuck: form.stuck,
+        steps: form.steps
+          .filter((step) => step.title.trim())
+          .map(({ id, title }) => ({ id, title: title.trim() })),
       },
     );
+    if (saved) draft.clear();
   };
-  const digits = (set: (value: string) => void) => (e: { target: { value: string } }) =>
-    set(e.target.value.replace(/\D/g, '').slice(0, 6));
+  const digits = (field: 'done' | 'total') => (e: { target: { value: string } }) =>
+    set({ [field]: e.target.value.replace(/\D/g, '').slice(0, 6) });
   return (
-    <Modal title={task ? '업무 수정' : '새로운 업무'} onClose={close}>
-      <form onSubmit={submit}>
+    <Modal title={task ? '업무 수정' : '새로운 업무'} onClose={leave} guard={draft.dirty}>
+      <form onSubmit={(e) => void submit(e)}>
+        {draft.restored && (
+          <p className="draft-note" role="status">
+            저장하지 않고 닫았던 내용을 불러왔어요.
+            <button type="button" className="link" onClick={draft.reset}>
+              지우고 처음부터
+            </button>
+          </p>
+        )}
         <label className="field">
           <span>업무 이름</span>
           <input
             required
             maxLength={500}
             placeholder="무엇에 집중할까요?"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            value={form.title}
+            onChange={(e) => set({ title: e.target.value })}
             autoFocus
           />
         </label>
         <div className="form-grid">
           <label className="field">
             <span>프로젝트</span>
-            <select required value={project} onChange={(e) => setProject(e.target.value)}>
+            <select
+              required
+              value={form.project}
+              onChange={(e) => set({ project: e.target.value })}
+            >
               {data.projects
                 .filter((p) => !p.archived && (!p.isInbox || p.id === task?.projectId))
                 .map((p) => (
@@ -132,27 +162,34 @@ export default function TaskDialog({
             <Segmented
               label="중요도"
               className="priority-toggle"
-              value={priority}
+              value={form.priority}
               options={PRIORITIES}
-              onChange={setPriority}
+              onChange={(priority) => set({ priority })}
             />
           </div>
         </div>
         <div className="form-grid">
-          <label className="field">
+          <div className="field">
             <span>
-              마감일 <small>선택</small>
+              기간 <small>마감일만 정해도 돼요</small>
             </span>
-            <input type="date" value={due} onChange={(e) => setDue(e.target.value)} />
-          </label>
+            <PeriodField
+              label="기간"
+              placeholder="정하지 않음"
+              period={{ start: form.start, end: form.due }}
+              primary="end"
+              names={{ start: '시작', end: '마감' }}
+              onChange={(period) => set({ start: period.start, due: period.end })}
+            />
+          </div>
           <label className="field">
             <span>
               태그 <small>쉼표로 구분</small>
             </span>
             <input
-              value={tags}
+              value={form.tags}
               maxLength={500}
-              onChange={(e) => setTags(e.target.value)}
+              onChange={(e) => set({ tags: e.target.value })}
               placeholder="과제, 코딩, 읽기"
             />
           </label>
@@ -165,17 +202,17 @@ export default function TaskDialog({
                 <input
                   aria-label="끝낸 분량"
                   inputMode="numeric"
-                  value={done}
+                  value={form.done}
                   placeholder="0"
-                  onChange={digits(setDone)}
+                  onChange={digits('done')}
                 />
                 <span>/</span>
                 <input
                   aria-label="전체 분량"
                   inputMode="numeric"
-                  value={total}
+                  value={form.total}
                   placeholder="전체"
-                  onChange={digits(setTotal)}
+                  onChange={digits('total')}
                 />
               </div>
             </div>
@@ -186,18 +223,18 @@ export default function TaskDialog({
                   type="button"
                   className="secondary square"
                   aria-label="회독 하나 줄이기"
-                  disabled={review <= 0}
-                  onClick={() => setReview(review - 1)}
+                  disabled={form.review <= 0}
+                  onClick={() => set({ review: form.review - 1 })}
                 >
                   −
                 </button>
-                <b>{review}회독</b>
+                <b>{form.review}회독</b>
                 <button
                   type="button"
                   className="secondary square"
                   aria-label="회독 하나 늘리기"
-                  disabled={review >= 1000}
-                  onClick={() => setReview(review + 1)}
+                  disabled={form.review >= 1000}
+                  onClick={() => set({ review: form.review + 1 })}
                 >
                   +
                 </button>
@@ -208,8 +245,8 @@ export default function TaskDialog({
               <label className="check-label tall">
                 <input
                   type="checkbox"
-                  checked={stuck}
-                  onChange={(e) => setStuck(e.target.checked)}
+                  checked={form.stuck}
+                  onChange={(e) => set({ stuck: e.target.checked })}
                 />
                 막힌 업무로 표시
               </label>
@@ -218,46 +255,17 @@ export default function TaskDialog({
         )}
         <div className="field">
           <span>
-            단계 나누기 <small>한 줄에 여러 일이 들어 있을 때</small>
+            단계 나누기 <small>Enter 다음 단계 · Shift+Enter 줄바꿈</small>
           </span>
-          <div className="step-editor">
-            {steps.map((step, index) => (
-              <div key={step.id || `new:${index}`} className={step.done ? 'done' : ''}>
-                <span>{step.title}</span>
-                <button
-                  type="button"
-                  aria-label={`${step.title} 단계 삭제`}
-                  onClick={() => setSteps(steps.filter((_, at) => at !== index))}
-                >
-                  ×
-                </button>
-              </div>
-            ))}
-            {steps.length < 30 && (
-              <input
-                aria-label="단계 추가"
-                placeholder="+ 단계 추가 (Enter)"
-                maxLength={200}
-                value={stepTitle}
-                onChange={(e) => setStepTitle(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    // Enter adds the step; it must not save the whole task.
-                    e.preventDefault();
-                    if (!e.nativeEvent.isComposing) addStep();
-                  }
-                }}
-              />
-            )}
-          </div>
+          <StepsEditor steps={form.steps} onChange={(steps) => set({ steps })} />
         </div>
         <label className="field">
           <span>메모</span>
           <textarea
             rows={3}
             maxLength={20000}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
+            value={form.notes}
+            onChange={(e) => set({ notes: e.target.value })}
             placeholder="다음에 할 일, 기억해 둘 내용을 적어 주세요."
           />
         </label>
@@ -288,10 +296,10 @@ export default function TaskDialog({
               앱에서 보관
             </button>
           )}
-          <button type="button" className="secondary" onClick={close}>
+          <button type="button" className="secondary" onClick={leave}>
             취소
           </button>
-          <button className="primary" disabled={busy || !title.trim()}>
+          <button className="primary" disabled={busy || !form.title.trim()}>
             저장
           </button>
         </div>

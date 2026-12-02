@@ -548,7 +548,8 @@ html:not([data-platform='darwin']) .titlebar {
 }
 .sidebar-heading {
   display: flex;
-  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
   margin: 0 16px;
   padding-bottom: 6px;
   border-bottom: 1px solid var(--text);
@@ -610,6 +611,39 @@ html:not([data-platform='darwin']) .titlebar {
 .row-tool:hover {
   color: var(--text);
 }
+.sidebar-heading .link {
+  font-size: 11px;
+  font-weight: 400;
+}
+/* Rows being dragged to a new place, and the line that shows where they would land. */
+.project-group,
+.task-tree-row {
+  position: relative;
+}
+.dragging {
+  opacity: 0.35;
+}
+.drop-before::before,
+.drop-after::after {
+  position: absolute;
+  right: 0;
+  left: 0;
+  z-index: 1;
+  height: 2px;
+  background: var(--text);
+  content: '';
+  pointer-events: none;
+}
+.drop-before::before {
+  top: -1px;
+}
+.drop-after::after {
+  bottom: -1px;
+}
+.task-tree-row.selected.drop-before::before,
+.task-tree-row.selected.drop-after::after {
+  background: var(--muted);
+}
 .task-tree-row,
 .empty-project {
   display: flex;
@@ -632,7 +666,8 @@ html:not([data-platform='darwin']) .titlebar {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.task-tree-row.completed {
+.task-tree-row.completed,
+.task-tree-row.upcoming:not(.selected) {
   color: var(--muted);
 }
 .task-tree-row.completed .task-tree-title {
@@ -824,33 +859,12 @@ html:not([data-platform='darwin']) .titlebar {
   gap: 10px;
   height: 30px;
 }
-.date-picker {
-  position: relative;
-  cursor: pointer;
-}
-.date-picker h1,
+.day-row h1,
 .view-heading h1 {
   font-size: 19px;
   font-weight: 800;
   line-height: 24px;
   white-space: nowrap;
-}
-.date-picker input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-.date-picker input::-webkit-calendar-picker-indicator {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  cursor: pointer;
 }
 .today-button {
   line-height: 22px;
@@ -1186,13 +1200,13 @@ html:not([data-platform='darwin']) .titlebar {
 .task-table-head,
 .task-card:not(.simple):not(.completed) {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) 76px 44px 104px 44px 40px 28px;
+  grid-template-columns: 16px minmax(0, 1fr) 76px 44px 150px 44px 40px 28px;
   gap: 10px;
   align-items: center;
 }
 .task-table-head.work,
 .task-card.work {
-  grid-template-columns: 16px minmax(0, 1fr) 104px 44px 40px 28px !important;
+  grid-template-columns: 16px minmax(0, 1fr) 150px 44px 40px 28px !important;
 }
 .task-table-head {
   margin-top: 20px;
@@ -1643,50 +1657,102 @@ button.panel-strip:hover .chip-fill {
   font-size: 11px;
   font-weight: 700;
 }
-.task-step {
+/* Steps are written like lines of a document; each one grows with its text. */
+.steps-editor {
+  border-top: 1px solid var(--line);
+}
+.step-row {
   display: flex;
-  align-items: center;
-  height: 23px;
+  align-items: flex-start;
+  gap: 8px;
   border-bottom: 1px solid var(--line);
 }
-.task-step > button:first-child {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  height: 100%;
-}
-.task-step > button:first-child:hover {
+.step-row:focus-within {
   background: var(--soft);
 }
-.task-step span {
+.step-row textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 27px;
+  padding: 4px 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  border: 0;
+  background: none;
+  line-height: 19px;
+  field-sizing: content;
+  resize: none;
 }
-.task-step.done {
+.step-row textarea:focus-visible {
+  outline: 0;
+}
+.step-row.done textarea {
   color: var(--muted);
-}
-.task-step.done span {
   text-decoration: line-through;
 }
+.step-tick {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 27px;
+}
+.step-tick:disabled {
+  opacity: 0.4;
+}
+.step-row .box.ghost {
+  margin-top: 7px;
+  visibility: hidden;
+}
+.step-row .chip,
+.step-note {
+  flex: none;
+  margin-top: 5px;
+}
+.task-steps .step-row .chip,
+.task-steps .step-note {
+  margin-top: 3px;
+}
+.step-note {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .step-remove {
-  width: 18px;
+  flex: none;
+  width: 22px;
+  height: 27px;
   color: var(--muted);
   text-align: center;
   opacity: 0;
 }
-.task-step:hover .step-remove,
-.step-remove:focus-visible {
+.step-remove:hover {
+  color: var(--text);
+}
+.step-row:hover .step-remove,
+.step-row:focus-within .step-remove {
   opacity: 1;
 }
-.task-steps input {
-  width: 100%;
+.task-steps .steps-editor {
+  border-top: 0;
+}
+.task-steps .step-row textarea {
+  min-height: 23px;
+  padding: 2px 0;
+}
+.task-steps .step-tick,
+.task-steps .step-remove {
   height: 23px;
-  padding: 0;
-  border: 0;
-  background: none;
+}
+.task-steps .step-row .box.ghost {
+  margin-top: 5px;
+}
+.step-choice select {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 4px;
+  color: var(--text);
+  font-size: 13px;
 }
 .task-notes {
   margin-top: 10px;
@@ -1820,32 +1886,253 @@ button.panel-strip:hover .chip-fill {
   text-align: center;
   white-space: nowrap;
 }
-.step-editor {
-  border-top: 1px solid var(--line);
+/* A form reopened with what was typed before it was closed. */
+.draft-note {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 6px 10px;
+  border: 1px dashed var(--text);
+  font-size: 12px;
 }
-.step-editor > div {
+.draft-note .link {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+/* A date, shown as a field that opens a calendar. */
+.date-field-wrap {
+  display: block;
+  min-width: 0;
+}
+.date-field {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--text);
+  background: var(--panel);
+}
+.date-field.empty {
+  border-color: var(--line);
+  color: var(--muted);
+}
+.date-field:disabled {
+  color: var(--muted);
+}
+.date-field[aria-expanded='true'] {
+  background: var(--soft);
+}
+.date-field span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+h1 .date-field-wrap {
+  display: inline-block;
+}
+.date-heading {
+  display: inline;
+  width: auto;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.date-heading:hover,
+.date-heading[aria-expanded='true'] {
+  background: none;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+/* The calendar and the right-click menu open in the top layer, above windows and drawers. */
+.calendar,
+.context-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  overflow: visible;
+  border: 1px solid var(--text);
+  background: var(--panel);
+  color: var(--text);
+  font: 400 13px/1.4 var(--font);
+  text-align: left;
+  white-space: normal;
+}
+.calendar {
+  width: 268px;
+  padding: 12px;
+}
+.period-slots {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.period-slot {
+  display: flex;
+  min-width: 0;
+  border: 1px solid var(--line);
+}
+.period-slot.active {
+  border-color: var(--text);
+  outline: 1px solid var(--text);
+}
+.period-slot > button:first-child {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0 4px 8px;
+}
+.period-slot small,
+.period-slot b {
+  display: block;
+  white-space: nowrap;
+}
+.period-slot small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.period-slot.active small {
+  color: var(--text);
+  font-weight: 700;
+}
+.period-slot b {
+  font-weight: 600;
+}
+.slot-clear {
+  flex: none;
+  width: 20px;
+  color: var(--muted);
+  text-align: center;
+}
+.slot-clear:hover {
+  color: var(--text);
+}
+.calendar-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   height: 28px;
-  border-bottom: 1px solid var(--line);
 }
-.step-editor > div.done span {
-  color: var(--muted);
-  text-decoration: line-through;
+.calendar-head b {
+  font-weight: 800;
 }
-.step-editor > div button {
-  width: 24px;
-  color: var(--muted);
+.calendar-head button {
+  width: 28px;
+  height: 28px;
+  font-size: 16px;
   text-align: center;
 }
-.step-editor > div button:hover {
-  color: var(--text);
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin-top: 4px;
 }
-.step-editor input {
+.calendar-grid span {
+  height: 22px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 22px;
+  text-align: center;
+}
+.calendar-grid button {
+  height: 32px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.calendar-head button:hover,
+.calendar-grid button:hover {
+  background: var(--soft);
+}
+.calendar-grid .outside {
+  color: var(--muted);
+  opacity: 0.55;
+}
+.calendar-grid .between {
+  background: var(--soft);
+}
+.calendar-grid .picked,
+.calendar-grid .picked:hover {
+  background: var(--text);
+  color: var(--panel);
+  font-weight: 700;
+  opacity: 1;
+}
+.calendar-grid [aria-current='date'] {
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.calendar-hint {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.calendar-type {
+  display: block;
+  width: 100%;
+  height: 26px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.calendar-type[aria-invalid='true'] {
+  border-style: dashed;
+  border-color: var(--text);
+}
+.calendar-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 28px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.context-menu {
+  min-width: 168px;
+  max-width: 280px;
+  padding: 4px 0;
+}
+.context-menu button {
+  display: flex;
+  align-items: center;
+  width: 100%;
   height: 28px;
-  padding: 0;
-  border: 0 !important;
+  padding: 0 14px 0 6px;
+  white-space: nowrap;
+}
+.context-menu button i {
+  flex: none;
+  width: 18px;
+  font-size: 11px;
+  text-align: center;
+}
+.context-menu button:hover:not(:disabled),
+.context-menu button:focus-visible {
+  background: var(--text);
+  color: var(--panel);
+  outline: 0;
+}
+.context-menu button:disabled {
+  color: var(--muted);
+  opacity: 0.5;
+}
+.context-menu hr {
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.context-menu small {
+  display: block;
+  padding: 4px 14px 2px 24px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
 }
 .modal-actions,
 .settings-buttons {
@@ -2561,7 +2848,7 @@ button.panel-strip:hover .chip-fill {
   .sidebar-open .sidebar {
     display: flex;
   }
-  .sidebar-open .sidebar-backdrop {
+  .sidebar-pinned .sidebar-backdrop {
     position: fixed;
     inset: 48px 0 0;
     z-index: 14;
@@ -2571,6 +2858,31 @@ button.panel-strip:hover .chip-fill {
   .goal-button span,
   .goal-button:not(:has(b)) {
     display: none;
+  }
+}
+/* The list put away in a wide window (Ctrl+B): it comes back as the same drawer. */
+@media (min-width: 1040px) {
+  .desktop-app.sidebar-hidden {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+  .desktop-app.sidebar-hidden.panel-closed {
+    grid-template-columns: minmax(0, 1fr) 28px;
+  }
+  .sidebar-hidden .sidebar-toggle {
+    display: inline-grid;
+  }
+  .sidebar-hidden .sidebar {
+    position: fixed;
+    top: 48px;
+    bottom: 0;
+    left: 0;
+    z-index: 15;
+    display: none;
+    width: 280px;
+    border-right: 1px solid var(--text);
+  }
+  .sidebar-hidden.sidebar-open .sidebar {
+    display: flex;
   }
 }
 @media (max-width: 719px) {

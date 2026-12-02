@@ -259,6 +259,7 @@ export function sessionsCsv(source: Source, startHour = 0) {
       'tags',
       'task_completed',
       'session_id',
+      'step',
     ],
   ];
   for (const session of [...source.sessions].sort((a, b) => a.startedAt - b.startedAt)) {
@@ -276,6 +277,12 @@ export function sessionsCsv(source: Source, startHour = 0) {
       (task?.tags || []).join(' '),
       task?.completed ? 'yes' : 'no',
       session.id,
+      // The step the session was spent on, when one was chosen. Its first line is enough to tell.
+      (
+        task?.steps?.find((step) => step.id === session.stepId)?.title ||
+        session.stepTitle ||
+        ''
+      ).split('\n')[0],
     ]);
   }
   return '﻿' + rows.map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
@@ -358,6 +365,7 @@ export function aiSummary(source: Source, settings: Preferences, now: number) {
         title: task.title,
         project: projects.get(task.projectId)?.name || '',
         tags: task.tags,
+        startDate: task.startDate || null,
         dueDate: task.dueDate || null,
         completed: task.completed,
         totalFocusSeconds: Math.round(totals.get(task.id) || 0),
@@ -424,7 +432,7 @@ export function aiMarkdown(source: Source, settings: Preferences, now: number) {
       '',
       ...open.map(
         (task) =>
-          `- ${task.title}${task.project ? ` (${task.project})` : ''}: ${formatDuration(task.totalFocusSeconds)}${task.progress ? `, 분량 ${task.progress}` : ''}${task.reviewCount ? `, ${task.reviewCount}회독` : ''}${task.stuck ? ', 막힘' : ''}${task.priority === 'must' ? ', 꼭' : task.priority === 'optional' ? ', 여유되면' : ''}${task.steps ? `, 단계 ${task.steps}` : ''}${task.postponedCount ? `, ${task.postponedCount}번 미룸` : ''}${task.dueDate ? `, 마감 ${task.dueDate}` : ''}`,
+          `- ${task.title}${task.project ? ` (${task.project})` : ''}: ${formatDuration(task.totalFocusSeconds)}${task.progress ? `, 분량 ${task.progress}` : ''}${task.reviewCount ? `, ${task.reviewCount}회독` : ''}${task.stuck ? ', 막힘' : ''}${task.priority === 'must' ? ', 꼭' : task.priority === 'optional' ? ', 여유되면' : ''}${task.steps ? `, 단계 ${task.steps}` : ''}${task.postponedCount ? `, ${task.postponedCount}번 미룸` : ''}${task.startDate ? `, 시작 ${task.startDate}` : ''}${task.dueDate ? `, 마감 ${task.dueDate}` : ''}`,
       ),
     );
   return lines.join('\n') + '\n';
@@ -438,8 +446,9 @@ archive 앱이 만든 공부 기록 파일입니다. 사람이 보는 통계는 
 - archive-sessions.csv: 끝난 집중 세션이 한 줄에 하나씩 있습니다.
   study_day(집계 날짜), start, end, focus_seconds, focus_minutes,
   mode(pomo 뽀모도로 / free 자율 측정 / manual 직접 입력·수정), project, task, tags,
-  task_completed, session_id
+  task_completed, session_id, step(세션에서 고른 단계, 없으면 빈칸)
 - archive-summary.json: 최근 7일·30일 집계와 업무 목록입니다. 시간은 모두 초 단위이고,
+  업무의 startDate는 시작일, dueDate는 마감일이며 정하지 않았으면 null입니다.
   업무의 priority는 must(꼭) / normal(보통) / optional(여유되면), postponedCount는 미룬 횟수입니다.
   byHourOfDay는 0시~23시, byWeekday는 mon~sun 합계입니다.
 - archive-summary.md: 같은 내용을 사람이 읽기 쉽게 줄인 요약입니다. AI에게 그대로 붙여 넣을 수 있습니다.

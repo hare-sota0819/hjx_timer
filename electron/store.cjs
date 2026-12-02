@@ -30,6 +30,20 @@ class Store {
         .some((column) => column.name === 'mark')
     )
       this.db.exec("ALTER TABLE projects ADD COLUMN mark TEXT NOT NULL DEFAULT ''");
+    // Where a project sits in the list. Existing ones keep the order they were made in.
+    if (
+      !this.db
+        .prepare('PRAGMA table_info(projects)')
+        .all()
+        .some((column) => column.name === 'position')
+    ) {
+      this.db.exec('ALTER TABLE projects ADD COLUMN position INTEGER NOT NULL DEFAULT 0');
+      const place = this.db.prepare('UPDATE projects SET position=? WHERE id=?');
+      this.db
+        .prepare('SELECT id FROM projects ORDER BY createdAt,id')
+        .all()
+        .forEach((row, index) => place.run(index + 1, row.id));
+    }
     const taskColumns = this.db
       .prepare('PRAGMA table_info(tasks)')
       .all()
@@ -49,9 +63,32 @@ class Store {
       ['priority', 'INTEGER NOT NULL DEFAULT 1'],
       ['postponed', 'INTEGER NOT NULL DEFAULT 0'],
       ['steps', "TEXT NOT NULL DEFAULT '[]'"],
+      // The first day a task is meant to be worked on. Empty when only a deadline was set.
+      ['startDate', "TEXT NOT NULL DEFAULT ''"],
+      // The step the next session of this task counts toward. Empty when none was chosen.
+      ['activeStep', "TEXT NOT NULL DEFAULT ''"],
     ])
       if (!taskColumns.includes(name)) this.db.exec(`ALTER TABLE tasks ADD COLUMN ${name} ${type}`);
-    this.db.exec('PRAGMA user_version=5');
+    // The step a session was spent on, kept beside the sessions table rather than in it: versions
+    // from before steps were recorded write whole session rows, and must still be able to after a
+    // step back to them. The title is kept so the record still reads after the step is gone.
+    this.db.exec(
+      "CREATE TABLE IF NOT EXISTS session_steps (sessionId TEXT PRIMARY KEY, stepId TEXT NOT NULL DEFAULT '', stepTitle TEXT NOT NULL DEFAULT '')",
+    );
+    // Where a task sits inside its project. Existing ones keep the order they were shown in,
+    // most recently changed first; from here on only the user moves them.
+    if (!taskColumns.includes('position')) {
+      this.db.exec('ALTER TABLE tasks ADD COLUMN position INTEGER NOT NULL DEFAULT 0');
+      const place = this.db.prepare('UPDATE tasks SET position=? WHERE id=?'),
+        counts = new Map();
+      for (const row of this.db
+        .prepare('SELECT id,projectId FROM tasks ORDER BY updatedAt DESC')
+        .all()) {
+        counts.set(row.projectId, (counts.get(row.projectId) || 0) + 1);
+        place.run(counts.get(row.projectId), row.id);
+      }
+    }
+    this.db.exec('PRAGMA user_version=6');
     if (!this.getSetting('sampleNotesCleared:v1')) {
       this.db
         .prepare("UPDATE tasks SET notes='' WHERE notes IN (?,?)")
@@ -93,8 +130,12 @@ class Store {
     if (completeOnboarding) {
       const name = input.goalName ?? '',
         date = input.goalDate ?? '';
-      const goal = this.validateGoal(name, date);
-      Object.assign(preferences, { goalName: goal.name, goalDate: goal.date });
+      const goal = this.validateGoal(name, date, input.goalEndDate ?? '');
+      Object.assign(preferences, {
+        goalName: goal.name,
+        goalDate: goal.date,
+        goalEndDate: goal.endDate,
+      });
     }
     this.db.exec('BEGIN');
     try {
@@ -107,32 +148,90 @@ class Store {
       throw error;
     }
   }
-  validateGoal(name, date) {
-    if (typeof name !== 'string' || typeof date !== 'string')
+  // A goal is one day, or a stretch of days that starts on `date` and ends on `endDate`.
+  validateGoal(name, date, endDate = '') {
+    if (typeof name !== 'string' || typeof date !== 'string' || typeof endDate !== 'string')
       throw new Error('목표명과 목표 날짜를 확인해 주세요.');
     name = name.trim();
-    if (name || date) {
+    const real = (value) =>
+      /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+      Number.isFinite(Date.parse(value)) &&
+      new Date(value).toISOString().slice(0, 10) === value;
+    if (name || date || endDate) {
       if (
         !name ||
         name.length > 60 ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
-        !Number.isFinite(Date.parse(date)) ||
-        new Date(date).toISOString().slice(0, 10) !== date
+        !real(date) ||
+        (endDate && (!real(endDate) || endDate < date))
       )
         throw new Error('목표명과 올바른 목표 날짜를 입력해 주세요.');
     }
-    return { name, date };
+    return { name, date, endDate: endDate === date ? '' : endDate };
   }
   projects() {
-    return this.db
-      .prepare('SELECT * FROM projects ORDER BY createdAt,id')
-      .all()
+    const rows = this.db.prepare('SELECT * FROM projects ORDER BY createdAt,id').all();
+    return rows
       .map((p, index) => {
         const isInbox = p.id === this.getSetting('reminderProjectId');
-        // Projects from before marks existed take turns through the shapes; the inbox is an empty square.
+        // Projects from before marks existed take turns through the shapes, in the order they were
+        // made, so moving one in the list never changes its shape. The inbox is an empty square.
         const mark = MARKS.includes(p.mark) ? p.mark : isInbox ? 'squareOutline' : MARKS[index % 4];
         return { ...p, mark, archived: !!p.archived, isInbox };
-      });
+      })
+      .sort((a, b) => a.position - b.position);
+  }
+  // The list as the user arranged it. Anything not named keeps its place after the named ones.
+  setProjectOrder(ids) {
+    const known = this.projects().map((p) => p.id);
+    if (
+      !Array.isArray(ids) ||
+      new Set(ids).size !== ids.length ||
+      ids.some((id) => !known.includes(id))
+    )
+      throw new Error('프로젝트 순서를 확인해 주세요.');
+    const place = this.db.prepare('UPDATE projects SET position=? WHERE id=?');
+    this.db.exec('BEGIN');
+    try {
+      [...ids, ...known.filter((id) => !ids.includes(id))].forEach((id, index) =>
+        place.run(index + 1, id),
+      );
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+  setTaskOrder(projectId, ids) {
+    const known = this.db
+      .prepare('SELECT id FROM tasks WHERE projectId=? ORDER BY position,updatedAt DESC')
+      .all(projectId)
+      .map((row) => row.id);
+    if (
+      !Array.isArray(ids) ||
+      new Set(ids).size !== ids.length ||
+      ids.some((id) => !known.includes(id))
+    )
+      throw new Error('업무 순서를 확인해 주세요.');
+    const place = this.db.prepare('UPDATE tasks SET position=? WHERE id=?');
+    this.db.exec('BEGIN');
+    try {
+      [...ids, ...known.filter((id) => !ids.includes(id))].forEach((id, index) =>
+        place.run(index + 1, id),
+      );
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+  nextProjectPosition() {
+    return (this.db.prepare('SELECT MAX(position) AS last FROM projects').get().last || 0) + 1;
+  }
+  nextTaskPosition(projectId) {
+    return (
+      (this.db.prepare('SELECT MAX(position) AS last FROM tasks WHERE projectId=?').get(projectId)
+        .last || 0) + 1
+    );
   }
   addProject({ name, color = '', mark = '' }) {
     const taken = new Set(this.projects().map((p) => p.mark));
@@ -143,10 +242,19 @@ class Store {
       mark: MARKS.includes(mark) ? mark : MARKS.find((item) => !taken.has(item)) || MARKS[0],
       createdAt: Date.now(),
       archived: false,
+      // A new project goes to the end of the list.
+      position: this.nextProjectPosition(),
     };
     this.db
-      .prepare('INSERT INTO projects(id,name,color,createdAt,mark) VALUES(?,?,?,?,?)')
-      .run(project.id, project.name, project.color, project.createdAt, project.mark);
+      .prepare('INSERT INTO projects(id,name,color,createdAt,mark,position) VALUES(?,?,?,?,?,?)')
+      .run(
+        project.id,
+        project.name,
+        project.color,
+        project.createdAt,
+        project.mark,
+        project.position,
+      );
     return project;
   }
   updateProject(id, { name, color, mark }) {
@@ -182,6 +290,7 @@ class Store {
       this.db
         .prepare('DELETE FROM sessions WHERE taskId IN (SELECT id FROM tasks WHERE projectId=?)')
         .run(id);
+      this.db.exec('DELETE FROM session_steps WHERE sessionId NOT IN (SELECT id FROM sessions)');
       this.db
         .prepare('DELETE FROM plans WHERE taskId IN (SELECT id FROM tasks WHERE projectId=?)')
         .run(id);
@@ -330,6 +439,7 @@ class Store {
       notes: input.notes || '',
       tags: input.tags || [],
       dueDate: input.dueDate || '',
+      startDate: input.startDate || '',
       completed: !!input.completed,
       archived: false,
       reminderId: input.reminderId || null,
@@ -341,10 +451,12 @@ class Store {
       reminderPrefix: input.reminderPrefix || '',
       managedReminder: !!input.managedReminder,
       completedAt: input.completed && Number.isFinite(input.completedAt) ? input.completedAt : null,
+      // A new task goes to the end of its project.
+      position: this.nextTaskPosition(input.projectId),
     };
     this.db
       .prepare(
-        'INSERT INTO tasks(id,projectId,title,notes,tags,dueDate,completed,archived,reminderId,reminderListId,remoteModified,dirty,updatedAt,createdDate,reminderPrefix,managedReminder,completedAt) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        'INSERT INTO tasks(id,projectId,title,notes,tags,dueDate,completed,archived,reminderId,reminderListId,remoteModified,dirty,updatedAt,createdDate,reminderPrefix,managedReminder,completedAt,startDate,position) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       )
       .run(
         t.id,
@@ -364,6 +476,8 @@ class Store {
         t.reminderPrefix,
         +t.managedReminder,
         t.completedAt,
+        t.startDate,
+        t.position,
       );
     // New rows take the column defaults for the study extras.
     return {
@@ -377,12 +491,15 @@ class Store {
       priority: 1,
       postponed: 0,
       steps: [],
+      activeStep: '',
     };
   }
   updateTask(id, patch, { remote = false } = {}) {
     const old = this.task(id);
     if (!old) throw new Error('업무를 찾을 수 없어요.');
     const t = { ...old, ...patch, id, updatedAt: Math.max(Date.now(), old.updatedAt + 1) };
+    // A task moved to another project goes to the end of that one.
+    t.position = t.projectId === old.projectId ? old.position : this.nextTaskPosition(t.projectId);
     t.completedAt = !t.completed
       ? null
       : Number.isFinite(patch.completedAt)
@@ -398,7 +515,7 @@ class Store {
     t.dirty = remote ? false : !!patch.dirty || old.dirty || (changedRemote && !!t.reminderListId);
     this.db
       .prepare(
-        'UPDATE tasks SET projectId=?, title=?, notes=?, tags=?, dueDate=?, completed=?, archived=?, reminderId=?, reminderListId=?, remoteModified=?, dirty=?, updatedAt=?, reminderPrefix=?, completedAt=? WHERE id=?',
+        'UPDATE tasks SET projectId=?, title=?, notes=?, tags=?, dueDate=?, startDate=?, completed=?, archived=?, reminderId=?, reminderListId=?, remoteModified=?, dirty=?, updatedAt=?, reminderPrefix=?, completedAt=?, position=? WHERE id=?',
       )
       .run(
         t.projectId,
@@ -406,6 +523,7 @@ class Store {
         t.notes,
         JSON.stringify(t.tags),
         t.dueDate,
+        t.startDate || '',
         +t.completed,
         +t.archived,
         t.reminderId,
@@ -415,13 +533,16 @@ class Store {
         t.updatedAt,
         t.reminderPrefix,
         t.completedAt,
+        t.position,
         id,
       );
     return t;
   }
   addSession(s) {
     this.db
-      .prepare('INSERT INTO sessions VALUES(?,?,?,?,?,?,?,?)')
+      .prepare(
+        'INSERT INTO sessions(id,taskId,mode,targetSeconds,startedAt,endedAt,seconds,segments) VALUES(?,?,?,?,?,?,?,?)',
+      )
       .run(
         s.id,
         s.taskId,
@@ -432,6 +553,12 @@ class Store {
         s.seconds,
         JSON.stringify(s.segments),
       );
+    const stepId = typeof s.stepId === 'string' ? s.stepId : '',
+      stepTitle = typeof s.stepTitle === 'string' ? s.stepTitle.slice(0, 500) : '';
+    if (stepId || stepTitle)
+      this.db
+        .prepare('INSERT OR REPLACE INTO session_steps(sessionId,stepId,stepTitle) VALUES(?,?,?)')
+        .run(s.id, stepId, stepTitle);
   }
   addManualSession(input, { now = Date.now() } = {}) {
     const { taskId, startedAt, endedAt } = input || {};
@@ -468,6 +595,8 @@ class Store {
     const session = {
       id: randomUUID(),
       taskId,
+      stepId: '',
+      stepTitle: '',
       mode: 'manual',
       targetSeconds: 0,
       startedAt,
@@ -556,6 +685,7 @@ class Store {
       priority: count(input.priority, old.priority, 2),
       postponed: old.postponed,
       steps: old.steps.map((item) => ({ ...item })),
+      activeStep: old.activeStep || '',
     };
     // Postponing moves the task to another day's queue and remembers how often that happened.
     if (input.postpone !== undefined) {
@@ -568,17 +698,52 @@ class Store {
       if (index < 0) throw new Error('단계를 찾을 수 없어요.');
       return index;
     };
+    const stepTitle = (value) => {
+      const title = typeof value === 'string' ? value.trim() : '';
+      if (!title || title.length > 500) throw new Error('단계 이름을 확인해 주세요.');
+      return title;
+    };
+    // The whole list as it was rewritten: order and wording come from the editor, while a step
+    // that keeps its id keeps whether it is done, so an edit can never undo a tick.
+    if (input.steps !== undefined) {
+      if (!Array.isArray(input.steps) || input.steps.length > 30)
+        throw new Error('단계는 30개까지 나눌 수 있어요.');
+      const known = new Map(next.steps.map((item) => [item.id, item]));
+      const seen = new Set();
+      next.steps = input.steps.map((item) => {
+        const kept =
+          item && typeof item.id === 'string' && !seen.has(item.id) && known.get(item.id);
+        if (kept) seen.add(kept.id);
+        return {
+          id: kept ? kept.id : randomUUID(),
+          title: stepTitle(item?.title),
+          done: !!kept?.done,
+        };
+      });
+    }
     if (input.addStep !== undefined) {
-      const title = typeof input.addStep === 'string' ? input.addStep.trim() : '';
-      if (!title || title.length > 200) throw new Error('단계 이름을 확인해 주세요.');
+      const title = stepTitle(input.addStep);
       if (next.steps.length >= 30) throw new Error('단계는 30개까지 나눌 수 있어요.');
       next.steps.push({ id: randomUUID(), title, done: false });
     }
     if (input.toggleStep !== undefined) {
-      const item = next.steps[stepIndex(input.toggleStep)];
+      const index = stepIndex(input.toggleStep),
+        item = next.steps[index];
       item.done = !item.done;
+      // Finishing the step being worked on moves on to the next one still open.
+      if (item.done && next.activeStep === item.id)
+        next.activeStep =
+          [...next.steps.slice(index + 1), ...next.steps.slice(0, index)].find((step) => !step.done)
+            ?.id || '';
     }
     if (input.removeStep !== undefined) next.steps.splice(stepIndex(input.removeStep), 1);
+    if (input.activeStep !== undefined) {
+      if (typeof input.activeStep !== 'string') throw new Error('단계를 찾을 수 없어요.');
+      if (input.activeStep) stepIndex(input.activeStep);
+      next.activeStep = input.activeStep;
+    }
+    if (next.activeStep && !next.steps.some((item) => item.id === next.activeStep))
+      next.activeStep = '';
     if (
       typeof next.queueDay !== 'string' ||
       (next.queueDay && !/^\d{4}-\d{2}-\d{2}$/.test(next.queueDay))
@@ -589,7 +754,7 @@ class Store {
     const queuedAt = next.queueDay === old.queueDay ? old.queuedAt : next.queueDay ? Date.now() : 0;
     this.db
       .prepare(
-        'UPDATE tasks SET progressDone=?, progressTotal=?, reviewCount=?, stuck=?, queueDay=?, queuedAt=?, priority=?, postponed=?, steps=? WHERE id=?',
+        'UPDATE tasks SET progressDone=?, progressTotal=?, reviewCount=?, stuck=?, queueDay=?, queuedAt=?, priority=?, postponed=?, steps=?, activeStep=? WHERE id=?',
       )
       .run(
         next.progressDone,
@@ -601,6 +766,7 @@ class Store {
         next.priority,
         next.postponed,
         JSON.stringify(next.steps),
+        next.activeStep,
         id,
       );
     return this.task(id);
@@ -646,7 +812,9 @@ class Store {
   }
   sessions() {
     return this.db
-      .prepare('SELECT * FROM sessions ORDER BY startedAt DESC')
+      .prepare(
+        "SELECT s.*, COALESCE(x.stepId,'') AS stepId, COALESCE(x.stepTitle,'') AS stepTitle FROM sessions s LEFT JOIN session_steps x ON x.sessionId=s.id ORDER BY s.startedAt DESC",
+      )
       .all()
       .map((s) => ({ ...s, segments: JSON.parse(s.segments) }));
   }
@@ -657,6 +825,7 @@ class Store {
         .prepare('INSERT OR IGNORE INTO deleted_sessions SELECT id FROM sessions WHERE id=?')
         .run(id);
       this.db.prepare('DELETE FROM sessions WHERE id=?').run(id);
+      this.db.prepare('DELETE FROM session_steps WHERE sessionId=?').run(id);
       this.db.exec('COMMIT');
     } catch (error) {
       this.db.exec('ROLLBACK');

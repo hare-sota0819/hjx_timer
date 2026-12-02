@@ -9,6 +9,18 @@ const settingsName = isMac ? '설정 및 연동' : '설정';
 const lastGuide = isMac
   ? { title: '미리알림과 캘린더를 연결해요', tab: 'Apple 연동', text: '저장하고 동기화' }
   : { title: '창을 닫아도 기록은 이어져요', tab: '트레이·보관', text: 'archive 종료' };
+// Dates are picked in the app's own calendar. Typing one into it is the quickest way for a test.
+async function setDate(win, label, date) {
+  await win.getByRole('button', { name: new RegExp(`^${label}`) }).click();
+  const entry = win.getByLabel('날짜 직접 입력');
+  await entry.fill(date);
+  await entry.press('Enter');
+  // A calendar that takes a stretch of days stays open until it is told the choice is done.
+  const done = win
+    .getByRole('dialog', { name: `${label} 달력` })
+    .getByRole('button', { name: '완료' });
+  if (await done.count()) await done.click();
+}
 function testWorkspace(dir) {
   fs.mkdirSync(dir, { recursive: true });
   const store = new Store(path.join(dir, 'focusdesk.sqlite'));
@@ -277,7 +289,7 @@ test('completed work is hidden by default and returns through the date picker; i
     await win.getByLabel('지난 완료 업무 포함').check();
     await expect(win.locator('.task-board')).toContainText('Past completed');
     await win.getByRole('button', { name: '타임라인', exact: true }).click();
-    await win.getByLabel('기록 날짜').fill(date);
+    await setDate(win, '기록 날짜', date);
     await expect(win.locator('.day-task-history')).toContainText('Past completed');
     await expect(win.locator('.day-task-history')).toContainText('Past focus only');
     await expect(win.locator('.project-tree')).not.toContainText('Overdue pending');
@@ -293,12 +305,12 @@ test('completed work is hidden by default and returns through the date picker; i
 test('header goal can be edited in place and persists independently of the viewed day', async () => {
   await page.getByRole('button', { name: '목표 수정', exact: true }).click();
   await page.getByLabel('목표명', { exact: true }).fill('Reading goal');
-  await page.getByLabel('목표 날짜', { exact: true }).fill('2027-01-22');
+  await setDate(page, '목표 날짜', '2027-01-22');
   await page.getByRole('button', { name: '저장', exact: true }).click();
   await expect(page.locator('.goal-button')).toContainText('Reading goal');
   const countdown = await page.locator('.goal-button b').innerText();
   await page.getByRole('button', { name: '타임라인', exact: true }).click();
-  await page.getByLabel('기록 날짜').fill('2025-01-01');
+  await setDate(page, '기록 날짜', '2025-01-01');
   await expect(page.locator('.goal-button b')).toHaveText(countdown);
   await expect(page.getByText('LOCAL WORKSPACE', { exact: true })).toHaveCount(0);
   await page.screenshot({ path: 'test-results/focusdesk-header-goal.png' });
@@ -527,7 +539,7 @@ test('manual focus records update daily totals, validate overlaps, cross midnigh
     const date = key(past);
     past.setDate(past.getDate() + 1);
     const next = key(past);
-    await win.getByLabel('기록 날짜', { exact: true }).fill(date);
+    await setDate(win, '기록 날짜', date);
     await win.getByRole('button', { name: '기록 추가', exact: true }).click();
     let form = win.getByRole('dialog', { name: '집중 세션 추가' });
     await expect(form.getByLabel('업무', { exact: true })).toHaveValue(task.id);
@@ -572,7 +584,7 @@ test('manual focus records update daily totals, validate overlaps, cross midnigh
       'aria-label',
       '선택한 날짜의 집중 시간 1시간 40분',
     );
-    await win.getByLabel('기록 날짜', { exact: true }).fill(next);
+    await setDate(win, '기록 날짜', next);
     await expect(win.locator('.header-focus-time')).toHaveAttribute(
       'aria-label',
       '선택한 날짜의 집중 시간 0시간 20분',
@@ -587,7 +599,7 @@ test('manual focus records update daily totals, validate overlaps, cross midnigh
     manual = await launch();
     win = await manual.firstWindow();
     await win.waitForLoadState('domcontentloaded');
-    await win.getByLabel('기록 날짜', { exact: true }).fill(next);
+    await setDate(win, '기록 날짜', next);
     await expect(win.locator('.header-focus-time')).toHaveAttribute(
       'aria-label',
       '선택한 날짜의 집중 시간 0시간 20분',
@@ -601,7 +613,7 @@ test('manual focus records update daily totals, validate overlaps, cross midnigh
       'aria-label',
       '선택한 날짜의 집중 시간 0시간 0분',
     );
-    await win.getByLabel('기록 날짜', { exact: true }).fill(date);
+    await setDate(win, '기록 날짜', date);
     await expect(win.locator('.header-focus-time')).toHaveAttribute(
       'aria-label',
       '선택한 날짜의 집중 시간 1시간 30분',
@@ -648,7 +660,7 @@ test('new users set their own name and goal, read the guide, and start with an e
     await expect(win.getByRole('heading', { name: '원하시는 목표가 있나요?' })).toBeVisible();
     await win.getByLabel('목표명').fill('책 한 권 읽기');
     await expect(win.getByRole('button', { name: '다음', exact: true })).toBeDisabled();
-    await win.getByLabel('목표 날짜').fill('2030-06-01');
+    await setDate(win, '목표 날짜', '2030-06-01');
     await win.screenshot({ path: 'test-results/archive-onboarding-goal.png' });
     await win.getByRole('button', { name: '다음', exact: true }).click();
     for (const title of [
@@ -1225,6 +1237,246 @@ test('a narrow window folds up: the project list becomes a drawer, then workspac
     await win.screenshot({ path: 'test-results/archive-narrow.png' });
   } finally {
     await narrow.close();
+  }
+});
+
+test('lists and forms: periods, steps written like a document, drafts, menus, shortcuts and hand-made order', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-comfort-'));
+  testWorkspace(dir);
+  const launched = await electron.launch({
+    args: [path.resolve('.')],
+    env: { ...process.env, FOCUSDESK_TEST: '1', FOCUSDESK_DATA_DIR: dir },
+  });
+  try {
+    const win = await launched.firstWindow();
+    await win.waitForLoadState('domcontentloaded');
+    const errors = [];
+    win.on('pageerror', (error) => errors.push(error.message));
+    const snapshot = () => win.evaluate(() => window.focusdesk.command('snapshot'));
+    const resize = (width, height) =>
+      launched.evaluate(
+        ({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setContentSize(...size),
+        [width, height],
+      );
+    const mod = isMac ? 'Meta' : 'Control';
+    await resize(1280, 800);
+    await expect.poll(() => win.evaluate(() => innerWidth)).toBeGreaterThan(1100);
+    const sidebar = win.locator('.sidebar'),
+      row = sidebar.locator('.task-tree-row', { hasText: 'Sample task' });
+
+    // A right-click on a task in the project list offers what the main screen does.
+    await row.click({ button: 'right' });
+    await win
+      .getByRole('menu', { name: 'Sample task' })
+      .getByRole('menuitem', { name: '수정' })
+      .click();
+    const editing = win.getByRole('dialog', { name: '업무 수정' });
+    await expect(editing).toBeVisible();
+
+    // One calendar sets a deadline, or a stretch of days: the other end has its own name to press.
+    const period = editing.getByRole('button', { name: /^기간/ });
+    await expect(period).toContainText('2030.06.15');
+    await period.click();
+    const calendar = win.getByRole('dialog', { name: '기간 달력' });
+    await calendar.getByRole('button', { name: '시작 없음' }).click();
+    await calendar.getByLabel('날짜 직접 입력').fill('2030.6.10');
+    await calendar.getByLabel('날짜 직접 입력').press('Enter');
+    await expect(period).toContainText(/2030\.06\.10 .+ ~ 2030\.06\.15 .+ · 6일/);
+    // Dragging across days sets both ends at once.
+    const day = (date) =>
+      calendar.getByRole('button', { name: new RegExp(`^2030년 6월 ${date}일 `) });
+    await day(3).hover();
+    await win.mouse.down();
+    await day(4).hover();
+    await day(5).hover();
+    await win.mouse.up();
+    await expect(period).toContainText(/2030\.06\.03 .+ ~ 2030\.06\.05 .+ · 3일/);
+    // Escape closes the calendar and leaves the window under it open.
+    await win.keyboard.press('Escape');
+    await expect(calendar).toBeHidden();
+    await expect(editing).toBeVisible();
+
+    // Steps are typed like lines: Enter ends one, Shift+Enter breaks the line inside it.
+    await editing.getByLabel('단계 추가').click();
+    await win.keyboard.type('1단계 개념');
+    await win.keyboard.press('Enter');
+    await win.keyboard.type('2단계 문제');
+    await win.keyboard.press('Shift+Enter');
+    await win.keyboard.type('홀수 번만');
+    await win.keyboard.press('Enter');
+    await win.keyboard.type('3단계 오답');
+    await expect(editing.getByLabel('단계 2')).toHaveValue('2단계 문제\n홀수 번만');
+    // A step already written is reworded in place.
+    await editing.getByLabel('단계 1').click();
+    await win.keyboard.press('End');
+    await win.keyboard.type(' 읽기');
+    // Enter inside a step splits it; Backspace at the start joins it to the one above again.
+    await editing.getByLabel('단계 3').click();
+    await win.keyboard.press('Home');
+    for (let count = 0; count < 3; count++) await win.keyboard.press('ArrowRight');
+    await win.keyboard.press('Enter');
+    await expect(editing.getByLabel('단계 3')).toHaveValue('3단계');
+    await expect(editing.getByLabel('단계 4')).toBeFocused();
+    await win.keyboard.press('Backspace');
+    await expect(editing.getByLabel('단계 3')).toHaveValue('3단계 오답');
+    await expect(editing.getByLabel('단계 3')).toBeFocused();
+
+    // Once something is typed, a stray click beside the window does not close it.
+    await win.mouse.click(8, 400);
+    await expect(editing).toBeVisible();
+    // Closing without saving keeps what was typed, and says so.
+    await win.keyboard.press('Escape');
+    await expect(editing).toBeHidden();
+    await expect(win.locator('.toast')).toContainText('보관해 뒀어요');
+    let state = await snapshot();
+    expect(state.tasks.find((task) => task.title === 'Sample task').steps).toEqual([]);
+    await row.click({ button: 'right' });
+    await win.getByRole('menuitem', { name: '수정' }).click();
+    await expect(editing.getByRole('status')).toContainText('불러왔어요');
+    await expect(editing.getByLabel('단계 1')).toHaveValue('1단계 개념 읽기');
+    await expect(period).toContainText(/2030\.06\.03 .+ ~ 2030\.06\.05/);
+    await editing.getByRole('button', { name: '저장', exact: true }).click();
+    await expect(editing).toBeHidden();
+    state = await snapshot();
+    let sample = state.tasks.find((task) => task.title === 'Sample task');
+    expect([sample.startDate, sample.dueDate]).toEqual(['2030-06-03', '2030-06-05']);
+    expect(sample.steps.map((step) => step.title)).toEqual([
+      '1단계 개념 읽기',
+      '2단계 문제\n홀수 번만',
+      '3단계 오답',
+    ]);
+    // A task whose first day is still ahead says so in the list. The saved draft is gone.
+    await expect(row).toContainText('06.03부터');
+    const panel = win.getByRole('region', { name: '집중 타이머' });
+    await expect(panel).toContainText('06.03–06.05 마감');
+    await panel.getByRole('button', { name: '선택한 업무 수정' }).click();
+    await expect(editing.getByRole('status')).toHaveCount(0);
+    await editing.getByRole('button', { name: '취소' }).click();
+
+    // Steps are reworded in the panel too, and a tick is not lost by it.
+    await panel.getByRole('checkbox', { name: '1단계 개념 읽기 완료' }).click();
+    await panel.getByLabel('단계 3').click();
+    await win.keyboard.press('End');
+    await win.keyboard.type(' 노트');
+    await win.keyboard.press('Enter');
+    await win.keyboard.type('4단계 복습');
+    await panel
+      .getByLabel('업무 진행')
+      .click({ position: { x: 5, y: 5 } })
+      .catch(() => {});
+    await expect
+      .poll(async () =>
+        (await snapshot()).tasks
+          .find((task) => task.title === 'Sample task')
+          .steps.map((step) => [step.title.split('\n')[0], step.done]),
+      )
+      .toEqual([
+        ['1단계 개념 읽기', true],
+        ['2단계 문제', false],
+        ['3단계 오답 노트', false],
+        ['4단계 복습', false],
+      ]);
+
+    // Saying which step a session is for is optional. Once chosen it is kept with the record.
+    const choice = panel.getByLabel('지금 할 단계');
+    await expect(choice).toHaveValue('');
+    await choice.selectOption({ label: '2단계 문제' });
+    await panel.getByRole('button', { name: '자율 측정' }).click();
+    await panel.getByRole('button', { name: '시작', exact: true }).click();
+    await expect(panel.locator('.step-row.current')).toContainText('지금');
+    await win.waitForTimeout(1300);
+    // Ticking that step off lines up the next one; the running session was still spent on this one.
+    await panel.getByRole('checkbox', { name: /^2단계 문제/ }).click();
+    await panel.getByRole('button', { name: '세션 종료' }).click();
+    await expect(win.locator('.session-row').first()).toContainText('자율 측정 · 2단계 문제');
+    state = await snapshot();
+    sample = state.tasks.find((task) => task.title === 'Sample task');
+    expect(state.sessions[0].stepTitle).toBe('2단계 문제\n홀수 번만');
+    expect(sample.activeStep).toBe(sample.steps[2].id);
+    await expect(choice).toHaveValue(sample.steps[2].id);
+
+    // Shortcuts: new task, search, the views.
+    await win.keyboard.press(`${mod}+n`);
+    const creating = win.getByRole('dialog', { name: '새로운 업무' });
+    await creating.getByLabel('업무 이름').fill('Second task');
+    await creating.getByRole('button', { name: '저장', exact: true }).click();
+    await expect(creating).toBeHidden();
+    await win.keyboard.press(`${mod}+k`);
+    await expect(win.getByLabel('업무 검색')).toBeFocused();
+    await win.keyboard.press(`${mod}+2`);
+    await expect(win.getByRole('heading', { name: '모든 업무' })).toBeVisible();
+    await win.keyboard.press(`${mod}+1`);
+    await expect(win.locator('.day-header h1')).toBeVisible();
+
+    // A new task goes to the end of its project, and nothing moves unless it is moved.
+    const alpha = sidebar.locator('.project-group', { hasText: 'Project Alpha' });
+    const taskNames = () => alpha.locator('.task-tree-title').allInnerTexts();
+    const projectNames = () => sidebar.locator('.project-name').allInnerTexts();
+    expect(await taskNames()).toEqual(['Sample task', 'Second task']);
+    await alpha.locator('.task-tree-row', { hasText: 'Second task' }).click({ button: 'right' });
+    await win.getByRole('menuitem', { name: '위로 옮기기' }).click();
+    await expect.poll(taskNames).toEqual(['Second task', 'Sample task']);
+    // Dragging does the same.
+    await alpha
+      .locator('.task-tree-row', { hasText: 'Sample task' })
+      .dragTo(alpha.locator('.task-tree-row', { hasText: 'Second task' }), {
+        targetPosition: { x: 60, y: 4 },
+      });
+    await expect.poll(taskNames).toEqual(['Sample task', 'Second task']);
+    expect(await projectNames()).toEqual(['Project Alpha', 'Project Beta', 'Project Gamma']);
+    await sidebar
+      .locator('.project-row', { hasText: 'Project Gamma' })
+      .dragTo(sidebar.locator('.project-row', { hasText: 'Project Alpha' }), {
+        targetPosition: { x: 60, y: 4 },
+      });
+    await expect.poll(projectNames).toEqual(['Project Gamma', 'Project Alpha', 'Project Beta']);
+    // An automatic order can be chosen; moving anything by hand turns what is shown into the saved order.
+    await sidebar.getByRole('button', { name: '정렬' }).click();
+    await win
+      .getByRole('menu', { name: '목록 정렬' })
+      .getByRole('menuitemradio', { name: '이름순' })
+      .first()
+      .click();
+    await expect.poll(projectNames).toEqual(['Project Alpha', 'Project Beta', 'Project Gamma']);
+    await sidebar.locator('.project-row', { hasText: 'Project Beta' }).click({ button: 'right' });
+    await win.getByRole('menuitem', { name: '위로 옮기기' }).click();
+    await expect.poll(projectNames).toEqual(['Project Beta', 'Project Alpha', 'Project Gamma']);
+    await expect.poll(async () => (await snapshot()).settings.projectSort).toBe('manual');
+
+    // Ctrl+B puts the list away; resting on its button shows it until the pointer is well clear.
+    await win.keyboard.press(`${mod}+b`);
+    await expect(sidebar).toBeHidden();
+    const toggle = win.locator('.titlebar').getByRole('button', { name: '프로젝트', exact: true });
+    await toggle.hover();
+    await expect(sidebar).toBeVisible();
+    await win.mouse.move(900, 500);
+    await expect(sidebar).toBeHidden();
+    await win.keyboard.press(`${mod}+b`);
+    await expect(sidebar).toBeVisible();
+
+    // In a narrow window the same button opens the drawer on hover, and a click keeps it there.
+    await resize(900, 640);
+    await expect.poll(() => win.evaluate(() => innerWidth)).toBeLessThan(1040);
+    await expect(sidebar).toBeHidden();
+    await toggle.hover();
+    await expect(sidebar).toBeVisible();
+    const drawer = await sidebar.boundingBox();
+    // Overshooting the edge by a little must not take the list away.
+    await win.mouse.move(drawer.x + drawer.width + 40, 300);
+    await win.waitForTimeout(700);
+    await expect(sidebar).toBeVisible();
+    await win.mouse.move(drawer.x + drawer.width + 10, 320);
+    await win.mouse.move(drawer.x + drawer.width + 320, 320);
+    await expect(sidebar).toBeHidden();
+    await toggle.click();
+    await win.mouse.move(drawer.x + drawer.width + 320, 320);
+    await win.waitForTimeout(700);
+    await expect(sidebar).toBeVisible();
+    await win.keyboard.press('Escape');
+    await expect(sidebar).toBeHidden();
+    expect(errors).toEqual([]);
+  } finally {
+    await launched.close();
   }
 });
 

@@ -77,6 +77,8 @@ export default function Stats({
       endedAt: parts[parts.length - 1].end,
       seconds: parts.reduce((sum, part) => sum + (part.end - part.start) / 1000, 0),
       segments: parts,
+      stepId: data.timer.stepId || '',
+      stepTitle: '',
     };
     return { ...data, sessions: [live, ...data.sessions] };
   }, [data.sessions, data.tasks, data.projects, data.timer?.id, data.timer?.status, minute]);

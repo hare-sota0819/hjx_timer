@@ -66,6 +66,9 @@ class Timer {
     this.state = {
       id: randomUUID(),
       taskId,
+      // The step chosen for this task, if it is still open. Optional: most sessions have none.
+      stepId:
+        (task.steps || []).find((step) => step.id === task.activeStep && !step.done)?.id || '',
       mode,
       targetSeconds: mode === 'pomo' ? minutes * 60 : 0,
       startedAt: now,
@@ -107,14 +110,28 @@ class Timer {
     this.persist();
     this.emit();
   }
+  // Says which step the running session is for; '' takes the label off again.
+  setStep(stepId) {
+    const t = this.state;
+    if (!t) return;
+    const steps = this.store.task(t.taskId)?.steps || [];
+    t.stepId = steps.some((step) => step.id === stepId) ? stepId : '';
+    this.persist();
+    this.emit();
+  }
   stop() {
     if (!this.state) return null;
     const seconds = this.elapsed();
     this.closeSegment(this.now());
     const t = this.state;
+    const step = t.stepId
+      ? (this.store.task(t.taskId)?.steps || []).find((item) => item.id === t.stepId)
+      : null;
     const session = {
       id: t.id,
       taskId: t.taskId,
+      stepId: step ? step.id : '',
+      stepTitle: step ? step.title : '',
       mode: t.mode,
       targetSeconds: t.targetSeconds,
       startedAt: t.startedAt,

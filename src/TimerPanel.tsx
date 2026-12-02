@@ -1,15 +1,15 @@
-import { useState } from 'react';
 import type { Session, Task } from './types';
 import type { Ctx } from './Workspace';
 import { isMac } from './platform';
+import StepsEditor from './StepsEditor';
 import { Importance, Mark, Segmented, Stuck, TimerDigits } from './ui';
 import { dayQueue } from './queue';
 import {
   clock,
   countdownStep,
   completionDay,
-  dueText,
   duration,
+  periodText,
   shortDay,
   span,
   timeOf,
@@ -64,9 +64,18 @@ export default function TimerPanel({
   const own = current?.taskId === task.id,
     other = !!current && !own,
     otherTask = other ? data.tasks.find((t) => t.id === current.taskId) : undefined;
-  const [stepTitle, setStepTitle] = useState('');
   const extras = (patch: Record<string, unknown>) =>
     void run('task:extras', { id: task.id, ...patch });
+  // Which step the session is for: the running session's own, otherwise the one set for the next.
+  const chosenStep = (own ? current.stepId : task.activeStep) || '',
+    stepChoices = task.steps.filter((item) => !item.done || item.id === chosenStep);
+  const recorded = data.sessions.filter((s) => s.taskId === task.id),
+    liveSeconds = ctx.taskSeconds(task.id) - recorded.reduce((sum, s) => sum + s.seconds, 0);
+  const stepSeconds = (id?: string) =>
+    id
+      ? recorded.filter((s) => s.stepId === id).reduce((sum, s) => sum + s.seconds, 0) +
+        (own && current.stepId === id ? liveSeconds : 0)
+      : 0;
   const queue = dayQueue(data, today, today),
     queued = queue.some((t) => t.id === task.id),
     // "Next" always means moving on from the task on screen.
@@ -107,9 +116,9 @@ export default function TimerPanel({
         <Mark project={project} />
         <span>
           {ctx.projectName(task)}
-          {task.dueDate &&
+          {(task.dueDate || task.startDate) &&
             !task.completed &&
-            ` · ${dueText(task.dueDate).replace(' · ', ' 마감 · ')}`}
+            ` · ${periodText(task).replace(' · ', task.dueDate ? ' 마감 · ' : ' · ')}`}
         </span>
         <button className="link push" aria-label="타이머 접기" onClick={collapse}>
           접기
@@ -344,6 +353,25 @@ export default function TimerPanel({
               )}
             </div>
           )}
+          {stepChoices.length > 0 && (
+            <div className="duration-control step-choice">
+              <label htmlFor="session-step">단계</label>
+              <select
+                id="session-step"
+                aria-label="지금 할 단계"
+                value={chosenStep}
+                onChange={(event) => extras({ activeStep: event.target.value })}
+              >
+                <option value="">고르지 않음</option>
+                {stepChoices.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.title.split('\n')[0]}
+                  </option>
+                ))}
+              </select>
+              <span>선택 사항</span>
+            </div>
+          )}
           <TimerDigits
             text={digits}
             muted={own && current.status === 'paused'}
@@ -465,42 +493,18 @@ export default function TimerPanel({
             {task.steps.filter((item) => item.done).length} / {task.steps.length}
           </span>
         </div>
-        {task.steps.map((item) => (
-          <div className={`task-step${item.done ? ' done' : ''}`} key={item.id}>
-            <button
-              role="checkbox"
-              aria-checked={item.done}
-              aria-label={`${item.title} ${item.done ? '완료 취소' : '완료'}`}
-              onClick={() => extras({ toggleStep: item.id })}
-            >
-              <i className={`box${item.done ? ' on' : ''}`} />
-              <span>{item.title}</span>
-            </button>
-            <button
-              className="step-remove"
-              aria-label={`${item.title} 단계 삭제`}
-              onClick={() => extras({ removeStep: item.id })}
-            >
-              ×
-            </button>
-          </div>
-        ))}
-        {task.steps.length < 30 && (
-          <input
-            aria-label="단계 추가"
-            placeholder="+ 단계 추가"
-            maxLength={200}
-            value={stepTitle}
-            onChange={(event) => setStepTitle(event.target.value)}
-            onKeyDown={(event) => {
-              const title = stepTitle.trim();
-              if (event.key === 'Enter' && !event.nativeEvent.isComposing && title) {
-                setStepTitle('');
-                extras({ addStep: title });
-              }
-            }}
-          />
-        )}
+        <StepsEditor
+          key={task.id}
+          steps={task.steps}
+          commit="blur"
+          onChange={(steps) => extras({ steps: steps.map(({ id, title }) => ({ id, title })) })}
+          onToggle={(id) => extras({ toggleStep: id })}
+          activeId={chosenStep}
+          note={(step) => {
+            const spent = stepSeconds(step.id);
+            return spent >= 60 ? span(spent) : '';
+          }}
+        />
       </div>
       {task.notes && (
         <p className="task-notes" title={task.notes}>
