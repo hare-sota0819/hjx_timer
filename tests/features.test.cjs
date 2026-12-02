@@ -1158,3 +1158,107 @@ test('a goal can run over several days, and dates read as a period', async () =>
   );
   assert.equal(utils.stepLabel(undefined, 'gone', '옛 이름'), '옛 이름');
 });
+
+test("a project's make-up is saved under a name and added to another project", async () => {
+  const f = extrasFixture();
+  let first = f.store.updateTaskExtras(f.task.id, {
+    priority: 2,
+    progressTotal: 120,
+    progressDone: 45,
+    progressUnit: ' 문제 ',
+    reviewCount: 2,
+    stuck: true,
+    steps: [{ title: 'a' }, { title: 'b' }],
+  });
+  assert.equal(first.progressUnit, '문제');
+  f.store.updateTaskExtras(f.task.id, { toggleStep: first.steps[0].id });
+  const second = f.store.addTask({
+    projectId: f.project.id,
+    title: 'Second',
+    tags: ['과제'],
+    notes: 'memo',
+    dueDate: '2026-12-10',
+    startDate: '2026-12-07',
+  });
+  f.store.updateTask(second.id, { completed: true });
+  const put = f.store.addTask({ projectId: f.project.id, title: 'Put away' });
+  f.store.updateTask(put.id, { archived: true });
+  f.store.setTaskOrder(f.project.id, [second.id, f.task.id]);
+  const save = async (name, projectId = f.project.id) =>
+    (await f.extras.command('template:save', { projectId, name })).result;
+  const saved = await save(' 프젝1 ');
+  assert.deepEqual([saved.name, saved.taskCount, saved.stepCount], ['프젝1', 2, 2]);
+  assert.deepEqual(f.store.snapshot().templates, [saved]);
+
+  // Loading adds the tasks after what is there: what is to be done, not what was done.
+  const target = f.store.addProject({ name: 'Next' });
+  f.store.addTask({ projectId: target.id, title: 'Already there' });
+  assert.deepEqual(
+    (await f.extras.command('template:apply', { id: saved.id, projectId: target.id })).result,
+    { added: 2 },
+  );
+  assert.deepEqual(
+    f.store
+      .tasks()
+      .filter((task) => task.projectId === target.id)
+      .sort((a, b) => a.position - b.position)
+      .map((task) => [
+        task.title,
+        task.completed,
+        task.dueDate + task.startDate,
+        task.priority,
+        `${task.progressDone}/${task.progressTotal}${task.progressUnit}`,
+        task.reviewCount,
+        task.stuck,
+        task.tags.join(),
+        task.notes,
+        task.steps.map((step) => `${step.title}:${step.done}`).join(),
+      ]),
+    [
+      ['Already there', false, '', 1, '0/0', 0, false, '', '', ''],
+      ['Second', false, '', 1, '0/0', 0, false, '과제', 'memo', ''],
+      ['Task', false, '', 2, '0/120문제', 0, false, '', '', 'a:false,b:false'],
+    ],
+  );
+  first = f.store.task(f.task.id);
+  assert.deepEqual(
+    [first.progressDone, first.steps[0].done],
+    [45, true],
+    'the source is untouched',
+  );
+
+  // Saving under the same name replaces that make-up.
+  f.store.updateTask(second.id, { archived: true });
+  const again = await save('프젝1');
+  assert.deepEqual([again.id, again.taskCount], [saved.id, 1]);
+  assert.equal(f.store.templates().length, 1);
+  await assert.rejects(save('  '), /구성 이름/);
+  await assert.rejects(save('x'.repeat(61)), /구성 이름/);
+  await assert.rejects(save('Empty', f.store.addProject({ name: 'Empty' }).id), /저장할 업무/);
+  await assert.rejects(
+    f.extras.command('template:apply', { id: 'missing', projectId: target.id }),
+    /구성을 찾을 수 없어요/,
+  );
+  f.store.archiveProject(target.id, true);
+  await assert.rejects(
+    f.extras.command('template:apply', { id: saved.id, projectId: target.id }),
+    /프로젝트를 선택/,
+  );
+  await f.extras.command('template:delete', { id: saved.id });
+  assert.deepEqual(f.store.snapshot().templates, []);
+  await assert.rejects(f.extras.command('template:delete', { id: saved.id }), /구성을 찾을 수/);
+  assert.throws(
+    () => f.store.updateTaskExtras(f.task.id, { progressUnit: '아주아주긴단위이름' }),
+    /진행 정보/,
+  );
+  const stats = await import('../src/statistics.ts');
+  const summary = stats.aiSummary(f.store.snapshot(), withDefaults({}), Date.now());
+  // The export says what the amount counts; the copy made from the make-up starts at nothing.
+  assert.deepEqual(
+    summary.tasks
+      .filter((task) => task.title === 'Task')
+      .map((task) => task.progress)
+      .sort(),
+    ['0/120문제', '45/120문제'],
+  );
+});

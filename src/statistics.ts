@@ -369,7 +369,9 @@ export function aiSummary(source: Source, settings: Preferences, now: number) {
         dueDate: task.dueDate || null,
         completed: task.completed,
         totalFocusSeconds: Math.round(totals.get(task.id) || 0),
-        progress: task.progressTotal ? `${task.progressDone}/${task.progressTotal}` : null,
+        progress: task.progressTotal
+          ? `${task.progressDone}/${task.progressTotal}${task.progressUnit || ''}`
+          : null,
         reviewCount: task.reviewCount,
         stuck: task.stuck,
         priority: PRIORITY_NAMES[task.priority] ?? 'normal',

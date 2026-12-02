@@ -28,6 +28,8 @@ export type Task = {
   dirty: boolean;
   progressDone: number;
   progressTotal: number;
+  /** What the amount counts (문제, 쪽, 강…); '' for a bare number. */
+  progressUnit: string;
   reviewCount: number;
   stuck: boolean;
   queueDay: string;
@@ -42,6 +44,14 @@ export type Task = {
   position: number;
 };
 export type Step = { id: string; title: string; done: boolean };
+/** A project's saved make-up, as it is listed: the tasks themselves stay in the main process. */
+export type TemplateSummary = {
+  id: string;
+  name: string;
+  savedAt: number;
+  taskCount: number;
+  stepCount: number;
+};
 export type Plan = { id: string; taskId: string; startAt: number; endAt: number };
 export type Segment = { start: number; end: number };
 export type Session = {
@@ -138,6 +148,7 @@ export type Snapshot = {
   tasks: Task[];
   sessions: Session[];
   plans: Plan[];
+  templates: TemplateSummary[];
   settings: Preferences;
   onboarded: boolean;
   timer: TimerState | null;
@@ -185,4 +196,5 @@ export type DialogState =
   | { type: 'profile' }
   | { type: 'guide' }
   | { type: 'schedule'; task: Task }
+  | { type: 'template'; mode: 'save' | 'load'; project: Project }
   | null;

@@ -246,6 +246,13 @@ function createExtras({
         }
         return { result: null };
       }
+      case 'template:save':
+        return { result: store.saveTemplate(String(p.projectId || ''), p.name) };
+      case 'template:apply':
+        return { result: store.applyTemplate(String(p.id || ''), String(p.projectId || '')) };
+      case 'template:delete':
+        store.deleteTemplate(String(p.id || ''));
+        return { result: null };
       case 'queue:next':
         return { result: startNext(String(p.skip || '')) };
       case 'session:update':

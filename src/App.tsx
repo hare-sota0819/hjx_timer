@@ -6,6 +6,7 @@ import UsageGuide from './UsageGuide';
 import Stats, { useAutoExport } from './Stats';
 import StudySettings, { modeDefaults } from './StudySettings';
 import TaskDialog from './TaskDialog';
+import TemplateDialog from './TemplateDialog';
 import TimerPanel from './TimerPanel';
 import ContextMenu, { menuPoint, type MenuState } from './ContextMenu';
 import { PeriodField } from './DateField';
@@ -33,7 +34,15 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react';
-import type { Project, Task, Session, Snapshot, DialogState, TimerState } from './types';
+import type {
+  Project,
+  Task,
+  Session,
+  Snapshot,
+  DialogState,
+  TemplateSummary,
+  TimerState,
+} from './types';
 import { isMac, deviceName, keyLabel, settingsLabel } from './platform';
 import {
   clock,
@@ -983,13 +992,25 @@ export default function App() {
           close={() => setDialog(null)}
           notify={setToast}
           busy={busy}
-          onSave={(fields) =>
+          templates={data.templates}
+          openTemplate={(mode) =>
+            dialog.project && setDialog({ type: 'template', mode, project: dialog.project })
+          }
+          onSave={({ template, ...fields }) =>
             act(async () => {
               const result = await api.command<Project>(
                 dialog.project ? 'project:update' : 'project:add',
                 { ...fields, ...(dialog.project ? { id: dialog.project.id } : {}) },
               );
               if (result) setOpenFolders((old) => new Set([...old, result.id]));
+              // A new project can start from a saved make-up.
+              if (result && template && !dialog.project) {
+                const loaded = await api.command<{ added: number }>('template:apply', {
+                  id: template,
+                  projectId: result.id,
+                });
+                setToast(`업무 ${loaded.added}개를 불러왔어요.`);
+              }
               setDialog(null);
             })
           }
@@ -1084,6 +1105,40 @@ export default function App() {
           busy={busy}
         />
       )}
+      {dialog?.type === 'template' && (
+        <TemplateDialog
+          mode={dialog.mode}
+          project={dialog.project}
+          taskCount={
+            data.tasks.filter((t) => t.projectId === dialog.project.id && !t.archived).length
+          }
+          templates={data.templates}
+          busy={busy}
+          close={() => setDialog(null)}
+          onSave={(name) =>
+            act(async () => {
+              const saved = await api.command<TemplateSummary>('template:save', {
+                projectId: dialog.project.id,
+                name,
+              });
+              setDialog(null);
+              setToast(`‘${saved.name}’ 구성을 저장했어요. 업무 ${saved.taskCount}개`);
+            })
+          }
+          onLoad={(id) =>
+            act(async () => {
+              const loaded = await api.command<{ added: number }>('template:apply', {
+                id,
+                projectId: dialog.project.id,
+              });
+              setOpenFolders((old) => new Set([...old, dialog.project.id]));
+              setDialog(null);
+              setToast(`업무 ${loaded.added}개를 불러왔어요.`);
+            })
+          }
+          onDelete={(id) => act(async () => void (await api.command('template:delete', { id })))}
+        />
+      )}
       {menu && <ContextMenu menu={menu} close={() => setMenu(null)} />}
     </div>
   );
@@ -1095,6 +1150,8 @@ function ProjectDialog({
   close,
   notify,
   busy,
+  templates,
+  openTemplate,
   onSave,
   onArchive,
   onDelete,
@@ -1105,7 +1162,14 @@ function ProjectDialog({
   close: () => void;
   notify: (message: string) => void;
   busy: boolean;
-  onSave: (fields: { name: string; color: string; mark: string }) => Promise<boolean>;
+  templates: TemplateSummary[];
+  openTemplate: (mode: 'save' | 'load') => void;
+  onSave: (fields: {
+    name: string;
+    color: string;
+    mark: string;
+    template: string;
+  }) => Promise<boolean>;
   onArchive: () => Promise<unknown>;
   onDelete: () => Promise<unknown>;
 }) {
@@ -1114,8 +1178,13 @@ function ProjectDialog({
     name: project?.name || '',
     color: project?.color || '',
     mark: project?.mark || '',
+    // A saved make-up to start a new project from; '' for an empty one.
+    template: '',
   });
   const { name, color, mark } = draft.value,
+    template = templates.some((item) => item.id === draft.value.template)
+      ? draft.value.template
+      : '',
     setName = (value: string) => draft.set({ name: value }),
     setColor = (value: string) => draft.set({ color: value }),
     setMark = (value: string) => draft.set({ mark: value });
@@ -1157,7 +1226,7 @@ function ProjectDialog({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void onSave({ name, color, mark }).then((saved) => saved && draft.clear());
+            void onSave({ name, color, mark, template }).then((saved) => saved && draft.clear());
           }}
         >
           {draft.restored && (
@@ -1232,6 +1301,48 @@ function ProjectDialog({
               </label>
             </div>
           </div>
+          {!project && templates.length > 0 && (
+            <label className="field">
+              <span>
+                저장한 구성에서 시작 <small>선택</small>
+              </span>
+              <select
+                aria-label="저장한 구성"
+                value={template}
+                onChange={(e) => draft.set({ template: e.target.value })}
+              >
+                <option value="">빈 프로젝트</option>
+                {templates.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name} · 업무 {item.taskCount}개
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {project && !project.archived && (
+            <div className="project-lifecycle">
+              <div>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={!taskCount}
+                  onClick={() => openTemplate('save')}
+                >
+                  구성 저장
+                </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={!templates.length}
+                  onClick={() => openTemplate('load')}
+                >
+                  구성 불러오기
+                </button>
+              </div>
+              <p>업무와 단계, 순서를 이름 붙여 저장해 두고 비슷한 프로젝트에 불러와요.</p>
+            </div>
+          )}
           {project && (
             <div className="project-lifecycle">
               <div>

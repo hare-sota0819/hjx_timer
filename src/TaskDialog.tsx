@@ -4,7 +4,7 @@ import { isMac } from './platform';
 import { PeriodField } from './DateField';
 import StepsEditor, { type StepDraft } from './StepsEditor';
 import { useDraft } from './draft';
-import { Modal, PRIORITIES, Segmented } from './ui';
+import { Modal, PRIORITIES, Segmented, UNITS } from './ui';
 import { errors } from './utils';
 
 export type TaskFields = {
@@ -20,6 +20,7 @@ export type TaskFields = {
 export type TaskProgress = {
   progressDone: number;
   progressTotal: number;
+  progressUnit: string;
   reviewCount: number;
   stuck: boolean;
   /** The whole list as written. A step that keeps its id keeps its tick. */
@@ -35,6 +36,7 @@ type Form = {
   priority: number;
   done: string;
   total: string;
+  unit: string;
   review: number;
   stuck: boolean;
   steps: StepDraft[];
@@ -75,6 +77,7 @@ export default function TaskDialog({
     priority: task?.priority ?? 1,
     done: String(task?.progressDone || ''),
     total: String(task?.progressTotal || ''),
+    unit: task?.progressUnit || '',
     review: task?.reviewCount || 0,
     stuck: task?.stuck || false,
     // Steps already saved keep their id; the ones typed here get one when the task is saved.
@@ -107,6 +110,7 @@ export default function TaskDialog({
       {
         progressTotal: amount,
         progressDone: Math.min(amount || 100000, Number(form.done) || 0),
+        progressUnit: form.unit,
         reviewCount: form.review,
         stuck: form.stuck,
         steps: form.steps
@@ -118,6 +122,8 @@ export default function TaskDialog({
   };
   const digits = (field: 'done' | 'total') => (e: { target: { value: string } }) =>
     set({ [field]: e.target.value.replace(/\D/g, '').slice(0, 6) });
+  // With steps, how far along the task is reads from the steps; an amount would say it twice.
+  const stepped = form.steps.some((step) => step.title.trim());
   return (
     <Modal title={task ? '업무 수정' : '새로운 업무'} onClose={leave} guard={draft.dirty}>
       <form onSubmit={(e) => void submit(e)}>
@@ -195,26 +201,45 @@ export default function TaskDialog({
           </label>
         </div>
         {study && (
-          <div className="form-grid three">
+          <div className="form-grid three amount-row">
             <div className="field">
-              <span>분량</span>
-              <div className="inline-fields">
-                <input
-                  aria-label="끝낸 분량"
-                  inputMode="numeric"
-                  value={form.done}
-                  placeholder="0"
-                  onChange={digits('done')}
-                />
-                <span>/</span>
-                <input
-                  aria-label="전체 분량"
-                  inputMode="numeric"
-                  value={form.total}
-                  placeholder="전체"
-                  onChange={digits('total')}
-                />
-              </div>
+              <span>
+                분량 <small>선택 · 문제나 쪽처럼 셀 수 있을 때</small>
+              </span>
+              {stepped ? (
+                <p className="field-note">단계가 있어서 단계 진행으로 보여 줘요.</p>
+              ) : (
+                <div className="inline-fields">
+                  <input
+                    aria-label="끝낸 분량"
+                    inputMode="numeric"
+                    value={form.done}
+                    placeholder="0"
+                    disabled={!form.total}
+                    onChange={digits('done')}
+                  />
+                  <span>/</span>
+                  <input
+                    aria-label="전체 분량"
+                    inputMode="numeric"
+                    value={form.total}
+                    placeholder="전체"
+                    onChange={digits('total')}
+                  />
+                  <select
+                    aria-label="분량 단위"
+                    value={form.unit}
+                    onChange={(e) => set({ unit: e.target.value })}
+                  >
+                    <option value="">단위</option>
+                    {[...new Set([...UNITS, form.unit])].filter(Boolean).map((unit) => (
+                      <option key={unit} value={unit}>
+                        {unit}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
             <div className="field">
               <span>회독</span>

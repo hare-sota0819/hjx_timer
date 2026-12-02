@@ -186,6 +186,12 @@ export function shortDay(key: string) {
 export function dueText(date: string) {
   return `${shortDay(date)} · ${dueLabel(date)}`;
 }
+/** "45/120문제": how much of a countable task is done. '' when no total was set. */
+export function amountText(task: Pick<Task, 'progressDone' | 'progressTotal' | 'progressUnit'>) {
+  return task.progressTotal
+    ? `${task.progressDone}/${task.progressTotal}${task.progressUnit || ''}`
+    : '';
+}
 /** The first line of the step a session was spent on; the saved title stands in once the step is gone. */
 export function stepLabel(task: Task | undefined, stepId = '', saved = '') {
   if (!stepId && !saved) return '';

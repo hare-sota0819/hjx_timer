@@ -1,0 +1,160 @@
+import { useState } from 'react';
+import type { Project, TemplateSummary } from './types';
+import { Modal } from './ui';
+import { shortDay, dayKey } from './utils';
+
+/**
+ * Saves a project's make-up (its tasks, in order, with their steps) under a name, or adds a
+ * saved one to a project. What was done stays behind: no dates, ticks or focus records.
+ */
+export default function TemplateDialog({
+  mode,
+  project,
+  taskCount,
+  templates,
+  busy,
+  close,
+  onSave,
+  onLoad,
+  onDelete,
+}: {
+  mode: 'save' | 'load';
+  project: Project;
+  /** How many of the project's tasks would be saved. */
+  taskCount: number;
+  templates: TemplateSummary[];
+  busy: boolean;
+  close: () => void;
+  onSave: (name: string) => Promise<unknown>;
+  onLoad: (id: string) => Promise<unknown>;
+  onDelete: (id: string) => Promise<unknown>;
+}) {
+  const [name, setName] = useState(project.name.slice(0, 60)),
+    [chosen, setChosen] = useState(templates[0]?.id || ''),
+    // Deleting a saved make-up cannot be undone, so it is asked twice.
+    [removing, setRemoving] = useState('');
+  const taken = templates.some((template) => template.name === name.trim());
+  // The one that was chosen may have just been deleted.
+  const picked = templates.some((template) => template.id === chosen)
+    ? chosen
+    : templates[0]?.id || '';
+  if (mode === 'save')
+    return (
+      <Modal title="구성 저장" onClose={close} size="narrow">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void onSave(name);
+          }}
+        >
+          <p className="form-hint">
+            ‘{project.name}’의 업무 {taskCount}개를 순서와 단계까지 저장해요. 비슷한 프로젝트를
+            시작할 때 그대로 불러올 수 있어요.
+          </p>
+          <label className="field">
+            <span>구성 이름</span>
+            <input
+              autoFocus
+              required
+              maxLength={60}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </label>
+          <p className="form-hint">
+            {taken
+              ? '같은 이름의 구성이 있어요. 저장하면 지금 내용으로 바뀌어요.'
+              : '날짜, 완료 표시, 회독, 집중 기록은 담지 않아요.'}
+          </p>
+          <div className="modal-actions">
+            <button type="button" className="secondary" onClick={close}>
+              취소
+            </button>
+            <button className="primary" disabled={busy || !name.trim() || !taskCount}>
+              {taken ? '바꿔서 저장' : '저장'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    );
+  return (
+    <Modal title="구성 불러오기" onClose={close} size="narrow">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (picked) void onLoad(picked);
+        }}
+      >
+        {templates.length === 0 ? (
+          <p className="form-hint">
+            저장한 구성이 없어요. 프로젝트를 우클릭해 ‘구성 저장’을 누르면 여기에 생겨요.
+          </p>
+        ) : (
+          <>
+            <p className="form-hint">
+              고른 구성의 업무가 ‘{project.name}’ 맨 아래에 추가돼요. 지금 있는 업무는 그대로예요.
+            </p>
+            <div className="template-list" role="radiogroup" aria-label="저장한 구성">
+              {templates.map((template) => (
+                <div className="template-row" key={template.id}>
+                  <label>
+                    <input
+                      type="radio"
+                      name="template"
+                      checked={picked === template.id}
+                      onChange={() => setChosen(template.id)}
+                    />
+                    <b>{template.name}</b>
+                    <span>
+                      업무 {template.taskCount}개
+                      {template.stepCount > 0 && ` · 단계 ${template.stepCount}개`} ·{' '}
+                      {shortDay(dayKey(new Date(template.savedAt)))} 저장
+                    </span>
+                  </label>
+                  {removing === template.id ? (
+                    <>
+                      <button
+                        type="button"
+                        className="link"
+                        disabled={busy}
+                        aria-label={`${template.name} 구성 삭제 확인`}
+                        onClick={() => {
+                          setRemoving('');
+                          void onDelete(template.id);
+                        }}
+                      >
+                        삭제 확인
+                      </button>
+                      <button type="button" className="link" onClick={() => setRemoving('')}>
+                        그만
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="link"
+                      aria-label={`${template.name} 구성 삭제`}
+                      onClick={() => setRemoving(template.id)}
+                    >
+                      삭제
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+        <div className="modal-actions">
+          <button type="button" className="secondary" onClick={close}>
+            {templates.length ? '취소' : '닫기'}
+          </button>
+          {templates.length > 0 && (
+            <button className="primary" disabled={busy || !picked}>
+              불러오기
+            </button>
+          )}
+        </div>
+      </form>
+    </Modal>
+  );
+}

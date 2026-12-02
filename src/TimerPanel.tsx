@@ -1,10 +1,12 @@
+import { useEffect, useState } from 'react';
 import type { Session, Task } from './types';
 import type { Ctx } from './Workspace';
 import { isMac } from './platform';
 import StepsEditor from './StepsEditor';
-import { Importance, Mark, Segmented, Stuck, TimerDigits } from './ui';
+import { Importance, Mark, Segmented, Stuck, TimerDigits, UNITS } from './ui';
 import { dayQueue } from './queue';
 import {
+  amountText,
   clock,
   countdownStep,
   completionDay,
@@ -66,6 +68,14 @@ export default function TimerPanel({
     otherTask = other ? data.tasks.find((t) => t.id === current.taskId) : undefined;
   const extras = (patch: Record<string, unknown>) =>
     void run('task:extras', { id: task.id, ...patch });
+  // The amount being set up in the panel: a total and what it counts.
+  const [amount, setAmount] = useState<{ total: string; unit: string } | null>(null);
+  useEffect(() => setAmount(null), [task.id]);
+  const saveAmount = () => {
+    const total = Math.min(100000, Number(amount?.total) || 0);
+    if (total) extras({ progressTotal: total, progressUnit: amount?.unit || '' });
+    setAmount(null);
+  };
   // Which step the session is for: the running session's own, otherwise the one set for the next.
   const chosenStep = (own ? current.stepId : task.activeStep) || '',
     stepChoices = task.steps.filter((item) => !item.done || item.id === chosenStep);
@@ -162,7 +172,7 @@ export default function TimerPanel({
         <p className="timer-info">
           {completionDay(task) ? `${shortDay(completionDay(task))} 완료 · ` : ''}누적{' '}
           {span(ctx.taskSeconds(task.id))}
-          {study && task.progressTotal > 0 && ` · ${task.progressDone}/${task.progressTotal}`}
+          {study && amountText(task) && ` · ${amountText(task)}`}
           {study && task.reviewCount > 0 && ` · ${task.reviewCount}회독`}
         </p>
         <div className="timer-buttons">
@@ -232,7 +242,7 @@ export default function TimerPanel({
               · {timeOf(summary.startedAt)}–{timeOf(summary.endedAt)}
             </span>
           </p>
-          {study && task.progressTotal > 0 && (
+          {study && task.progressTotal > 0 && task.steps.length === 0 && (
             <label className="panel-strip progress-ask">
               <span>어디까지 했나요?</span>
               <input
@@ -252,7 +262,10 @@ export default function TimerPanel({
                   if (event.key === 'Enter') event.currentTarget.blur();
                 }}
               />
-              <span>/ {task.progressTotal}</span>
+              <span>
+                / {task.progressTotal}
+                {task.progressUnit}
+              </span>
             </label>
           )}
           {next && (
@@ -419,43 +432,88 @@ export default function TimerPanel({
         <span>누적 {span(ctx.taskSeconds(task.id))}</span>
       </div>
       {study && (
-        <div className="task-progress" aria-label="업무 진행">
-          <div>
-            <small>분량</small>
-            <span className="stepper">
-              <button
-                aria-label="분량 하나 줄이기"
-                disabled={task.progressDone <= 0}
-                onClick={() => extras({ progressStep: -1 })}
-              >
-                −
-              </button>
-              <b>{task.progressDone}</b>
-              <i>/</i>
-              <input
-                aria-label="전체 분량"
-                inputMode="numeric"
-                key={`${task.id}:${task.progressTotal}`}
-                defaultValue={task.progressTotal || ''}
-                placeholder="전체"
-                onBlur={(event) => {
-                  const total = Number(event.target.value.replace(/\D/g, '')) || 0;
-                  if (total !== task.progressTotal)
-                    extras({ progressTotal: Math.min(100000, total) });
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') event.currentTarget.blur();
-                }}
-              />
-              <button
-                aria-label="분량 하나 늘리기"
-                disabled={!!task.progressTotal && task.progressDone >= task.progressTotal}
-                onClick={() => extras({ progressStep: 1 })}
-              >
-                +
-              </button>
-            </span>
-          </div>
+        <div className={`task-progress${task.steps.length ? ' two' : ''}`} aria-label="업무 진행">
+          {/* With steps the steps say how far along the task is, so the amount gives way. */}
+          {task.steps.length === 0 && (
+            <div>
+              <small>분량</small>
+              {task.progressTotal > 0 ? (
+                <span className="stepper">
+                  <button
+                    aria-label="분량 하나 줄이기"
+                    disabled={task.progressDone <= 0}
+                    onClick={() => extras({ progressStep: -1 })}
+                  >
+                    −
+                  </button>
+                  <b>{task.progressDone}</b>
+                  <i>/</i>
+                  <span>
+                    {task.progressTotal}
+                    {task.progressUnit}
+                  </span>
+                  <button
+                    aria-label="분량 하나 늘리기"
+                    disabled={task.progressDone >= task.progressTotal}
+                    onClick={() => extras({ progressStep: 1 })}
+                  >
+                    +
+                  </button>
+                </span>
+              ) : amount ? (
+                <span
+                  className="stepper amount-setup"
+                  onBlur={(event) => {
+                    // Moving between the number and its unit is still setting it up.
+                    if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+                      saveAmount();
+                  }}
+                >
+                  <input
+                    aria-label="전체 분량"
+                    inputMode="numeric"
+                    autoFocus
+                    placeholder="전체"
+                    value={amount.total}
+                    onChange={(event) =>
+                      setAmount({
+                        ...amount,
+                        total: event.target.value.replace(/\D/g, '').slice(0, 6),
+                      })
+                    }
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') saveAmount();
+                      if (event.key === 'Escape') {
+                        event.stopPropagation();
+                        setAmount(null);
+                      }
+                    }}
+                  />
+                  <select
+                    aria-label="분량 단위"
+                    value={amount.unit}
+                    onChange={(event) => setAmount({ ...amount, unit: event.target.value })}
+                  >
+                    <option value="">단위</option>
+                    {UNITS.map((unit) => (
+                      <option key={unit} value={unit}>
+                        {unit}
+                      </option>
+                    ))}
+                  </select>
+                </span>
+              ) : (
+                <button
+                  className="link"
+                  aria-label="분량 정하기"
+                  title="문제 수나 쪽수처럼 셀 수 있는 양을 정해 두고 어디까지 했는지 세요"
+                  onClick={() => setAmount({ total: '', unit: task.progressUnit })}
+                >
+                  + 문제·쪽 수
+                </button>
+              )}
+            </div>
+          )}
           <div>
             <small>회독</small>
             <span className="stepper">
