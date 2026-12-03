@@ -35,14 +35,11 @@ export function Modal({
   title,
   onClose,
   children,
-  guard = false,
   className = '',
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
-  /** Something has been typed: a stray click beside the window must not close it. */
-  guard?: boolean;
   className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null),
@@ -58,7 +55,7 @@ export function Modal({
       ) ?? panel?.querySelector<HTMLElement>('button')
     )?.focus();
     const key = (e: KeyboardEvent) => {
-      // A calendar or menu open on top takes Escape for itself.
+      // A menu open on top takes Escape for itself.
       if (e.key === 'Escape' && !overlayOpen()) close.current();
       if (e.key === 'Tab') {
         const els = Array.from(
@@ -87,7 +84,7 @@ export function Modal({
     <div
       className="modal-backdrop"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !guard && !overlayOpen()) onClose();
+        if (e.target === e.currentTarget && !overlayOpen()) onClose();
       }}
     >
       <div

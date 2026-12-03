@@ -14,17 +14,9 @@ const settingsName = isMac ? '설정 및 연동' : '설정';
 const lastGuide = isMac
   ? { title: '미리알림과 캘린더를 연결해요', tab: 'Apple 연동', text: '저장하고 동기화' }
   : { title: '창을 닫아도 기록은 이어져요', tab: '트레이·보관', text: 'archive 종료' };
-// Dates are picked in the app's own calendar. Typing one into it is the quickest way for a test.
+/** Dates go into the system's own date field, as in the original. */
 async function setDate(win, label, date) {
-  await win.getByRole('button', { name: new RegExp(`^${label}`) }).click();
-  const entry = win.getByLabel('날짜 직접 입력');
-  await entry.fill(date);
-  await entry.press('Enter');
-  // A calendar that takes a stretch of days stays open until it is told the choice is done.
-  const done = win
-    .getByRole('dialog', { name: `${label} 달력` })
-    .getByRole('button', { name: '완료' });
-  if (await done.count()) await done.click();
+  await win.getByLabel(new RegExp(`^${label}`)).fill(date);
 }
 function testWorkspace(dir) {
   fs.mkdirSync(dir, { recursive: true });
@@ -1274,28 +1266,17 @@ test('lists and forms: periods, steps written like a document, drafts, menus, sh
     const editing = win.getByRole('dialog', { name: '업무 수정' });
     await expect(editing).toBeVisible();
 
-    // One calendar sets a deadline, or a stretch of days: the other end has its own name to press.
-    const period = editing.getByRole('button', { name: /^기간/ });
-    await expect(period).toContainText('2030.06.15');
-    await period.click();
-    const calendar = win.getByRole('dialog', { name: '기간 달력' });
-    await calendar.getByRole('button', { name: '시작 없음' }).click();
-    await calendar.getByLabel('날짜 직접 입력').fill('2030.6.10');
-    await calendar.getByLabel('날짜 직접 입력').press('Enter');
-    await expect(period).toContainText(/2030\.06\.10 .+ ~ 2030\.06\.15 .+ · 6일/);
-    // Dragging across days sets both ends at once.
-    const day = (date) =>
-      calendar.getByRole('button', { name: new RegExp(`^2030년 6월 ${date}일 `) });
-    await day(3).hover();
-    await win.mouse.down();
-    await day(4).hover();
-    await day(5).hover();
-    await win.mouse.up();
-    await expect(period).toContainText(/2030\.06\.03 .+ ~ 2030\.06\.05 .+ · 3일/);
-    // Escape closes the calendar and leaves the window under it open.
-    await win.keyboard.press('Escape');
-    await expect(calendar).toBeHidden();
-    await expect(editing).toBeVisible();
+    // The deadline is the original's own date field. A task that runs over several days has a
+    // first day too, in a field of the same kind under it.
+    const due = editing.getByLabel(/^마감일/),
+      start = editing.getByLabel(/^시작일/);
+    await expect(due).toHaveValue('2030-06-15');
+    await expect(due).toHaveAttribute('type', 'date');
+    await expect(start).toHaveAttribute('type', 'date');
+    await expect(start).toHaveValue('');
+    await start.fill('2030-06-03');
+    await due.fill('2030-06-05');
+    await expect(editing.getByRole('button', { name: /^기간/ })).toHaveCount(0);
 
     // Steps are typed like lines: Enter ends one, Shift+Enter breaks the line inside it.
     await editing.getByLabel('단계 추가').click();
@@ -1322,11 +1303,9 @@ test('lists and forms: periods, steps written like a document, drafts, menus, sh
     await expect(editing.getByLabel('단계 3')).toHaveValue('3단계 오답');
     await expect(editing.getByLabel('단계 3')).toBeFocused();
 
-    // Once something is typed, a stray click beside the window does not close it.
+    // A click beside the window closes it, as in the original. What was typed is kept, and the
+    // app says so.
     await win.mouse.click(8, 400);
-    await expect(editing).toBeVisible();
-    // Closing without saving keeps what was typed, and says so.
-    await win.keyboard.press('Escape');
     await expect(editing).toBeHidden();
     await expect(win.locator('.toast')).toContainText('보관해 뒀어요');
     let state = await snapshot();
@@ -1335,7 +1314,8 @@ test('lists and forms: periods, steps written like a document, drafts, menus, sh
     await win.getByRole('menuitem', { name: '수정' }).click();
     await expect(editing.getByRole('status')).toContainText('불러왔어요');
     await expect(editing.getByLabel('단계 1')).toHaveValue('1단계 개념 읽기');
-    await expect(period).toContainText(/2030\.06\.03 .+ ~ 2030\.06\.05/);
+    await expect(start).toHaveValue('2030-06-03');
+    await expect(due).toHaveValue('2030-06-05');
     await editing.getByRole('button', { name: '저장', exact: true }).click();
     await expect(editing).toBeHidden();
     state = await snapshot();
@@ -1582,13 +1562,13 @@ test('amounts count in a unit and give way to steps; a project make-up is saved 
     const dating = win.getByRole('dialog', { name: '날짜 정하기' });
     await expect(dating).toContainText('불러온 업무 1개는 저장할 때 날짜가 있었어요');
     await expect(dating.getByRole('button', { name: '날짜 없이 두기' })).toBeVisible();
-    await dating.getByRole('button', { name: /^Sample task 기간/ }).click();
-    await win.getByLabel('날짜 직접 입력').fill('2031.3.5');
-    await win.getByLabel('날짜 직접 입력').press('Enter');
-    await win
-      .getByRole('dialog', { name: 'Sample task 기간 달력' })
-      .getByRole('button', { name: '완료', exact: true })
-      .click();
+    await dating.getByLabel('Sample task 마감일').fill('2031-03-05');
+    // Closed by a click beside it, the dates typed so far are still there when it is opened again.
+    await win.mouse.click(8, 400);
+    await expect(dating).toBeHidden();
+    await sidebar.locator('.project-row', { hasText: '프젝2' }).click({ button: 'right' });
+    await win.getByRole('menuitem', { name: '날짜 정하기' }).click();
+    await expect(dating.getByLabel('Sample task 마감일')).toHaveValue('2031-03-05');
     await dating.getByRole('button', { name: '저장', exact: true }).click();
     await expect(dating).toBeHidden();
     await expect(win.locator('.toast')).toContainText('날짜를 정했어요');
@@ -2101,7 +2081,7 @@ test('the mini timer keeps its bar at any size, may hang off the screen, names t
     await launched.close();
   }
 });
-test('short sessions close together sit side by side without covering each other', async () => {
+test('timeline blocks are laid out as in the original: by their times, sharing the width only when times overlap', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-lane-'));
   testWorkspace(dir);
   const past = new Date();
@@ -2145,18 +2125,13 @@ test('short sessions close together sit side by side without covering each other
     );
     const width = (await lane.boundingBox()).width;
     const find = (time) => boxes.find((box) => box.title.includes(time));
-    // No two blocks cover each other.
-    for (const [i, a] of boxes.entries())
-      for (const b of boxes.slice(i + 1))
-        expect(
-          a.x < b.right - 1 && b.x < a.right - 1 && a.y < b.bottom - 0.5 && b.y < a.bottom - 0.5,
-          `${a.title} / ${b.title}`,
-        ).toBe(false);
-    // The two a minute apart are too short to be drawn one under the other: they share the
-    // width. Every other block of the day keeps all of it.
-    expect(find('20:30').right).toBeLessThanOrEqual(find('20:32').x + 1);
-    for (const time of ['11:23', '18:03', '19:58'])
-      expect(Math.round(find(time).right - find(time).x)).toBe(Math.round(width - 8));
+    // None of these sessions share a minute, so each has the whole width of the lane.
+    for (const box of boxes) expect(Math.round(box.right - box.x)).toBe(Math.round(width - 8));
+    // Each starts where its time says: an hour is 66px, so two minutes are just over 2px.
+    expect(find('20:32').y - find('20:30').y).toBeCloseTo((2 / 60) * 66, 0);
+    expect(find('19:58').y - find('18:03').y).toBeCloseTo((115 / 60) * 66, 0);
+    // A block is at least 4px tall, whatever its length.
+    expect(find('20:30').bottom - find('20:30').y).toBeCloseTo(4, 0);
     await win.screenshot({ path: 'test-results/archive-timeline-short.png' });
   } finally {
     await launched.close();
