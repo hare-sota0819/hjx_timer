@@ -6,6 +6,8 @@ const { Store } = require('../electron/store.cjs');
 const { startFakeGoogle, SCOPES } = require('./fake-google.cjs');
 const { fakeGitHub } = require('./fake-github.cjs');
 const { fakeRelease } = require('./make-zip.cjs');
+const { spawn, execFileSync } = require('node:child_process');
+const { Updater } = require('../electron/updater.cjs');
 // Apple Reminders/Calendar and their settings exist only in the macOS build.
 const isMac = process.platform === 'darwin';
 const settingsName = isMac ? '설정 및 연동' : '설정';
@@ -2215,10 +2217,12 @@ test('a new version is found, downloaded, offered in the header and put in place
     await win.screenshot({ path: 'test-results/archive-update-settings.png' });
     await win.getByRole('dialog').getByRole('button', { name: '닫기' }).click();
     await win.screenshot({ path: 'test-results/archive-update-ready.png' });
-    // Restarting writes the copy script for this app's folder (tests stop short of quitting).
+    // Restarting leaves the helper that copies the new version in (tests stop short of quitting).
     await header.click();
-    await expect.poll(() => fs.existsSync(path.join(dir, 'update', 'apply.cmd'))).toBe(true);
-    expect(fs.readFileSync(path.join(dir, 'update', 'apply.cmd'), 'utf8')).toContain('robocopy');
+    await expect.poll(() => fs.existsSync(path.join(dir, 'update', 'apply.cjs'))).toBe(true);
+    expect(fs.readFileSync(path.join(dir, 'update', 'apply.cjs'), 'utf8')).toContain(
+      'copyFileSync',
+    );
     // Turned off, it stops looking by itself; the setting is kept.
     await win.getByRole('button', { name: settingsName, exact: true }).click();
     // The box follows the saved setting, which comes back a moment after the click.
@@ -2769,5 +2773,178 @@ test('packaged Windows app contains only runtime files and starts with an empty 
     expect(state.onboarded).toBe(false);
   } finally {
     await packed.close();
+  }
+});
+
+/** Every process on this Windows machine: its id, its parent's, its name and its program. */
+function windowsProcesses() {
+  const out = execFileSync(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      "Get-CimInstance Win32_Process | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.ProcessId, $_.ParentProcessId, $_.Name, $_.ExecutablePath }",
+    ],
+    { encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024 },
+  );
+  return out
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map((line) => {
+      const [pid, parent, name, ...exe] = line.split('|');
+      return { pid: Number(pid), parent: Number(parent), name, exe: exe.join('|') };
+    });
+}
+// A console program started by a program that has no console gets a console of its own, and on a
+// desktop that is a terminal window. These are what would then appear under the updater.
+const consoleHosts = /^(conhost|openconsole|windowsterminal|cmd|powershell|pwsh)\.exe$/i;
+
+test('on Windows the packaged app replaces itself with a new version and comes back, opening no console', async () => {
+  test.skip(process.platform !== 'win32', 'The app replaces itself on Windows only');
+  const folder = fs.existsSync('release')
+    ? fs.readdirSync('release').find((name) => /^archive-win32-/.test(name))
+    : null;
+  test.skip(!folder, 'Package first (npm run package:win)');
+  test.setTimeout(300000);
+  const version = require('../package.json').version,
+    arch = folder.replace('archive-win32-', ''),
+    packaged = path.resolve('release', folder);
+  // The release as GitHub would serve it: the very ZIP the build made.
+  const zip = fs.readFileSync(path.resolve('release', `archive-v${version}-windows-${arch}.zip`));
+  const github = await fakeGitHub({ version, zip, arch });
+  // Folders with a space in their names, as a user's often have.
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'archive update data ')),
+    target = fs.mkdtempSync(path.join(os.tmpdir(), 'archive installed '));
+  // The installed app is an older version that is running: a real program started from its
+  // folder, which quits after a few seconds.
+  fs.copyFileSync(process.execPath, path.join(target, 'archive.exe'));
+  fs.mkdirSync(path.join(target, 'resources', 'app'), { recursive: true });
+  fs.writeFileSync(
+    path.join(target, 'resources', 'app', 'package.json'),
+    JSON.stringify({ version: '0.0.1' }),
+  );
+  const old = spawn(path.join(target, 'archive.exe'), ['-e', 'setTimeout(() => {}, 5000)'], {
+    stdio: 'ignore',
+  });
+  const quit = new Promise((resolve) => old.once('exit', () => resolve(Date.now())));
+  let helper = null;
+  // Everything started from the two folders, and any console found under one of them. Process
+  // ids are handed out again once a process is gone, so each look judges by the program a
+  // process runs at that moment, never by an id remembered from before.
+  const family = new Map(),
+    consoles = [];
+  const under = (file) =>
+    [target, data].some((root) => file.toLowerCase().startsWith(root.toLowerCase() + path.sep));
+  const look = () => {
+    const now = windowsProcesses();
+    const ours = new Set(
+      now.filter((item) => item.exe && under(item.exe) && item.pid !== old.pid).map((i) => i.pid),
+    );
+    for (const item of now) {
+      if (ours.has(item.pid)) family.set(item.pid, item);
+      if (ours.has(item.parent) && consoleHosts.test(item.name)) consoles.push(item.name);
+    }
+  };
+  const app = () =>
+    [...family.values()].filter(
+      (item) => item.exe.toLowerCase() === path.join(target, 'archive.exe').toLowerCase(),
+    );
+  try {
+    const updater = new Updater({
+      version: '0.0.1',
+      userData: data,
+      target,
+      mode: 'auto',
+      arch,
+      base: github.base,
+      // Started exactly as the app starts it. The new version then comes up as a test would run
+      // it, with its records in this test's folder.
+      spawn: (command, args, options) =>
+        (helper = spawn(command, args, {
+          ...options,
+          env: { ...options.env, FOCUSDESK_TEST: '1', FOCUSDESK_DATA_DIR: data },
+        })),
+    });
+    await updater.check({ manual: true });
+    expect(updater.state).toMatchObject({ status: 'ready', latest: version });
+    const plan = updater.apply({ relaunch: true });
+    expect(plan.command).toBe(
+      path.join(data, 'update', `v${version}`, `archive-win32-${arch}`, 'archive.exe'),
+    );
+    expect(helper.pid).toBeGreaterThan(0);
+    const done = new Promise((resolve) => helper.once('exit', () => resolve(Date.now())));
+    // Watch every process that comes from the two folders until the new version is up.
+    const read = () => {
+      try {
+        return JSON.parse(
+          fs.readFileSync(path.join(target, 'resources', 'app', 'package.json'), 'utf8'),
+        ).version;
+      } catch {
+        return '';
+      }
+    };
+    await expect
+      .poll(
+        () => {
+          look();
+          return read() === version && app().length > 0;
+        },
+        { timeout: 240000, intervals: [500] },
+      )
+      .toBe(true);
+    // It waited for the old version to quit before touching its folder.
+    expect(await done).toBeGreaterThanOrEqual(await quit);
+    expect(fs.statSync(path.join(target, 'archive.exe')).size).toBe(
+      fs.statSync(path.join(packaged, 'archive.exe')).size,
+    );
+    expect(fs.existsSync(path.join(target, 'resources', 'app', 'electron', 'main.cjs'))).toBe(true);
+    // The new version runs as the app itself: it opens its own records, and once it is up the
+    // download it came from is cleared away.
+    await expect
+      .poll(() => fs.existsSync(path.join(data, 'focusdesk.sqlite')), { timeout: 60000 })
+      .toBe(true);
+    await expect
+      .poll(() => fs.existsSync(path.join(data, 'update')), { timeout: 60000 })
+      .toBe(false);
+    look();
+    // Nothing that belongs to a console was started by the helper or by the app.
+    expect(consoles).toEqual([]);
+    // The app's first process is the one the helper started; the rest are the app's own.
+    const ids = new Set(app().map((item) => item.pid));
+    expect(
+      app()
+        .filter((item) => !ids.has(item.parent))
+        .map((item) => item.parent),
+    ).toEqual([helper.pid]);
+    // For the record: the way it was done before does show up in this check when the machine
+    // gives consoles to such programs.
+    const before = spawn('cmd.exe', ['/d', '/c', 'ping -n 5 127.0.0.1 >nul'], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    const now = windowsProcesses();
+    const below = new Set([before.pid]);
+    for (let pass = 0; pass < 3; pass++)
+      for (const item of now) if (below.has(item.parent)) below.add(item.pid);
+    test.info().annotations.push({
+      type: 'processes under a console-less cmd.exe',
+      description: now
+        .filter((item) => below.has(item.pid))
+        .map((item) => item.name)
+        .join(', '),
+    });
+  } finally {
+    github.close();
+    look();
+    for (const pid of family.keys())
+      try {
+        execFileSync('taskkill', ['/F', '/T', '/PID', String(pid)], { stdio: 'ignore' });
+      } catch {
+        // Already gone.
+      }
+    old.kill();
   }
 });

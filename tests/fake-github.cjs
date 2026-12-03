@@ -16,7 +16,7 @@ async function fakeGitHub(release) {
         return;
       }
       const sha = crypto.createHash('sha256').update(release.zip).digest('hex');
-      const name = `archive-v${release.version}-win-${release.arch || process.arch}.zip`;
+      const name = `archive-v${release.version}-windows-${release.arch || process.arch}.zip`;
       res.writeHead(200, { 'content-type': 'application/json' }).end(
         JSON.stringify({
           tag_name: `v${release.version}`,

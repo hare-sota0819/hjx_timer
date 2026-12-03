@@ -1,9 +1,13 @@
 'use strict';
 // Updates from the GitHub releases of this repository. On Windows a newer version is downloaded
 // in the background, checked against the SHA-256 GitHub records for it, unpacked next to the app's
-// data, and copied over the app's folder by a small script once the app has quit. On macOS the
-// app only says a newer version is out and opens its page. The user's data lives in the app's
-// data folder and is never touched.
+// data, and copied over the app's folder by a helper (apply-update.cjs) once the app has quit. On
+// macOS the app only says a newer version is out and opens its page. The user's data lives in the
+// app's data folder and is never touched.
+//
+// The Windows file is named archive-v<version>-windows-<arch>.zip. Versions up to 0.14.0 looked
+// for ...-win-<arch>.zip and replaced the app with a batch script that opened terminal windows;
+// with the new name they no longer find a file to apply and point to the download page instead.
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -28,38 +32,17 @@ function compare(a, b) {
 }
 
 /**
- * Copies the new app over the old once the old one has quit, then starts it if asked. A copy that
- * fails leaves a note for the app to report and keeps the download, so it can be tried again.
- * Arguments: the app's process id, the unpacked new app, the app's folder, 1 to start it after.
+ * How the helper that puts the new version in place is started: on its own, so it outlives the
+ * app, and as plain Node inside the new version's archive.exe. That program has no console, so
+ * no window is opened, and the helper starts no console program either.
  */
-const SCRIPT = [
-  '@echo off',
-  'setlocal',
-  'set "PID=%~1"',
-  'set "SRC=%~2"',
-  'set "DST=%~3"',
-  'set "RELAUNCH=%~4"',
-  'set /a TRIES=0',
-  ':wait',
-  'tasklist /FI "PID eq %PID%" /NH 2>nul | findstr /C:" %PID% " >nul',
-  'if errorlevel 1 goto copy',
-  'set /a TRIES+=1',
-  'if %TRIES% GEQ 120 goto copy',
-  'ping -n 2 127.0.0.1 >nul',
-  'goto wait',
-  ':copy',
-  'robocopy "%SRC%" "%DST%" /E /R:20 /W:1 /NFL /NDL /NJH /NJS /NP >nul',
-  'if %ERRORLEVEL% GEQ 8 goto failed',
-  'rmdir /s /q "%SRC%"',
-  'del /q "%~dp0ready.json" >nul 2>&1',
-  'goto launch',
-  ':failed',
-  'echo robocopy %ERRORLEVEL%> "%~dp0apply-failed.txt"',
-  ':launch',
-  'if "%RELAUNCH%"=="1" start "" "%DST%\\archive.exe"',
-  'endlocal',
-  '',
-].join('\r\n');
+const helperOptions = (cwd) => ({
+  cwd,
+  env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', ELECTRON_NO_ATTACH_CONSOLE: '1' },
+  detached: true,
+  stdio: 'ignore',
+  windowsHide: true,
+});
 
 class Updater {
   /**
@@ -79,10 +62,9 @@ class Updater {
     base = 'https://api.github.com',
     fetch = globalThis.fetch,
     spawn = null,
-    pid = process.pid,
     onChange = () => {},
   }) {
-    Object.assign(this, { version, target, mode, arch, base, fetch, spawn, pid, onChange });
+    Object.assign(this, { version, target, mode, arch, base, fetch, spawn, onChange });
     this.dir = path.join(userData, 'update');
     this.state = {
       mode,
@@ -131,7 +113,25 @@ class Updater {
     } catch {
       // Nothing kept, or nothing readable: start clean.
     }
-    fs.rmSync(this.dir, { recursive: true, force: true });
+    this.clear();
+  }
+  /**
+   * Removes what was downloaded. Right after an update the helper that copied it in may still be
+   * closing and holding its program, so a first failure is tried once more a little later.
+   */
+  clear() {
+    try {
+      fs.rmSync(this.dir, { recursive: true, force: true });
+    } catch {
+      setTimeout(() => {
+        if (!['idle', 'latest', 'error'].includes(this.state.status)) return;
+        fs.rm(
+          this.dir,
+          { recursive: true, force: true, maxRetries: 5, retryDelay: 1000 },
+          () => {},
+        );
+      }, 5000).unref();
+    }
   }
   /**
    * The app's folder can be replaced only when it is the unpacked app (archive.exe next to
@@ -180,7 +180,7 @@ class Updater {
       if (compare(latest, this.version) <= 0) return this.set({ ...found, status: 'latest' });
       if (this.mode === 'manual') return this.set({ ...found, status: 'available' });
       const asset = (release.assets || []).find(
-        (item) => item.name === `archive-v${latest}-win-${this.arch}.zip`,
+        (item) => item.name === `archive-v${latest}-windows-${this.arch}.zip`,
       );
       const sha = /^sha256:([0-9a-f]{64})$/.exec(asset?.digest || '')?.[1];
       // Without a file, its recorded hash, or a folder to write to, the page is the way.
@@ -252,27 +252,27 @@ class Updater {
     this.set({ status: 'ready', progress: 1, error: '' });
   }
   /**
-   * Starts the script that waits for this app to quit and copies the new version in. The caller
+   * Starts the helper that waits for this app to quit and copies the new version in. The caller
    * quits the app next. Returns what was started, or null when there is nothing to apply.
    */
   apply({ relaunch }) {
     if (this.state.status !== 'ready' || !this.folder || this.applying) return null;
-    const script = path.join(this.dir, 'apply.cmd');
-    fs.writeFileSync(script, SCRIPT);
-    // cmd /s takes everything after /c verbatim once its outer quotes are gone, so paths with
-    // spaces survive. Windows paths cannot contain quotes.
-    const line = `""${script}" ${this.pid} "${this.folder}" "${this.target}" ${relaunch ? 1 : 0}"`;
-    const plan = { command: 'cmd.exe', args: ['/d', '/s', '/c', line], script };
-    if (this.spawn)
-      this.spawn(plan.command, plan.args, {
-        detached: true,
-        stdio: 'ignore',
-        windowsHide: true,
-        windowsVerbatimArguments: true,
-      }).unref();
+    const script = path.join(this.dir, 'apply.cjs');
+    fs.copyFileSync(path.join(__dirname, 'apply-update.cjs'), script);
+    const plan = {
+      command: path.join(this.folder, 'archive.exe'),
+      args: [script, this.folder, this.target, relaunch ? '1' : '0'],
+      script,
+    };
+    if (this.spawn) {
+      const child = this.spawn(plan.command, plan.args, helperOptions(path.dirname(this.dir)));
+      // Not started at all: the download is kept and offered again next time.
+      child.on?.('error', () => {});
+      child.unref?.();
+    }
     this.applying = true;
     return plan;
   }
 }
 
-module.exports = { Updater, compare, SCRIPT, RELEASES };
+module.exports = { Updater, compare, helperOptions, RELEASES };

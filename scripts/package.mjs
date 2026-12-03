@@ -84,7 +84,7 @@ if (platform === 'win32') {
     fs.readdirSync(runtime).sort().join() !== 'assets,dist,electron,package.json'
   )
     throw new Error(`Unexpected contents in ${result[0]}`);
-  const archive = path.resolve(`release/archive-v${metadata.version}-win-${arch}.zip`);
+  const archive = path.resolve(`release/archive-v${metadata.version}-windows-${arch}.zip`);
   fs.rmSync(archive, { force: true });
   // Windows bundles bsdtar, which writes ZIP archives; macOS and Linux have zip.
   if (process.platform === 'win32')

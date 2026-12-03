@@ -143,7 +143,8 @@ test('a newer release is downloaded, checked against its SHA-256, unpacked and k
       base: github.base,
     });
     assert.equal(again.state.status, 'ready');
-    // Applying writes the copy script and names the app, the download and the folder to replace.
+    // Applying copies the helper next to the download and starts it in the new version's own
+    // program, as plain Node and on its own, naming the download and the folder to replace.
     const started = [];
     const applying = new Updater({
       version: '0.12.0',
@@ -151,22 +152,29 @@ test('a newer release is downloaded, checked against its SHA-256, unpacked and k
       target,
       mode: 'auto',
       base: github.base,
-      pid: 4321,
       spawn: (command, args, options) => {
         started.push({ command, args, options });
         return { unref() {} };
       },
     });
     const plan = applying.apply({ relaunch: true });
-    assert.equal(plan.command, 'cmd.exe');
+    assert.equal(plan.command, path.join(folder, 'archive.exe'));
+    assert.deepEqual(plan.args, [plan.script, folder, target, '1']);
     assert.equal(started.length, 1);
+    assert.deepEqual([started[0].command, started[0].args], [plan.command, plan.args]);
     assert.equal(started[0].options.detached, true);
-    assert.equal(started[0].options.windowsVerbatimArguments, true);
-    assert.deepEqual(plan.args.slice(0, 3), ['/d', '/s', '/c']);
-    assert.equal(plan.args[3], `""${plan.script}" 4321 "${folder}" "${target}" 1"`);
-    const script = fs.readFileSync(plan.script, 'utf8');
-    assert.match(script, /robocopy "%SRC%" "%DST%" \/E/);
-    assert.match(script, /start "" "%DST%\\archive\.exe"/);
+    assert.equal(started[0].options.stdio, 'ignore');
+    assert.equal(started[0].options.env.ELECTRON_RUN_AS_NODE, '1');
+    assert.equal(started[0].options.cwd, userData);
+    // A console program started by a program without a console gets a terminal window of its
+    // own on Windows. The helper starts none: no shell, no system tool, only the app itself.
+    const helper = fs.readFileSync(plan.script, 'utf8');
+    assert.equal(helper, fs.readFileSync(path.resolve('electron/apply-update.cjs'), 'utf8'));
+    assert.doesNotMatch(
+      helper.replace(/^\s*\/\/.*$/gm, ''),
+      /cmd\.exe|\.cmd|\.bat|robocopy|tasklist|findstr|powershell|exec(File)?(Sync)?\(|spawnSync|shell:/,
+    );
+    assert.equal(helper.match(/\bspawn\(/g).length, 1);
     // Only once.
     assert.equal(applying.apply({ relaunch: true }), null);
     // Once the new version runs, the leftovers are cleared.
@@ -232,49 +240,136 @@ test('nothing newer, no file, no hash, a wrong hash or a folder it cannot write:
   }
 });
 
+/** Runs the helper the way the app does, but in this Node, and waits for it. */
+const runHelper = (plan, ...more) =>
+  spawnSync(process.execPath, [...plan.args, ...more], {
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+    timeout: 60000,
+  });
+const until = async (check) => {
+  for (let i = 0; i < 100 && !check(); i++) await new Promise((r) => setTimeout(r, 50));
+  return check();
+};
+
+test('the helper waits for the app to quit, copies the new version in and cleans up', async () => {
+  const github = await fakeGitHub({ version: '0.13.0', zip: fakeRelease('0.13.0') });
+  try {
+    const userData = path.join(temp('helper data'), 'with space'),
+      target = installed('0.12.0');
+    fs.writeFileSync(path.join(target, 'keep.txt'), 'left alone');
+    // The app that has to quit first: a real program running from the app's folder, which ends
+    // after a second and a half. Its process id is of no use to the helper (ids are reused).
+    fs.copyFileSync(process.execPath, path.join(target, 'archive.exe'));
+    const app = spawn(path.join(target, 'archive.exe'), ['-e', 'setTimeout(() => {}, 1500)'], {
+      stdio: 'ignore',
+    });
+    const updater = new Updater({
+      version: '0.12.0',
+      userData,
+      target,
+      mode: 'auto',
+      base: github.base,
+    });
+    await updater.check();
+    assert.equal(updater.state.status, 'ready');
+    const plan = updater.apply({ relaunch: false });
+    const started = Date.now();
+    const run = runHelper(plan);
+    assert.equal(run.status, 0, String(run.stdout) + String(run.stderr));
+    assert.ok(Date.now() - started >= 1000, 'it waited for the app to quit');
+    assert.ok(await until(() => app.exitCode !== null), 'the app had quit before the copy');
+    assert.equal(fs.readFileSync(path.join(target, 'archive.exe'), 'utf8'), 'exe 0.13.0');
+    assert.equal(
+      JSON.parse(fs.readFileSync(path.join(target, 'resources', 'app', 'package.json'), 'utf8'))
+        .version,
+      '0.13.0',
+    );
+    assert.match(
+      fs.readFileSync(path.join(target, 'resources', 'app', 'dist', 'index.html'), 'utf8'),
+      /^<!doctype html>/,
+    );
+    assert.equal(fs.readFileSync(path.join(target, 'keep.txt'), 'utf8'), 'left alone');
+    assert.equal(fs.existsSync(path.join(userData, 'update', 'ready.json')), false);
+    assert.equal(fs.existsSync(path.join(userData, 'update', 'apply-failed.txt')), false);
+    // Started as the new version, nothing is waiting any more and the download is gone.
+    assert.equal(
+      new Updater({ version: '0.13.0', userData, target, mode: 'auto' }).state.status,
+      'idle',
+    );
+    assert.equal(fs.existsSync(path.join(userData, 'update')), false);
+  } finally {
+    github.close();
+  }
+});
+
+test('a program that cannot be replaced leaves the app as it was, and the update is offered again', async () => {
+  const github = await fakeGitHub({ version: '0.13.0', zip: fakeRelease('0.13.0') });
+  try {
+    const userData = temp('held data'),
+      target = installed('0.12.0');
+    const make = () =>
+      new Updater({ version: '0.12.0', userData, target, mode: 'auto', base: github.base });
+    const updater = make();
+    await updater.check();
+    // Something that can never be written over stands where the program is.
+    fs.rmSync(path.join(target, 'archive.exe'));
+    fs.mkdirSync(path.join(target, 'archive.exe'));
+    const run = runHelper(updater.apply({ relaunch: false }), '1');
+    assert.equal(run.status, 0, String(run.stdout) + String(run.stderr));
+    // The program goes first, so nothing else was touched: it is still the old version whole.
+    assert.equal(
+      JSON.parse(fs.readFileSync(path.join(target, 'resources', 'app', 'package.json'), 'utf8'))
+        .version,
+      '0.12.0',
+    );
+    assert.equal(fs.existsSync(path.join(target, 'resources', 'app', 'dist')), false);
+    assert.equal(fs.existsSync(path.join(userData, 'update', 'apply-failed.txt')), true);
+    // Next time it says so and keeps the download to try again.
+    const again = make();
+    assert.equal(again.state.status, 'ready');
+    assert.match(again.state.error, /바꾸지 못했어요/);
+    assert.equal(fs.existsSync(path.join(userData, 'update', 'apply-failed.txt')), false);
+  } finally {
+    github.close();
+  }
+});
+
 test(
-  'the copy script waits for the app to quit, copies the new version in and cleans up',
-  { skip: process.platform !== 'win32' },
+  'asked to, the helper starts the new version as the app itself, from its folder',
+  // A stand-in program that can be started is a shell script here; on Windows the desktop tests
+  // do this with the packaged app.
+  { skip: process.platform === 'win32' },
   async () => {
-    const github = await fakeGitHub({ version: '0.13.0', zip: fakeRelease('0.13.0') });
+    const arch = process.arch,
+      program =
+        '#!/bin/sh\nprintf \'%s|%s\' "${ELECTRON_RUN_AS_NODE-unset}" "$PWD" > "$0.started"\n';
+    const zip = makeZip([
+      { name: `archive-win32-${arch}/` },
+      { name: `archive-win32-${arch}/archive.exe`, data: program },
+      {
+        name: `archive-win32-${arch}/resources/app/package.json`,
+        data: JSON.stringify({ name: 'archive', version: '0.13.0' }),
+      },
+    ]);
+    const github = await fakeGitHub({ version: '0.13.0', zip });
     try {
-      const userData = path.join(temp('script data'), 'with space'),
-        target = installed('0.12.0');
-      fs.writeFileSync(path.join(target, 'keep.txt'), 'left alone');
-      // The app that has to quit first: a process that ends after a second and a half.
-      const app = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 1500)']);
+      const userData = temp('relaunch data'),
+        target = fs.realpathSync(installed('0.12.0'));
       const updater = new Updater({
         version: '0.12.0',
         userData,
         target,
         mode: 'auto',
         base: github.base,
-        pid: app.pid,
       });
       await updater.check();
-      assert.equal(updater.state.status, 'ready');
-      const plan = updater.apply({ relaunch: false });
-      const started = Date.now();
-      const run = spawnSync(plan.command, plan.args, {
-        windowsVerbatimArguments: true,
-        timeout: 60000,
-      });
-      assert.equal(run.status, 0, String(run.stdout) + String(run.stderr));
-      assert.ok(Date.now() - started >= 1000, 'it waited for the app to quit');
-      assert.equal(fs.readFileSync(path.join(target, 'archive.exe'), 'utf8'), 'exe 0.13.0');
-      assert.equal(
-        JSON.parse(fs.readFileSync(path.join(target, 'resources', 'app', 'package.json'), 'utf8'))
-          .version,
-        '0.13.0',
-      );
-      assert.equal(fs.readFileSync(path.join(target, 'keep.txt'), 'utf8'), 'left alone');
-      assert.equal(fs.existsSync(path.join(userData, 'update', 'ready.json')), false);
-      assert.equal(fs.existsSync(path.join(userData, 'update', 'apply-failed.txt')), false);
-      // Started as the new version, nothing is waiting any more.
-      assert.equal(
-        new Updater({ version: '0.13.0', userData, target, mode: 'auto' }).state.status,
-        'idle',
-      );
+      const plan = updater.apply({ relaunch: true });
+      fs.chmodSync(plan.command, 0o755);
+      assert.equal(runHelper(plan).status, 0);
+      const mark = path.join(target, 'archive.exe.started');
+      assert.ok(await until(() => fs.existsSync(mark) && fs.readFileSync(mark, 'utf8')));
+      // Not as plain Node like the helper, and with the app's folder as where it runs.
+      assert.equal(fs.readFileSync(mark, 'utf8'), `unset|${target}`);
     } finally {
       github.close();
     }
