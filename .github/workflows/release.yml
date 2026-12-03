@@ -86,7 +86,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: windows
-          path: release/archive-v${{ needs.version.outputs.version }}-win-x64.zip
+          path: release/archive-v${{ needs.version.outputs.version }}-windows-x64.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -160,7 +160,7 @@ jobs:
           {
             echo "## 설치"
             echo
-            echo "**Windows 10(1803 이상)·11 x64** — \`archive-v$VERSION-win-x64.zip\`의 압축을 풀고 \`archive-win32-x64\\archive.exe\`를 실행합니다. 서명하지 않은 빌드라 첫 실행 때 **Windows의 PC 보호** 화면이 나오면 **추가 정보 → 실행**을 누릅니다."
+            echo "**Windows 10(1803 이상)·11 x64** — \`archive-v$VERSION-windows-x64.zip\`의 압축을 풀고 \`archive-win32-x64\\archive.exe\`를 실행합니다. 0.14.0 이하를 쓰고 있었다면 앱을 끈 뒤 같은 폴더에 덮어씁니다(그 버전들은 자동으로 올라오지 않습니다). 서명하지 않은 빌드라 첫 실행 때 **Windows의 PC 보호** 화면이 나오면 **추가 정보 → 실행**을 누릅니다."
             echo
             if [ "$MACOS_RESULT" = success ]; then
               echo "**macOS 14 이상** — Apple Silicon(M1 이후)은 \`archive-v$VERSION-mac-arm64.zip\`, 인텔 Mac은 \`archive-v$VERSION-mac-x64.zip\`의 압축을 풀고 \`archive.app\`을 응용 프로그램 폴더로 옮겨 실행합니다. 공증하지 않은 빌드라 처음 열 때 막히면 **시스템 설정 → 개인정보 보호 및 보안** 맨 아래에서 archive를 열도록 허용합니다."

@@ -970,7 +970,13 @@ function setupIPC() {
           }
           const plan = updater.apply({ relaunch: true });
           if (testing) return plan;
-          if (plan) setImmediate(() => app.quit());
+          if (plan)
+            setImmediate(() => {
+              app.quit();
+              // The new version is copied in only once this one is gone. Everything worth
+              // keeping is saved as quitting starts, so a quit that stalls is cut short.
+              setTimeout(() => app.exit(0), 8000);
+            });
           return null;
         }
         case 'update:open':
