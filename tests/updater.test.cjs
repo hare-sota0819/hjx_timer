@@ -251,56 +251,64 @@ const until = async (check) => {
   return check();
 };
 
-test('the helper waits for the app to quit, copies the new version in and cleans up', async () => {
-  const github = await fakeGitHub({ version: '0.13.0', zip: fakeRelease('0.13.0') });
-  try {
-    const userData = path.join(temp('helper data'), 'with space'),
-      target = installed('0.12.0');
-    fs.writeFileSync(path.join(target, 'keep.txt'), 'left alone');
-    // The app that has to quit first: a real program running from the app's folder, which ends
-    // after a second and a half. Its process id is of no use to the helper (ids are reused).
-    fs.copyFileSync(process.execPath, path.join(target, 'archive.exe'));
-    const app = spawn(path.join(target, 'archive.exe'), ['-e', 'setTimeout(() => {}, 1500)'], {
-      stdio: 'ignore',
-    });
-    const updater = new Updater({
-      version: '0.12.0',
-      userData,
-      target,
-      mode: 'auto',
-      base: github.base,
-    });
-    await updater.check();
-    assert.equal(updater.state.status, 'ready');
-    const plan = updater.apply({ relaunch: false });
-    const started = Date.now();
-    const run = runHelper(plan);
-    assert.equal(run.status, 0, String(run.stdout) + String(run.stderr));
-    assert.ok(Date.now() - started >= 1000, 'it waited for the app to quit');
-    assert.ok(await until(() => app.exitCode !== null), 'the app had quit before the copy');
-    assert.equal(fs.readFileSync(path.join(target, 'archive.exe'), 'utf8'), 'exe 0.13.0');
-    assert.equal(
-      JSON.parse(fs.readFileSync(path.join(target, 'resources', 'app', 'package.json'), 'utf8'))
-        .version,
-      '0.13.0',
-    );
-    assert.match(
-      fs.readFileSync(path.join(target, 'resources', 'app', 'dist', 'index.html'), 'utf8'),
-      /^<!doctype html>/,
-    );
-    assert.equal(fs.readFileSync(path.join(target, 'keep.txt'), 'utf8'), 'left alone');
-    assert.equal(fs.existsSync(path.join(userData, 'update', 'ready.json')), false);
-    assert.equal(fs.existsSync(path.join(userData, 'update', 'apply-failed.txt')), false);
-    // Started as the new version, nothing is waiting any more and the download is gone.
-    assert.equal(
-      new Updater({ version: '0.13.0', userData, target, mode: 'auto' }).state.status,
-      'idle',
-    );
-    assert.equal(fs.existsSync(path.join(userData, 'update')), false);
-  } finally {
-    github.close();
-  }
-});
+// The app replaces itself on Windows only. There (and on Linux) a running program cannot be
+// opened for writing, which is how the helper knows the app has quit; macOS allows it.
+const replaces = { skip: process.platform === 'darwin' };
+
+test(
+  'the helper waits for the app to quit, copies the new version in and cleans up',
+  replaces,
+  async () => {
+    const github = await fakeGitHub({ version: '0.13.0', zip: fakeRelease('0.13.0') });
+    try {
+      const userData = path.join(temp('helper data'), 'with space'),
+        target = installed('0.12.0');
+      fs.writeFileSync(path.join(target, 'keep.txt'), 'left alone');
+      // The app that has to quit first: a real program running from the app's folder, which ends
+      // after a second and a half. Its process id is of no use to the helper (ids are reused).
+      fs.copyFileSync(process.execPath, path.join(target, 'archive.exe'));
+      const app = spawn(path.join(target, 'archive.exe'), ['-e', 'setTimeout(() => {}, 1500)'], {
+        stdio: 'ignore',
+      });
+      const updater = new Updater({
+        version: '0.12.0',
+        userData,
+        target,
+        mode: 'auto',
+        base: github.base,
+      });
+      await updater.check();
+      assert.equal(updater.state.status, 'ready');
+      const plan = updater.apply({ relaunch: false });
+      const started = Date.now();
+      const run = runHelper(plan);
+      assert.equal(run.status, 0, String(run.stdout) + String(run.stderr));
+      assert.ok(Date.now() - started >= 1000, 'it waited for the app to quit');
+      assert.ok(await until(() => app.exitCode !== null), 'the app had quit before the copy');
+      assert.equal(fs.readFileSync(path.join(target, 'archive.exe'), 'utf8'), 'exe 0.13.0');
+      assert.equal(
+        JSON.parse(fs.readFileSync(path.join(target, 'resources', 'app', 'package.json'), 'utf8'))
+          .version,
+        '0.13.0',
+      );
+      assert.match(
+        fs.readFileSync(path.join(target, 'resources', 'app', 'dist', 'index.html'), 'utf8'),
+        /^<!doctype html>/,
+      );
+      assert.equal(fs.readFileSync(path.join(target, 'keep.txt'), 'utf8'), 'left alone');
+      assert.equal(fs.existsSync(path.join(userData, 'update', 'ready.json')), false);
+      assert.equal(fs.existsSync(path.join(userData, 'update', 'apply-failed.txt')), false);
+      // Started as the new version, nothing is waiting any more and the download is gone.
+      assert.equal(
+        new Updater({ version: '0.13.0', userData, target, mode: 'auto' }).state.status,
+        'idle',
+      );
+      assert.equal(fs.existsSync(path.join(userData, 'update')), false);
+    } finally {
+      github.close();
+    }
+  },
+);
 
 test('a program that cannot be replaced leaves the app as it was, and the update is offered again', async () => {
   const github = await fakeGitHub({ version: '0.13.0', zip: fakeRelease('0.13.0') });

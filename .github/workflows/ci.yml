@@ -86,6 +86,10 @@ jobs:
 
       - run: npm ci
 
+      # The release runs these on macOS too, and holds the Mac apps back when one fails.
+      - name: Unit tests
+        run: npm test
+
       - name: Package (Apple Silicon)
         run: npm run package
 
