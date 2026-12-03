@@ -8,7 +8,6 @@ import {
   LoaderCircle,
 } from 'lucide-react';
 import type { Snapshot } from './types';
-import { PeriodField } from './DateField';
 import { errors, dayKey, goalCountdown } from './utils';
 import { GuidePage, guidePages } from './UsageGuide';
 import { GoogleConnect } from './GoogleSettings';
@@ -90,7 +89,8 @@ export default function Onboarding({
         username: name,
         goalName: goalName.trim(),
         goalDate,
-        goalEndDate: goalDate ? goalEnd : '',
+        // A last day kept from before only stands while it is after the goal's day.
+        goalEndDate: goalDate && goalEnd > goalDate ? goalEnd : '',
         useMode,
       });
     } catch (error) {
@@ -220,21 +220,17 @@ export default function Onboarding({
                     onChange={(event) => setGoalName(event.target.value)}
                   />
                 </label>
-                <div className="field">
+                <label className="field">
                   <span>
-                    목표 날짜 <small>선택 · 며칠에 걸친 목표는 끝나는 날도</small>
+                    목표 날짜 <small>선택</small>
                   </span>
-                  <PeriodField
-                    label="목표 날짜"
-                    period={{ start: goalDate, end: goalEnd }}
-                    primary="start"
-                    names={{ start: '목표일', end: '끝나는 날' }}
-                    onChange={(period) => {
-                      setGoalDate(period.start);
-                      setGoalEnd(period.end);
-                    }}
+                  <input
+                    type="date"
+                    required={!!goalName.trim()}
+                    value={goalDate}
+                    onChange={(event) => setGoalDate(event.target.value)}
                   />
-                </div>
+                </label>
                 {goalName.trim() && goalDate && (
                   <div className="goal-preview">
                     <strong>{goalName.trim()}</strong>

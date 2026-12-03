@@ -12,7 +12,6 @@ import GoogleSettings from './GoogleSettings';
 import UpdateSettings, { updateLine } from './UpdateSettings';
 import CalendarView from './CalendarView';
 import ContextMenu, { menuPoint, type MenuEntry, type MenuState } from './ContextMenu';
-import { PeriodField } from './DateField';
 import StepsEditor, { type StepDraft } from './StepsEditor';
 import { useDraft } from './draft';
 import { overlayOpen } from './overlay';
@@ -2325,32 +2324,17 @@ function Timeline({
     }
   }, [day, data.timer?.id]);
   const renderBlocks = (blocks: Block[], isPlan: boolean) => {
-    // A block is never drawn shorter than 4px, so a very short session takes more room than its
-    // time. Blocks share the width only where they meet on screen, and only with the blocks
-    // they meet: a crowded evening doesn't halve the morning.
-    const sorted = [...blocks].sort((a, b) => a.start - b.start || b.end - a.end),
-      groups: number[] = [];
-    let bottoms: number[] = [],
-      groupBottom = -Infinity;
+    const sorted = [...blocks].sort((a, b) => a.start - b.start),
+      ends: number[] = [];
     const positioned = sorted.map((b) => {
-      const y = ((toMinute(b.start) - startHour * 60) / 60) * hourHeight,
-        h = Math.max(4, ((b.end - b.start) / 3600000) * hourHeight);
-      // A block below everything drawn so far starts a new group with the full width.
-      if (y >= groupBottom) {
-        groups.push(0);
-        bottoms = [];
-        groupBottom = y + h;
-      } else groupBottom = Math.max(groupBottom, y + h);
-      let lane = bottoms.findIndex((bottom) => bottom <= y);
-      if (lane < 0) lane = bottoms.length;
-      bottoms[lane] = y + h;
-      const group = groups.length - 1;
-      groups[group] = Math.max(groups[group], lane + 1);
-      return { ...b, lane, group, y, h };
+      let lane = ends.findIndex((end) => end <= b.start);
+      if (lane < 0) lane = ends.length;
+      ends[lane] = b.end;
+      return { ...b, lane };
     });
+    const lanes = Math.max(1, ends.length);
     return positioned.map((b) => {
-      const h = b.h,
-        lanes = groups[b.group],
+      const h = Math.max(4, ((b.end - b.start) / 3600000) * hourHeight),
         small = h < 42;
       return (
         <button
@@ -2358,7 +2342,7 @@ function Timeline({
           className={`timeline-block ${isPlan ? 'planned' : 'actual'} ${b.running ? 'running' : ''} ${small ? 'short' : ''}`}
           style={
             {
-              top: b.y,
+              top: ((toMinute(b.start) - startHour * 60) / 60) * hourHeight,
               height: h,
               left: `calc(${(b.lane / lanes) * 100}% + 4px)`,
               width: `calc(${100 / lanes}% - 8px)`,
@@ -2603,7 +2587,7 @@ function TaskDialog({
   // With steps, how far along the task is reads from the steps; an amount would say it twice.
   const stepped = form.steps.some((step) => step.title.trim());
   return (
-    <Modal title={task ? '업무 수정' : '새로운 업무'} onClose={leave} guard={draft.dirty}>
+    <Modal title={task ? '업무 수정' : '새로운 업무'} onClose={leave}>
       <form onSubmit={(e) => void submit(e)}>
         {draft.restored && <DraftNote reset={draft.reset} />}
         <label className="field">
@@ -2634,36 +2618,38 @@ function TaskDialog({
                 ))}
             </select>
           </label>
-          <div className="field">
+          <label className="field">
             <span>
-              기간{' '}
-              <small>
-                {task?.needsDate ? '불러온 업무예요 · 날짜를 정해 주세요' : '마감일만 정해도 돼요'}
-              </small>
+              마감일{' '}
+              <small>{task?.needsDate ? '불러온 업무예요 · 날짜를 정해 주세요' : '선택'}</small>
             </span>
-            <PeriodField
-              label="기간"
-              placeholder="정하지 않음"
-              period={{ start: form.start, end: form.due }}
-              primary="end"
-              names={{ start: '시작', end: '마감' }}
-              onChange={(period) => set({ start: period.start, due: period.end })}
+            <input type="date" value={form.due} onChange={(e) => set({ due: e.target.value })} />
+          </label>
+          {/* A task that runs over several days also has a first day. */}
+          <label className="field start-date">
+            <span>
+              시작일 <small>선택</small>
+            </span>
+            <input
+              type="date"
+              value={form.start}
+              onChange={(e) => set({ start: e.target.value })}
             />
-          </div>
-        </div>
-        <div className="field">
-          <span>중요도</span>
-          <div className="priority-toggle" role="group" aria-label="중요도">
-            {PRIORITIES.map((item) => (
-              <button
-                type="button"
-                key={item.value}
-                aria-pressed={form.priority === item.value}
-                onClick={() => set({ priority: item.value })}
-              >
-                {item.label}
-              </button>
-            ))}
+          </label>
+          <div className="field priority-field">
+            <span>중요도</span>
+            <div className="priority-toggle" role="group" aria-label="중요도">
+              {PRIORITIES.map((item) => (
+                <button
+                  type="button"
+                  key={item.value}
+                  aria-pressed={form.priority === item.value}
+                  onClick={() => set({ priority: item.value })}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
         <label className="field">
@@ -2858,7 +2844,6 @@ function ProjectDialog({
     <Modal
       title={confirmDelete ? '프로젝트 삭제' : project ? '프로젝트 수정' : '새 프로젝트'}
       onClose={leave}
-      guard={draft.dirty}
     >
       {confirmDelete ? (
         <div className="delete-confirmation">
@@ -3229,7 +3214,7 @@ function GoalDialog({
   };
   const finish = (saved: boolean) => saved && draft.clear();
   return (
-    <Modal title="목표 설정" onClose={leave} guard={draft.dirty}>
+    <Modal title="목표 설정" onClose={leave}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -3248,19 +3233,27 @@ function GoalDialog({
             onChange={(e) => setGoalName(e.target.value)}
           />
         </label>
-        <div className="field">
-          <span>
-            목표 날짜 <small>며칠에 걸친 목표는 끝나는 날도</small>
-          </span>
-          <PeriodField
-            label="목표 날짜"
-            period={{ start: goalDate, end: goalEnd }}
-            primary="start"
-            names={{ start: '목표일', end: '끝나는 날' }}
+        <label className="field">
+          <span>목표 날짜</span>
+          <input
+            type="date"
             required
-            onChange={(period) => draft.set({ date: period.start, end: period.end })}
+            value={goalDate}
+            onChange={(e) => draft.set({ date: e.target.value })}
           />
-        </div>
+        </label>
+        {/* A goal that runs over several days also has a last day. */}
+        <label className="field">
+          <span>
+            끝나는 날 <small>선택 · 며칠에 걸친 목표일 때</small>
+          </span>
+          <input
+            type="date"
+            min={goalDate || undefined}
+            value={goalEnd}
+            onChange={(e) => draft.set({ end: e.target.value })}
+          />
+        </label>
         {goalName.trim() && goalDate && (
           <div className="goal-preview">
             <strong>{goalName.trim()}</strong>

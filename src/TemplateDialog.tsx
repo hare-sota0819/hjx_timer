@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Project, Task, TemplateSummary } from './types';
-import { PeriodField, type Period } from './DateField';
-import { Modal } from './ui';
+import { useDraft } from './draft';
+import { DraftNote, Modal } from './ui';
 import { shortDay, dayKey } from './utils';
 
 /**
@@ -160,6 +160,9 @@ export default function TemplateDialog({
   );
 }
 
+/** A task's first day and its deadline, either of which may be empty. */
+type Period = { start: string; end: string };
+
 /**
  * Shown after a make-up is loaded: the tasks that had dates when they were saved come back
  * without them, and this is where they get their own. "Later" keeps them marked as undated.
@@ -175,26 +178,38 @@ export function DatesDialog({
   close: () => void;
   onSave: (items: { id: string; startDate: string; dueDate: string }[]) => Promise<unknown>;
 }) {
-  const [dates, setDates] = useState<Record<string, Period>>(() =>
+  // Dates typed here are kept if the window is closed before they are saved.
+  const draft = useDraft<Record<string, Period>>(
+    `dates:${tasks
+      .map((task) => task.id)
+      .sort()
+      .join(',')}`,
     Object.fromEntries(
       tasks.map((task) => [task.id, { start: task.startDate, end: task.dueDate }]),
     ),
   );
+  const dates = draft.value;
   const chosen = tasks.filter((task) => dates[task.id]?.start || dates[task.id]?.end).length;
   return (
-    <Modal title="날짜 정하기" onClose={close} guard={chosen > 0}>
+    <Modal title="날짜 정하기" onClose={close}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          void onSave(
-            tasks.map((task) => ({
-              id: task.id,
-              startDate: dates[task.id]?.start || '',
-              dueDate: dates[task.id]?.end || '',
-            })),
+          void Promise.resolve(
+            onSave(
+              tasks.map((task) => ({
+                id: task.id,
+                startDate: dates[task.id]?.start || '',
+                dueDate: dates[task.id]?.end || '',
+              })),
+            ),
+          ).then(
+            (saved) => saved !== false && draft.clear(),
+            () => {},
           );
         }}
       >
+        {draft.restored && <DraftNote reset={draft.reset} />}
         <p className="form-hint">
           불러온 업무 {tasks.length}개는 저장할 때 날짜가 있었어요. 지난 날짜는 가져오지 않았으니
           이번 날짜를 정해 주세요. 비워 둔 업무는 날짜 없이 둬요.
@@ -203,14 +218,30 @@ export function DatesDialog({
           {tasks.map((task) => (
             <div className="dates-row" key={task.id}>
               <b title={task.title}>{task.title}</b>
-              <PeriodField
-                label={`${task.title} 기간`}
-                placeholder="정하지 않음"
-                period={dates[task.id] || { start: '', end: '' }}
-                primary="end"
-                names={{ start: '시작', end: '마감' }}
-                onChange={(period) => setDates({ ...dates, [task.id]: period })}
-              />
+              <label>
+                <span>시작일</span>
+                <input
+                  type="date"
+                  aria-label={`${task.title} 시작일`}
+                  max={dates[task.id]?.end || undefined}
+                  value={dates[task.id]?.start || ''}
+                  onChange={(event) =>
+                    draft.set({ [task.id]: { ...dates[task.id], start: event.target.value } })
+                  }
+                />
+              </label>
+              <label>
+                <span>마감일</span>
+                <input
+                  type="date"
+                  aria-label={`${task.title} 마감일`}
+                  min={dates[task.id]?.start || undefined}
+                  value={dates[task.id]?.end || ''}
+                  onChange={(event) =>
+                    draft.set({ [task.id]: { ...dates[task.id], end: event.target.value } })
+                  }
+                />
+              </label>
             </div>
           ))}
         </div>

@@ -52,8 +52,7 @@
   color: #8d8a97;
 }
 
-/* ---- Things that open over the window: calendar, menu, task switcher ---- */
-.calendar,
+/* ---- Things that open over the window: menu, task switcher ---- */
 .context-menu,
 .task-picker {
   position: fixed;
@@ -110,180 +109,6 @@
   margin: 5px 4px;
   border: 0;
   background: var(--line);
-}
-
-/* A date, shown as a field that opens a calendar. */
-.date-field-wrap {
-  display: block;
-  min-width: 0;
-}
-.date-field {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 11px 12px;
-  background: #19171f;
-  border: 1px solid #463b50;
-  border-radius: 7px;
-  color: #eee6f5;
-  font-size: 12px;
-  text-align: left;
-}
-.date-field svg {
-  color: #8b799d;
-}
-.date-field.empty {
-  color: #7f708f;
-}
-.date-field:hover:not(:disabled),
-.date-field[aria-expanded='true'] {
-  background: #1f1c26;
-}
-.date-field span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.calendar {
-  width: 276px;
-  padding: 13px;
-}
-.period-slots {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  margin-bottom: 10px;
-}
-.period-slot {
-  display: flex;
-  min-width: 0;
-  border: 1px solid #463b50;
-  border-radius: 7px;
-  background: #19171f;
-}
-.period-slot.active {
-  border-color: var(--mint);
-}
-.period-slot > button:first-child {
-  flex: 1;
-  min-width: 0;
-  padding: 6px 0 6px 10px;
-  border-radius: 7px;
-  text-align: left;
-}
-.period-slot small,
-.period-slot b {
-  display: block;
-  white-space: nowrap;
-}
-.period-slot small {
-  color: #8b799d;
-  font-size: 9px;
-}
-.period-slot.active small {
-  color: var(--mint);
-}
-.period-slot b {
-  margin-top: 2px;
-  font-size: 11px;
-}
-.slot-clear {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  border-radius: 7px;
-  color: var(--muted);
-}
-.calendar-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 28px;
-}
-.calendar-head b {
-  font-size: 12px;
-}
-.calendar-head button {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  color: var(--muted);
-}
-.calendar-grid {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  margin-top: 4px;
-}
-.calendar-grid span {
-  height: 22px;
-  color: #85828f;
-  font-size: 9px;
-  line-height: 22px;
-  text-align: center;
-}
-.calendar-grid button {
-  height: 32px;
-  border-radius: 6px;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-  color: #d5cfe0;
-}
-.calendar-grid .outside {
-  color: #6f6a7a;
-}
-.calendar-grid .between {
-  border-radius: 0;
-  background: #aec9b624;
-}
-.calendar-grid .picked,
-.calendar-grid .picked:hover {
-  background: var(--mint);
-  color: #23372b;
-  font-weight: 500;
-}
-.calendar-grid [aria-current='date']:not(.picked) {
-  box-shadow: inset 0 0 0 1px #6c6478;
-}
-.calendar-hint {
-  margin-top: 8px;
-  color: #9b8aaa;
-  font-size: 10px;
-  line-height: 1.6;
-}
-.calendar-type {
-  display: block;
-  width: 100%;
-  margin-top: 8px;
-  padding: 7px 9px;
-  background: #19171f;
-  border: 1px solid #463b50;
-  border-radius: 6px;
-  color: #eee6f5;
-  font-size: 11px;
-}
-.calendar-type::placeholder {
-  color: #7f708f;
-}
-.calendar-type[aria-invalid='true'] {
-  border-color: #b9706e;
-}
-.calendar-foot {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-height: 30px;
-  margin-top: 9px;
-  padding-top: 9px;
-  border-top: 1px solid var(--line);
-}
-.calendar-foot .calendar-done {
-  margin-left: auto;
-  padding: 6px 12px;
 }
 
 /* The list for moving on to another task, under the task's name in the timer. */
@@ -743,9 +568,33 @@
   flex: 1;
   font-size: 12px;
 }
-.dates-row .date-field-wrap {
+/* Dates are typed the way the original's deadline is: the system's own date field. */
+.dates-row label {
   flex: none;
-  width: 200px;
+  display: grid;
+  gap: 4px;
+  font-size: 9px;
+  color: #8b799d;
+}
+.dates-row input[type='date'] {
+  width: 132px;
+  padding: 7px 8px;
+  background: #19171f;
+  border: 1px solid #463b50;
+  border-radius: 7px;
+  color: #eee6f5;
+  font-size: 11px;
+}
+/* Under the original's row of project and deadline: how much it matters, and the first day,
+   which sits right under the deadline. */
+.form-grid:has(.start-date) {
+  row-gap: 0;
+}
+.form-grid .field.priority-field {
+  grid-area: 2 / 1;
+}
+.form-grid .field.start-date {
+  grid-area: 2 / 2;
 }
 
 /* ---- Settings: Google Calendar, updates ---- */
@@ -1320,8 +1169,15 @@
   .dates-row {
     flex-wrap: wrap;
   }
-  .dates-row .date-field-wrap {
+  .dates-row label {
+    flex: 1;
+  }
+  .dates-row input[type='date'] {
     width: 100%;
+  }
+  .form-grid .field.priority-field,
+  .form-grid .field.start-date {
+    grid-area: auto;
   }
 }
 @media (max-width: 519px) {
