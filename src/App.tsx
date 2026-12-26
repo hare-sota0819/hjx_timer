@@ -14,6 +14,7 @@ import TaskPicker, { SWITCH, type PickerState } from './TaskPicker';
 import GoogleSettings from './GoogleSettings';
 import UpdateSettings, { updateLine } from './UpdateSettings';
 import CalendarView from './CalendarView';
+import ViewHead from './ViewHead';
 import ContextMenu, { menuPoint, type MenuEntry, type MenuState } from './ContextMenu';
 import StepsEditor, { type StepDraft } from './StepsEditor';
 import { useDraft } from './draft';
@@ -37,8 +38,6 @@ import {
   Archive,
   CalendarDays,
   Check,
-  CheckCheck,
-  Circle,
   Folder,
   Link2,
   LoaderCircle,
@@ -46,12 +45,10 @@ import {
   PanelLeft,
   Plus,
   RefreshCw,
-  Search,
   Trash2,
   X,
   Pencil,
   Bell,
-  CheckCircle2,
 } from 'lucide-react';
 import type {
   Project,
@@ -74,7 +71,6 @@ import {
   segments,
   secondsInDay,
   timeOf,
-  dueLabel,
   errors,
   completionDay,
   taskVisibleOnDay,
@@ -473,6 +469,26 @@ export default function App() {
         document.querySelector<HTMLElement>('.sidebar .project-tree button')?.focus(),
       );
   };
+  // The day screen has its own row of tools; the other views share this one.
+  const viewTools = (
+    <>
+      <button onClick={newTask}>새 업무</button>
+      <span className="search-box">
+        <input
+          ref={searchRef}
+          aria-label="업무 검색"
+          placeholder="업무, 태그 검색"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+        {search && (
+          <IconButton label="검색 지우기" onClick={() => setSearch('')}>
+            <X />
+          </IconButton>
+        )}
+      </span>
+    </>
+  );
   const views = ['timeline', 'calendar', 'tasks', 'stats', 'archive'] as const;
   shortcut.current = (event) => {
     if (!(isMac ? event.metaKey : event.ctrlKey) || event.altKey || event.shiftKey) return;
@@ -1007,51 +1023,10 @@ export default function App() {
             <button onClick={openSettings}>{settingsLabel}</button>
           </div>
         </aside>
-        <main className={`main-content${view === 'timeline' ? ' day-main' : ''}`}>
-          {view !== 'timeline' && (
-            <div className="page-header">
-              <div className="page-heading">
-                <p>
-                  {view === 'tasks'
-                    ? 'ONE THING AT A TIME'
-                    : view === 'stats'
-                      ? 'YOUR TIME, IN NUMBERS'
-                      : view === 'calendar'
-                        ? 'YOUR MONTH, AT A GLANCE'
-                        : 'YOUR WORK, KEPT SAFE'}
-                </p>
-                <h1>
-                  {view === 'tasks'
-                    ? '모든 업무'
-                    : view === 'stats'
-                      ? '통계'
-                      : view === 'calendar'
-                        ? '달력'
-                        : '아카이브'}
-                </h1>
-              </div>
-              <div className="page-actions">
-                <div className="search-box">
-                  <Search size={15} />
-                  <input
-                    ref={searchRef}
-                    aria-label="업무 검색"
-                    placeholder="업무, 태그 검색"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                  {search && (
-                    <IconButton label="검색 지우기" onClick={() => setSearch('')}>
-                      <X />
-                    </IconButton>
-                  )}
-                </div>
-                <button className="button-light" onClick={newTask}>
-                  <Plus size={15} />새 업무
-                </button>
-              </div>
-            </div>
-          )}
+        <main
+          key={view}
+          className={`main-content ${view === 'timeline' ? 'day-main' : `view-main view-${view}`}`}
+        >
           {view === 'timeline' ? (
             <DayView
               ctx={ctx}
@@ -1071,36 +1046,39 @@ export default function App() {
           ) : view === 'calendar' ? (
             <CalendarView
               ctx={ctx}
+              tools={viewTools}
               openDay={(key) => {
                 setDay(key);
                 setView('timeline');
               }}
             />
           ) : view === 'stats' ? (
-            <Stats data={data} now={now} onToast={setToast} onError={setError} />
+            <Stats data={data} now={now} tools={viewTools} onToast={setToast} onError={setError} />
           ) : (
             <>
-              {view === 'tasks' && (
-                <div className="task-filters">
-                  <label className="completed-visibility">
-                    <input
-                      type="checkbox"
-                      checked={showPastCompleted}
-                      onChange={(e) => setShowPastCompleted(e.target.checked)}
-                    />
-                    지난 완료 업무 포함
-                  </label>
-                  <select
-                    aria-label="업무 정렬"
-                    value={data.settings.taskSort}
-                    onChange={(e) => void run('settings:update', { taskSort: e.target.value })}
-                  >
-                    <option value="recent">목록 순서</option>
-                    <option value="priority">중요도순</option>
-                    <option value="due">마감순</option>
-                  </select>
-                </div>
-              )}
+              <ViewHead title={view === 'tasks' ? '모든 업무' : '아카이브'} tools={viewTools}>
+                {view === 'tasks' && (
+                  <div className="task-filters">
+                    <label className="completed-visibility">
+                      <input
+                        type="checkbox"
+                        checked={showPastCompleted}
+                        onChange={(e) => setShowPastCompleted(e.target.checked)}
+                      />
+                      지난 완료 업무 포함
+                    </label>
+                    <select
+                      aria-label="업무 정렬"
+                      value={data.settings.taskSort}
+                      onChange={(e) => void run('settings:update', { taskSort: e.target.value })}
+                    >
+                      <option value="recent">목록 순서</option>
+                      <option value="priority">중요도순</option>
+                      <option value="due">마감순</option>
+                    </select>
+                  </div>
+                )}
+              </ViewHead>
               <ProjectBoard
                 data={data}
                 archived={view === 'archive'}
@@ -2178,115 +2156,104 @@ function ProjectBoard({
   return (
     <div className="task-board">
       {groups.map(({ project: p, tasks }) => (
-        <section key={p.id}>
-          <div className="section-header">
-            <h2>
-              {p.isInbox ? (
-                <CheckCheck size={16} />
-              ) : (
-                <Folder size={16} style={{ color: p.color }} />
-              )}
-              {p.isInbox ? '미분류 업무' : p.name}
-              {p.archived && <small className="archive-badge">보관됨</small>}
-            </h2>
-            <div className="archive-actions">
-              <span>{tasks.length}개</span>
-              {p.archived && (
-                <button
-                  className="text-button"
-                  onClick={() => command('project:archive', { id: p.id, archived: false })}
-                >
-                  프로젝트 복원
-                </button>
-              )}
-              {!p.isInbox && (
-                <IconButton label={`${p.name} 수정`} onClick={() => editProject(p)}>
-                  <MoreHorizontal />
-                </IconButton>
-              )}
-            </div>
-          </div>
-          {tasks.map((t) => (
-            <div
-              className={`task-card ${t.completed ? 'is-completed' : ''}`}
-              key={t.id}
-              onContextMenu={archived ? undefined : (event) => onMenu(event, p, t)}
-            >
+        <section key={p.id} className="pc" style={{ '--pc': p.color } as CSSProperties}>
+          <header className={`board-head${p.isInbox ? ' inbox' : ''}`}>
+            <i />
+            <h2>{p.isInbox ? '미분류 업무' : p.name}</h2>
+            <span>{tasks.length}개</span>
+            {p.archived && <span className="archive-badge">보관됨</span>}
+            {p.archived && (
               <button
-                className="task-check"
-                disabled={archived}
-                aria-label={`${t.title} ${t.completed ? '완료 취소' : '완료'}`}
-                onClick={() => command('task:complete', { id: t.id, completed: !t.completed })}
+                className="text-button"
+                onClick={() => command('project:archive', { id: p.id, archived: false })}
               >
-                {t.completed ? <CheckCircle2 /> : <Circle />}
+                프로젝트 복원
               </button>
-              <button className="task-card-main" disabled={archived} onClick={() => selectTask(t)}>
-                <strong>
-                  <PriorityBadge task={t} />
-                  {t.title}
-                </strong>
-                <span>
-                  {t.tags.map((tag) => (
-                    <small key={tag}>#{tag}</small>
-                  ))}
-                  {/* A task with a first day shows its whole period; one with only a deadline reads as before. */}
-                  {t.startDate ? (
-                    <small
-                      className={
-                        t.dueDate && t.dueDate < dayKey(new Date()) && !t.completed ? 'overdue' : ''
-                      }
-                    >
-                      {periodText(t)}
-                    </small>
-                  ) : (
-                    t.dueDate && (
-                      <small
-                        className={t.dueDate < dayKey(new Date()) && !t.completed ? 'overdue' : ''}
-                      >
-                        {t.dueDate} · {dueLabel(t.dueDate)}
+            )}
+            {!p.isInbox && (
+              <IconButton label={`${p.name} 수정`} onClick={() => editProject(p)}>
+                <MoreHorizontal />
+              </IconButton>
+            )}
+          </header>
+          {tasks.map((t) => {
+            const late = !archived && !t.completed && !!t.dueDate && t.dueDate < dayKey(new Date()),
+              seconds = taskSeconds(t.id);
+            return (
+              <div
+                className={`task-card ${t.completed ? 'is-completed' : ''}`}
+                key={t.id}
+                onContextMenu={archived ? undefined : (event) => onMenu(event, p, t)}
+              >
+                <button
+                  className="task-check"
+                  disabled={archived}
+                  aria-label={`${t.title} ${t.completed ? '완료 취소' : '완료'}`}
+                  onClick={() => command('task:complete', { id: t.id, completed: !t.completed })}
+                >
+                  {t.completed && (
+                    <svg viewBox="0 0 26 26" aria-hidden="true">
+                      <path d="M7.5 13.5l4 4 7.5-8.5" />
+                    </svg>
+                  )}
+                </button>
+                <button
+                  className="task-card-main"
+                  disabled={archived}
+                  onClick={() => selectTask(t)}
+                >
+                  <strong>
+                    <PriorityBadge task={t} />
+                    {t.title}
+                  </strong>
+                  <span>
+                    {t.tags.map((tag) => (
+                      <small key={tag}>#{tag}</small>
+                    ))}
+                    {/* How far along: by steps when the task has them, otherwise by its amount. */}
+                    {t.steps.length > 0 ? (
+                      <small>
+                        단계 {t.steps.filter((step) => step.done).length}/{t.steps.length}
                       </small>
-                    )
-                  )}
-                  {t.needsDate && !t.completed && <small>날짜 미정</small>}
-                  {/* How far along: by steps when the task has them, otherwise by its amount. */}
-                  {t.steps.length > 0 ? (
-                    <small>
-                      단계 {t.steps.filter((step) => step.done).length}/{t.steps.length}
-                    </small>
-                  ) : (
-                    study && amountText(t) && <small>{amountText(t)}</small>
-                  )}
-                  {study && t.reviewCount > 0 && <small>{t.reviewCount}회독</small>}
-                  {t.stuck && !t.completed && <small>막힘</small>}
-                </span>
-              </button>
-              <span className="task-card-duration">{duration(taskSeconds(t.id))}</span>
-              {archived ? (
-                !p.archived && (
-                  <button
-                    className="text-button"
-                    onClick={() => command('task:archive', { id: t.id, archived: false })}
-                  >
-                    복원
-                  </button>
-                )
-              ) : (
-                <IconButton label={`${t.title} 수정`} onClick={() => editTask(t)}>
-                  <Pencil />
-                </IconButton>
-              )}
-            </div>
-          ))}
+                    ) : (
+                      study && amountText(t) && <small>{amountText(t)}</small>
+                    )}
+                    {study && t.reviewCount > 0 && <small>{t.reviewCount}회독</small>}
+                    {t.stuck && !t.completed && <small>막힘</small>}
+                    {/* A task with a first day shows its whole period; otherwise its deadline. */}
+                    {(t.startDate || t.dueDate) && (
+                      <small className={`when${late ? ' overdue' : ''}`}>{periodText(t)}</small>
+                    )}
+                    {t.needsDate && !t.completed && <small className="when">날짜 미정</small>}
+                  </span>
+                </button>
+                <span className="task-card-duration">{seconds >= 1 && duration(seconds)}</span>
+                {archived ? (
+                  !p.archived && (
+                    <button
+                      className="text-button"
+                      onClick={() => command('task:archive', { id: t.id, archived: false })}
+                    >
+                      복원
+                    </button>
+                  )
+                ) : (
+                  <IconButton label={`${t.title} 수정`} onClick={() => editTask(t)}>
+                    <Pencil />
+                  </IconButton>
+                )}
+              </div>
+            );
+          })}
           {p.archived && tasks.length === 0 && (
             <p className="quiet-empty">보관된 프로젝트예요. 복원하면 업무를 추가할 수 있어요.</p>
           )}
         </section>
       ))}
       {groups.length === 0 && (
-        <div className="large-empty">
-          <Archive size={30} />
-          <h2>{archived ? '보관한 프로젝트나 업무가 없어요' : '표시할 업무가 없어요'}</h2>
-        </div>
+        <p className="large-empty">
+          {archived ? '보관한 프로젝트나 업무가 없어요' : '표시할 업무가 없어요'}
+        </p>
       )}
     </div>
   );
