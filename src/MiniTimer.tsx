@@ -1,5 +1,10 @@
-import { useEffect, useLayoutEffect, type PointerEvent as ReactPointerEvent } from 'react';
-import { MoreHorizontal, Pause, Play, Square } from 'lucide-react';
+import {
+  useEffect,
+  useLayoutEffect,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
+import { MoreHorizontal } from 'lucide-react';
 import type { Snapshot } from './types';
 import { clock, countdownStep, elapsed, recordDay, secondsInDay, segments } from './utils';
 
@@ -100,6 +105,7 @@ export default function MiniTimer({ data, now, error, command, clearError }: Pro
   // With no session running, a break in progress takes over the readout.
   const rest = timer ? null : data.rest;
   const restSeconds = rest ? Math.max(0, rest.remainingSeconds - (now - rest.serverNow) / 1000) : 0;
+  const running = timer?.status === 'running';
   const today = recordDay(now);
   const completed = data.sessions.filter((session) => secondsInDay(session, today) > 0);
   const total =
@@ -121,7 +127,40 @@ export default function MiniTimer({ data, now, error, command, clearError }: Pro
 
   return (
     <div className="mini-timer-window">
-      <div className="mini-timer-bar" aria-label="미니 타이머">
+      <div
+        className="mini-timer-bar pc"
+        style={{ '--pc': project?.color || 'var(--bar-2)' } as CSSProperties}
+        aria-label="미니 타이머"
+      >
+        <div className="mini-play">
+          {timer?.mode === 'pomo' && (
+            <svg
+              className="mini-pomo-circle"
+              viewBox="0 0 28 28"
+              role="img"
+              aria-label={`남은 시간 ${Math.round(remainingFraction * 100)}%`}
+            >
+              <circle cx="14" cy="14" r="13" />
+              <circle
+                cx="14"
+                cy="14"
+                r="13"
+                pathLength={1}
+                strokeDasharray={`${remainingFraction} 1`}
+              />
+            </svg>
+          )}
+          <button
+            aria-label={running ? '일시정지' : '계속하기'}
+            title={running ? '일시정지' : '계속하기'}
+            disabled={!timer}
+            onClick={() => command(running ? 'timer:pause' : 'timer:resume')}
+          >
+            <svg className={running ? '' : 'play'} viewBox="0 0 16 16" aria-hidden="true">
+              {running ? <path d="M2 1h4v14H2zM10 1h4v14h-4z" /> : <path d="M3 0.5v15l12-7.5z" />}
+            </svg>
+          </button>
+        </div>
         <button
           className="mini-session"
           aria-label="메인 앱 열기"
@@ -137,38 +176,27 @@ export default function MiniTimer({ data, now, error, command, clearError }: Pro
             command('widget:tasks');
           }}
         >
-          {timer?.mode === 'pomo' && (
-            <span
-              className="mini-pomo-circle"
-              role="img"
-              aria-label={`남은 시간 ${Math.round(remainingFraction * 100)}%`}
-              style={{
-                background: `conic-gradient(#ddf780 0deg ${remainingFraction * 360}deg, transparent ${remainingFraction * 360}deg 360deg)`,
-              }}
-            />
-          )}
-          <span className="mini-session-readout">
-            <strong className="mini-session-time">
-              {rest
-                ? clock(restSeconds)
-                : !timer
-                  ? '00:00'
-                  : display === 'hidden'
-                    ? '· · ·'
-                    : clock(seconds)}
-            </strong>
-            <span className="mini-task-line">
-              <span className="mini-task-name">
-                {rest ? (rest.long ? '긴 휴식' : '휴식') : task?.title || '업무 선택'}
-              </span>
-              {!rest && task && projectName && (
-                <span className="mini-project-name">{projectName}</span>
-              )}
+          <strong className="mini-session-time">
+            {rest
+              ? clock(restSeconds)
+              : !timer
+                ? '00:00'
+                : display === 'hidden'
+                  ? '· · ·'
+                  : clock(seconds)}
+          </strong>
+          <span className="mini-task-line">
+            <span className="mini-task-name">
+              {rest ? (rest.long ? '긴 휴식' : '휴식') : task?.title || '업무 선택'}
             </span>
+            {!rest && task && projectName && (
+              <span className="mini-project-name">{projectName}</span>
+            )}
           </span>
         </button>
 
         <div className="mini-total" title="오늘 실제 집중한 시간 · 일시정지 시간 제외">
+          <span className="mini-metric-label">오늘</span>
           <strong>
             {hours > 0 && (
               <>
@@ -179,35 +207,28 @@ export default function MiniTimer({ data, now, error, command, clearError }: Pro
             {minutes}
             <span>m</span>
           </strong>
-          <span className="mini-metric-label">TODAY</span>
         </div>
 
-        <div className="mini-controls">
-          <button
-            aria-label={timer?.status === 'running' ? '일시정지' : '계속하기'}
-            title={timer?.status === 'running' ? '일시정지' : '계속하기'}
-            disabled={!timer}
-            onClick={() => command(timer?.status === 'running' ? 'timer:pause' : 'timer:resume')}
-          >
-            {timer?.status === 'running' ? <Pause /> : <Play />}
+        {error && (
+          <button className="mini-error" role="alert" title={error} onClick={clearError}>
+            !
           </button>
+        )}
+        <div className="mini-controls">
           <button
             aria-label="세션 종료"
             title="세션 종료"
             disabled={!timer}
             onClick={() => command('timer:stop')}
           >
-            <Square />
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <rect x="3" y="3" width="10" height="10" rx="1" />
+            </svg>
           </button>
           <button aria-label="위젯 메뉴" title="위젯 메뉴" onClick={() => command('widget:menu')}>
             <MoreHorizontal />
           </button>
         </div>
-        {error && (
-          <button className="mini-error" role="alert" title={error} onClick={clearError}>
-            !
-          </button>
-        )}
       </div>
       <Edges />
     </div>

@@ -81,30 +81,32 @@ export function TimerExtras({
   return (
     <div className="timer-extras">
       <div className="task-progress" aria-label="업무 진행">
-        <div className="priority-toggle" role="group" aria-label="중요도">
+        <div className="priority-row">
           <span>중요도</span>
-          {PRIORITIES.map((item) => (
-            <button
-              key={item.value}
-              aria-pressed={task.priority === item.value}
-              onClick={() => extras({ priority: item.value })}
-            >
-              {item.label}
-            </button>
-          ))}
+          <div className="segmented" role="group" aria-label="중요도">
+            {PRIORITIES.map((item) => (
+              <button
+                key={item.value}
+                aria-pressed={task.priority === item.value}
+                onClick={() => extras({ priority: item.value })}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
         </div>
         {/* With steps the steps say how far along the task is, so the amount gives way. */}
         {study && task.steps.length === 0 && (
           <div className="stepper">
             <span>분량</span>
-            {task.progressTotal > 0 ? (
+            {amount ? null : task.progressTotal > 0 ? (
               <>
                 <button
                   aria-label="분량 하나 줄이기"
                   disabled={task.progressDone <= 0}
                   onClick={() => extras({ progressStep: -1 })}
                 >
-                  <Minus size={11} />
+                  <Minus size={14} />
                 </button>
                 <b>{task.progressDone}</b>
                 <i>/</i>
@@ -124,24 +126,22 @@ export function TimerExtras({
                   disabled={task.progressDone >= task.progressTotal}
                   onClick={() => extras({ progressStep: 1 })}
                 >
-                  <Plus size={11} />
+                  <Plus size={14} />
                 </button>
               </>
             ) : (
-              !amount && (
-                <button
-                  className="amount-total"
-                  aria-label="분량 정하기"
-                  title="문제 수나 쪽수처럼 셀 수 있는 양을 정해 두고 어디까지 했는지 세요"
-                  onClick={() => setAmount({ total: '', unit: task.progressUnit })}
-                >
-                  + 문제·쪽 수
-                </button>
-              )
+              <button
+                className="amount-total"
+                aria-label="분량 정하기"
+                title="문제 수나 쪽수처럼 셀 수 있는 양을 정해 두고 어디까지 했는지 세요"
+                onClick={() => setAmount({ total: '', unit: task.progressUnit })}
+              >
+                + 문제·쪽 수
+              </button>
             )}
             {amount && (
               <span
-                className="amount-setup"
+                className="amount-setup field"
                 onBlur={(event) => {
                   // Moving between the number and its unit is still setting it up.
                   if (!event.currentTarget.contains(event.relatedTarget as Node | null))
@@ -192,15 +192,15 @@ export function TimerExtras({
               disabled={task.reviewCount <= 0}
               onClick={() => extras({ reviewStep: -1 })}
             >
-              <Minus size={11} />
+              <Minus size={14} />
             </button>
             <b>{task.reviewCount}</b>
             <button aria-label="회독 하나 늘리기" onClick={() => extras({ reviewStep: 1 })}>
-              <Plus size={11} />
+              <Plus size={14} />
             </button>
           </div>
         )}
-        <div>
+        <div className="task-actions">
           <button
             className="chip"
             aria-pressed={task.stuck}
@@ -246,7 +246,7 @@ export function TimerExtras({
             </div>
             {/* Which step the next session counts toward; choosing one is optional. */}
             {stepChoices.length > 0 && (
-              <label className="step-choice">
+              <label className="field step-choice">
                 <span>지금 할 단계</span>
                 <select
                   aria-label="지금 할 단계"

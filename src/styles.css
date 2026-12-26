@@ -2117,134 +2117,160 @@ body:has(.mini-timer-window) {
   padding: 3px 4px;
   background: transparent;
 }
+/* The timer bar on its own: the same ground, play button and project colour, in both themes.
+   All of it is drawn at 40px high and zoomed with the window. */
 .mini-timer-bar {
-  height: 34px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 72px 63px;
-  align-items: center;
-  gap: 8px;
-  padding: 0 8px;
-  background: #111115;
-  border: 1px solid #ffffff12;
-  border-radius: 10px;
-  box-shadow: 0 1px 4px #0003;
-  -webkit-app-region: drag;
   position: relative;
-}
-.mini-timer-bar strong {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  font-weight: 500;
-  letter-spacing: -0.6px;
-}
-.mini-session {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
+  height: 34px;
+  padding: 0 4px 0 3px;
+  border: 1px solid var(--bar-line);
+  border-radius: 8px;
+  background: var(--bar);
+  font-size: 12px;
+  line-height: 14px;
+  color: var(--bar-text);
+  -webkit-app-region: drag;
+}
+.mini-timer-bar button {
   padding: 0;
+}
+.mini-timer-bar button:focus-visible {
+  outline-color: var(--bar-text);
+  outline-offset: 0;
+}
+.mini-play {
+  flex: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+}
+/* What is left of the pomodoro, as a ring around the button. */
+.mini-pomo-circle {
+  position: absolute;
+  inset: 0;
+  fill: none;
+  stroke: var(--bar-line);
+  stroke-width: 2;
+  transform: rotate(-90deg);
+}
+.mini-pomo-circle circle + circle {
+  stroke: var(--c);
+}
+.mini-play button,
+.mini-play button:hover:not(:disabled) {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--bar-text);
+  color: var(--bar);
+}
+.mini-play button:disabled {
+  opacity: 0.3;
+}
+.mini-play button svg {
+  width: 9px;
+  height: 9px;
+  fill: currentColor;
+}
+.mini-play .play {
+  transform: translateX(0.5px);
+}
+.mini-session {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
-  text-align: left;
+  height: 30px;
   border-radius: 4px;
+  text-align: left;
 }
 .mini-session:hover:not(:disabled) {
   background: transparent;
 }
-.mini-pomo-circle {
-  display: block;
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
-  border-radius: 50%;
+.mini-session-time {
+  flex: none;
+  min-width: 46px;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
 }
-.mini-session-readout {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
+.mini-task-line {
+  flex: 1;
   min-width: 0;
 }
-.mini-session-time {
-  font-size: 18px;
-  line-height: 19px;
-  color: #ddf780;
+.mini-task-name,
+.mini-project-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .mini-task-name {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: #a8a7b1;
-  font-size: 8px;
-  line-height: 9px;
-  letter-spacing: 0;
+  font-weight: 600;
+}
+.mini-project-name,
+.mini-metric-label {
+  color: var(--bar-2);
 }
 .mini-total {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  min-width: 0;
+  flex: none;
+  white-space: nowrap;
+}
+.mini-total > * {
+  display: block;
 }
 .mini-total strong {
-  font-size: 17px;
-  line-height: 18px;
-  color: #b4a1ec;
-}
-.mini-total strong > span {
-  font-size: 12px;
-  letter-spacing: -0.3px;
-}
-.mini-metric-label {
-  font-size: 7px;
-  line-height: 8px;
-  letter-spacing: 0.6px;
-  color: #85858f;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 .mini-controls {
+  flex: none;
   display: flex;
-  gap: 2px;
-  align-items: center;
-  padding-left: 3px;
-  border-left: 1px solid #ffffff0c;
 }
 .mini-controls button {
-  width: 18px;
-  height: 24px;
   display: grid;
   place-items: center;
+  width: 20px;
+  height: 24px;
   border-radius: 4px;
-  color: #a6a5af;
-  padding: 0;
-  flex-shrink: 0;
-}
-.mini-controls button:first-child {
-  color: #d8d6e0;
+  color: var(--bar-2);
 }
 .mini-controls button:hover:not(:disabled) {
-  background: #ffffff0b;
-  color: #efedf6;
+  background: var(--bar-line);
+  color: var(--bar-text);
 }
 .mini-controls button:disabled {
-  opacity: 0.25;
+  opacity: 0.4;
 }
 .mini-controls svg {
-  width: 11px;
-  height: 11px;
-  stroke-width: 1.7;
-}
-.mini-controls button:last-child svg {
   width: 14px;
   height: 14px;
 }
-.mini-error {
-  position: absolute;
-  right: 1px;
-  top: 0;
-  background: #893e45;
+.mini-controls rect {
+  fill: currentColor;
+}
+.mini-error,
+.mini-error:hover:not(:disabled) {
+  flex: none;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
-  width: 11px;
-  height: 11px;
-  padding: 0;
-  color: #ffe1e0;
-  font-size: 8px;
+  background: var(--red);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 700;
+  color: var(--main);
 }
 
 /* Right-hand focus controls share the same surface as the daily summary. */

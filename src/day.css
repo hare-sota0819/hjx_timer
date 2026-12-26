@@ -116,7 +116,7 @@
 }
 .main-nav button {
   justify-content: space-between;
-  height: 32px;
+  height: 36px;
   padding: 0 8px;
   border-radius: 6px;
   font-size: 14px;
@@ -171,6 +171,7 @@
   padding: 0 8px;
   border-radius: 6px;
   font-size: 14px;
+  font-weight: 600;
 }
 .project-toggle i {
   flex: none;
@@ -183,6 +184,7 @@
   margin-left: auto;
   font-style: normal;
   font-size: 13px;
+  font-weight: 400;
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
 }
@@ -222,7 +224,7 @@
 }
 .task-tree-row {
   gap: 8px;
-  height: 28px;
+  height: 30px;
   padding: 0 8px 0 26px;
   border-radius: 6px;
   font-size: 13px;
@@ -264,6 +266,7 @@
 }
 .empty-project,
 .project-empty-start {
+  width: 100%;
   padding: 4px 8px 4px 26px;
   font-size: 13px;
   color: var(--text-2);
@@ -419,7 +422,7 @@
 .day-week button {
   height: 54px;
   padding: 0 12px;
-  border-radius: 10px;
+  border-radius: 6px;
   text-align: left;
 }
 .day-week button:hover:not(:disabled) {
@@ -882,12 +885,12 @@
   color: var(--text-2);
 }
 .task-panel {
-  margin-bottom: 24px;
-  padding-bottom: 14px;
+  margin-bottom: 20px;
+  padding-bottom: 20px;
   border-bottom: 1px solid var(--rule);
 }
 .task-panel button {
-  font-size: 13px;
+  font-size: 14px;
 }
 .task-panel-top {
   display: flex;
@@ -928,6 +931,9 @@
   border-radius: 3px;
   color: var(--text-2);
 }
+.task-panel .task-panel-top button {
+  font-size: 13px;
+}
 .task-panel button:hover:not(:disabled) {
   color: var(--text);
 }
@@ -941,23 +947,23 @@
   letter-spacing: -0.01em;
 }
 .task-period {
-  margin: -6px 0 8px;
+  margin: -6px 0 10px;
   font-size: 13px;
   color: var(--text-2);
 }
 .side-row,
-.task-progress > div {
+.task-panel .task-progress > div {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 2px 14px;
-  min-height: 28px;
-  font-size: 13px;
+  min-height: 36px;
+  font-size: 14px;
 }
 .side-row > span:first-child,
-.priority-toggle > span,
-.task-progress .stepper > span:first-child {
+.task-progress > div > span:first-child {
   margin-right: auto;
+  font-size: 13px;
   color: var(--text-2);
 }
 .side-row b {
@@ -968,64 +974,91 @@
   border-radius: 3px;
 }
 .task-panel .timer-extras {
-  margin: 0;
+  margin: 0 0 12px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--rule);
   gap: 0;
 }
 .task-panel .task-progress {
   gap: 0;
-  font-size: 13px;
   color: var(--text);
 }
-.task-panel .priority-toggle button,
+.task-panel .segmented > button {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+.task-panel .task-progress .task-actions {
+  gap: 6px;
+  margin-top: 8px;
+}
 .task-panel .chip,
-.task-panel .chip[aria-pressed='true'],
-.task-panel .stepper .amount-total {
-  width: auto;
-  height: auto;
-  padding: 0;
-  border: 0;
-  border-radius: 3px;
+.task-panel .chip:hover:not(:disabled) {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--rule-2);
+  border-radius: 6px;
   background: none;
   font-size: 13px;
-  color: var(--text-3);
-}
-.task-panel .priority-toggle [aria-pressed='true'] {
-  font-weight: 650;
+  font-weight: 500;
   color: var(--text);
 }
-.task-panel .chip,
-.task-panel .stepper .amount-total {
-  color: var(--text);
+.task-panel .chip:hover:not(:disabled),
+.task-panel .task-finish:hover:not(:disabled) {
+  background: var(--sel);
 }
 .task-panel .chip[aria-pressed='true'] {
-  font-weight: 650;
-}
-.task-panel .stepper button:not(.amount-total) {
-  width: 22px;
-  height: 22px;
-  border: 0;
-  color: var(--text-2);
+  border-color: var(--text);
+  font-weight: 600;
 }
 .task-panel .stepper {
   gap: 2px 4px;
 }
+.task-panel .stepper button {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--text-2);
+}
+.task-panel .stepper button:last-of-type:not(.amount-total) {
+  margin-right: -7px;
+}
+.task-panel .stepper .amount-total {
+  width: auto;
+  padding: 0;
+  font-size: 14px;
+  color: var(--text);
+}
 .task-panel .task-progress b {
   font-weight: 600;
 }
-.task-panel .task-progress input,
-.task-panel .task-progress select {
-  border: 1px solid var(--rule-2);
-  background: var(--main);
-  color: var(--text);
-  font-size: 13px;
+.task-panel .stepper .amount-setup {
+  flex-direction: row;
+  gap: 6px;
+  margin: 0;
+}
+.task-panel .amount-setup input {
+  width: 72px;
+  text-align: right;
+}
+.task-panel .amount-setup select {
+  width: 84px;
 }
 .task-panel .task-steps {
-  margin: 6px 0;
-  padding: 8px 0;
+  margin-top: 20px;
+  padding: 12px 0 0;
   border-top: 1px solid var(--rule);
-  border-bottom: 1px solid var(--rule);
 }
-.task-panel .step-choice,
+.task-steps-heading {
+  align-items: center;
+  height: 28px;
+  font-weight: 600;
+}
+.task-panel .step-choice {
+  width: 100%;
+  margin: 0 0 8px;
+}
 .task-panel .step-note,
 .task-panel .step-now,
 .task-panel .task-postponed {
@@ -1037,11 +1070,20 @@
   font-weight: 650;
   color: var(--text);
 }
+.task-panel .step-row {
+  margin: 0 -8px;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
 .task-panel .step-row.current {
   background: var(--sel);
 }
+.task-panel .step-tick,
+.task-panel .steps-editor .box.ghost {
+  margin-top: 6px;
+}
 .task-panel .step-row textarea {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text);
 }
 .task-panel .step-row textarea:focus {
@@ -1066,7 +1108,7 @@
   border-color: var(--rule-2);
 }
 .task-memo {
-  margin: 6px 0;
+  margin: 8px 0;
   font-size: 13px;
   line-height: 20px;
   color: var(--text-2);
@@ -1076,11 +1118,7 @@
   overflow: auto;
 }
 .task-panel .task-finish {
-  margin-top: 8px;
-  padding: 0;
-  border-radius: 3px;
-  font-size: 14px;
-  font-weight: 650;
+  margin-top: 16px;
 }
 .task-fold {
   display: block;
@@ -1192,7 +1230,7 @@
   margin-top: 18px;
   padding: 0 14px;
   border: 1px solid var(--rule-2);
-  border-radius: 10px;
+  border-radius: 6px;
   color: var(--text-3);
 }
 .new-task span {
@@ -1290,7 +1328,7 @@
   z-index: 20;
   flex: none;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
   gap: 24px;
   height: var(--bar-h);
@@ -1300,7 +1338,9 @@
   color: var(--bar-text);
 }
 /* The bar is dark in both themes, so its colours are the ones made for dark. */
-.timer-bar .pc {
+.timer-bar .pc,
+.mini-timer-bar.pc,
+.guide-bar.pc {
   --c: oklch(from var(--pc) clamp(0.68, l, 0.8) calc(c * 0.82) h);
 }
 .timer-bar button {
@@ -1352,6 +1392,7 @@
   color: var(--bar-2);
 }
 .bar-none {
+  word-break: keep-all;
   font-size: 13px;
   color: var(--bar-2);
 }
@@ -1367,7 +1408,7 @@
   height: 44px;
   border-radius: 50%;
   background: var(--bar-text);
-  color: #141414;
+  color: var(--bar);
 }
 .timer-bar .bar-play:disabled {
   opacity: 0.3;
@@ -1464,7 +1505,7 @@
   border-color: transparent;
 }
 .bar-mode .wrong {
-  color: #f0907f;
+  color: oklch(from var(--red) 0.74 c h);
 }
 /* An error takes a row of its own under the title strip, and what is below moves down for it. */
 .error-banner {
@@ -1643,6 +1684,13 @@
     padding-right: 0;
     overflow: visible;
   }
+  .day-head {
+    position: sticky;
+    z-index: 5;
+    top: 0;
+    padding-bottom: 6px;
+    background: var(--main);
+  }
   .day-date h1 {
     font-size: 26px;
     line-height: 36px;
@@ -1717,8 +1765,15 @@
     bottom: calc(var(--bar-h) + 54px);
   }
 }
-/* A low window scrolls the whole day rather than a sliver of it. */
+/* A low window scrolls the whole day rather than a sliver of it; the date stays in view. */
 @media (max-height: 620px) {
+  .day-head {
+    position: sticky;
+    z-index: 5;
+    top: 0;
+    padding-bottom: 6px;
+    background: var(--main);
+  }
   .day-main {
     display: block;
     overflow: auto;
