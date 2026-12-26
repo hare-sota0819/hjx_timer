@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import type { Session, Snapshot } from './types';
+import type { Project, Session, Snapshot, SpaceRecords, Task } from './types';
 import {
   activeDays,
   aiMarkdown,
@@ -13,8 +13,9 @@ import {
   studyDay,
   summarize,
 } from './statistics';
-import { errors, hm, segments, shortDay } from './utils';
+import { errors, hm, segments, shortDay, withColours } from './utils';
 import ViewHead from './ViewHead';
+import { SpacePicker } from './Spaces';
 import './features.css';
 
 const api = window.focusdesk;
@@ -67,14 +68,57 @@ export default function Stats({
   const [range, setRange] = useState(7);
   const startHour = data.settings.dayStartHour,
     today = studyDay(now, startHour);
+  // The spaces that are counted: the open one comes with every snapshot, the others are read when
+  // they are chosen. They do not change while they are closed.
+  const { current: openId, stats: chosen, list: spaces } = data.spaces;
+  const [others, setOthers] = useState<SpaceRecords[]>([]);
+  const choose = (ids: string[]) =>
+    void api
+      .command<SpaceRecords[]>('space:stats', { ids })
+      .then(setOthers, (error) => onError(errors(error)));
+  useEffect(() => {
+    if (chosen.some((id) => id !== openId)) choose(chosen);
+    else setOthers([]);
+  }, [openId]);
+  // Several spaces as one: what they hold is told apart by the space it is in, and a project's
+  // name says which space it belongs to.
+  const scope = useMemo(() => {
+    if (chosen.length === 1 && chosen[0] === openId)
+      return { ...data, spaceOf: new Map<string, string>() };
+    const parts: SpaceRecords[] = spaces.flatMap((space) =>
+      !chosen.includes(space.id)
+        ? []
+        : space.id === openId
+          ? [{ ...space, projects: data.projects, tasks: data.tasks, sessions: data.sessions }]
+          : others.filter((other) => other.id === space.id).map(withColours),
+    );
+    const projects: Project[] = [],
+      tasks: Task[] = [],
+      sessions: Session[] = [],
+      spaceOf = new Map<string, string>();
+    for (const part of parts) {
+      const key = (id: string) => `${part.id}/${id}`;
+      for (const project of part.projects) {
+        projects.push({ ...project, id: key(project.id) });
+        spaceOf.set(key(project.id), part.name);
+      }
+      for (const task of part.tasks)
+        tasks.push({ ...task, id: key(task.id), projectId: key(task.projectId) });
+      for (const session of part.sessions)
+        sessions.push({ ...session, id: key(session.id), taskId: key(session.taskId) });
+    }
+    sessions.sort((a, b) => b.startedAt - a.startedAt);
+    return { projects, tasks, sessions, plans: [], spaceOf };
+  }, [data.sessions, data.tasks, data.projects, others, chosen.join('|'), openId]);
+  const several = scope.spaceOf.size > 0;
   // The session being timed counts too, refreshed once a minute. Exports stay limited to finished sessions.
   const minute = Math.floor(now / 60000) * 60000;
   const source = useMemo(() => {
     const parts = segments(data.timer, minute).filter((part) => part.end > part.start);
-    if (!data.timer || !parts.length) return data;
+    if (!data.timer || !parts.length || !chosen.includes(openId)) return scope;
     const live: Session = {
       id: 'live',
-      taskId: data.timer.taskId,
+      taskId: several ? `${openId}/${data.timer.taskId}` : data.timer.taskId,
       mode: data.timer.mode,
       targetSeconds: data.timer.targetSeconds,
       startedAt: parts[0].start,
@@ -84,8 +128,8 @@ export default function Stats({
       stepId: data.timer.stepId || '',
       stepTitle: '',
     };
-    return { ...data, sessions: [live, ...data.sessions] };
-  }, [data.sessions, data.tasks, data.projects, data.timer?.id, data.timer?.status, minute]);
+    return { ...scope, sessions: [live, ...scope.sessions] };
+  }, [scope, data.timer?.id, data.timer?.status, minute]);
   const view = useMemo(() => {
     const current = summarize(source, shiftDay(today, -(range - 1)), today, startHour),
       previous = summarize(
@@ -149,6 +193,7 @@ export default function Stats({
   return (
     <div className="stats-view">
       <ViewHead title="통계" tools={tools}>
+        {spaces.length > 1 && <SpacePicker spaces={spaces} chosen={chosen} onChange={choose} />}
         <div className="segmented" role="group" aria-label="통계 기간">
           {RANGES.map((item) => (
             <button
@@ -202,7 +247,10 @@ export default function Stats({
           {current.byProject.length ? (
             current.byProject.map((item) => (
               <div className="stats-row pc" style={pc(item.color)} key={item.id}>
-                <span>{item.name}</span>
+                <span>
+                  {item.name}
+                  {several && <small>{scope.spaceOf.get(item.id)}</small>}
+                </span>
                 <b>{formatDuration(item.seconds)}</b>
                 <div>
                   <em style={{ width: `${(item.seconds / current.totalSeconds) * 100}%` }} />
@@ -297,7 +345,9 @@ export default function Stats({
         <div className="stats-export-buttons">
           <button
             className="secondary"
-            onClick={() => void save(`archive-sessions-${today}.csv`, sessionsCsv(data, startHour))}
+            onClick={() =>
+              void save(`archive-sessions-${today}.csv`, sessionsCsv(scope, startHour))
+            }
           >
             세션 CSV
           </button>
@@ -306,7 +356,7 @@ export default function Stats({
             onClick={() =>
               void save(
                 `archive-summary-${today}.json`,
-                JSON.stringify(aiSummary(data, data.settings, now), null, 2) + '\n',
+                JSON.stringify(aiSummary(scope, data.settings, now), null, 2) + '\n',
               )
             }
           >
@@ -315,7 +365,7 @@ export default function Stats({
           <button
             className="secondary"
             onClick={() => {
-              void api.command('export:copy', { text: aiMarkdown(data, data.settings, now) }).then(
+              void api.command('export:copy', { text: aiMarkdown(scope, data.settings, now) }).then(
                 () => onToast('AI용 요약을 복사했어요.'),
                 (error) => onError(errors(error)),
               );

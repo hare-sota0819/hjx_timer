@@ -164,7 +164,37 @@ export type Rest = {
   mode: 'pomo' | 'free';
   minutes: number;
 };
+/** One of the separate sets of records kept in the app, with what it holds in a few numbers. */
+export type Space = {
+  id: string;
+  name: string;
+  createdAt: number;
+  /** The one that is open. */
+  current: boolean;
+  projects: number;
+  tasks: number;
+  sessions: number;
+  seconds: number;
+  /** When its first record began and its last one ended. */
+  firstAt: number | null;
+  lastAt: number | null;
+  goalName: string;
+  goalDate: string;
+  goalEndDate: string;
+  /** Nothing in it at all: it can be deleted without a backup. */
+  empty: boolean;
+};
+/** The records of a space that is not open, as statistics over several spaces read them. */
+export type SpaceRecords = {
+  id: string;
+  name: string;
+  projects: Project[];
+  tasks: Task[];
+  sessions: Session[];
+};
 export type Snapshot = {
+  /** The spaces, the open one, and the ones statistics count. */
+  spaces: { current: string; stats: string[]; list: Space[] };
   projects: Project[];
   tasks: Task[];
   sessions: Session[];
@@ -246,6 +276,7 @@ export type SettingsPage =
   | 'sound'
   | 'goal'
   | 'desktop'
+  | 'spaces'
   | 'records'
   | 'apple'
   | 'google'
@@ -267,4 +298,7 @@ export type DialogState =
   | { type: 'schedule'; task: Task }
   | { type: 'template'; mode: 'save' | 'load'; project: Project }
   | { type: 'dates'; taskIds: string[] }
+  // `back`: opened from the settings, which come back when it closes.
+  | { type: 'space'; back?: boolean }
+  | { type: 'spaceDelete'; space: Space }
   | null;

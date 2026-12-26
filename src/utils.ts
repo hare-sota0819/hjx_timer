@@ -1,4 +1,4 @@
-import type { Task, Segment, Session, TimerState } from './types';
+import type { Project, Task, Segment, Session, TimerState } from './types';
 export function dayKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
@@ -197,4 +197,24 @@ export function stepLabel(task: Task | undefined, stepId = '', saved = '') {
   if (!stepId && !saved) return '';
   const title = task?.steps.find((step) => step.id === stepId)?.title || saved;
   return title.split('\n')[0].trim();
+}
+
+export const PROJECT_COLOURS = ['#ac9ae6', '#82afd1', '#9abbab', '#d6ab79', '#cc92a6', '#a0b6cf'];
+/**
+ * Every project is drawn in a colour. One saved without any takes its turn through the palette,
+ * in the order the projects were made, so it keeps the same colour until one is chosen for it.
+ */
+export function withColours<T extends { projects: Project[] }>(source: T): T {
+  if (source.projects.every((project) => project.color)) return source;
+  const made = [...source.projects].sort(
+    (a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1),
+  );
+  return {
+    ...source,
+    projects: source.projects.map((project) =>
+      project.color
+        ? project
+        : { ...project, color: PROJECT_COLOURS[made.indexOf(project) % PROJECT_COLOURS.length] },
+    ),
+  };
 }

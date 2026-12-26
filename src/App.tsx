@@ -16,9 +16,10 @@ import GoogleSettings from './GoogleSettings';
 import UpdateSettings, { updateLine } from './UpdateSettings';
 import CalendarView from './CalendarView';
 import ViewHead from './ViewHead';
+import { DeleteSpaceDialog, NewSpaceDialog, SpaceButton, SpaceSettings } from './Spaces';
 import ContextMenu, { menuPoint, type MenuEntry, type MenuState } from './ContextMenu';
 import StepsEditor, { type StepDraft } from './StepsEditor';
-import { useDraft } from './draft';
+import { forgetDrafts, useDraft } from './draft';
 import { overlayOpen } from './overlay';
 import { dayQueue } from './queue';
 import { arrangeProjects, arrangeTasks, PROJECT_ORDERS, TASK_ORDERS } from './order';
@@ -53,6 +54,7 @@ import type {
   CalendarEvent,
   DialogState,
   SettingsPage,
+  Space,
   TemplateSummary,
 } from './types';
 import type { Ctx } from './ctx';
@@ -77,6 +79,8 @@ import {
   periodText,
   amountText,
   shortDay,
+  withColours,
+  PROJECT_COLOURS,
 } from './utils';
 const api = window.focusdesk;
 const isWidget = new URLSearchParams(location.search).has('widget');
@@ -97,25 +101,7 @@ function useMedia(query: string) {
   }, [query]);
   return matches;
 }
-const colors = ['#ac9ae6', '#82afd1', '#9abbab', '#d6ab79', '#cc92a6', '#a0b6cf'];
-/**
- * Every project is drawn in a colour. One saved without any takes its turn through the palette,
- * in the order the projects were made, so it keeps the same colour until one is chosen for it.
- */
-function withColours(snapshot: Snapshot): Snapshot {
-  if (snapshot.projects.every((project) => project.color)) return snapshot;
-  const made = [...snapshot.projects].sort(
-    (a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1),
-  );
-  return {
-    ...snapshot,
-    projects: snapshot.projects.map((project) =>
-      project.color
-        ? project
-        : { ...project, color: colors[made.indexOf(project) % colors.length] },
-    ),
-  };
-}
+const colors = PROJECT_COLOURS;
 export default function App() {
   const [data, setData] = useState<Snapshot | null>(null),
     [error, setError] = useState(''),
@@ -157,6 +143,22 @@ export default function App() {
     if (id && id !== timedTask.current && !isWidget) setSelectedId(id);
     timedTask.current = id;
   }, [data?.timer?.taskId]);
+  // Another space has other projects and records: its day starts from today, with nothing chosen.
+  const openSpace = useRef<string | null>(null);
+  useEffect(() => {
+    const id = data?.spaces.current || null;
+    if (id && openSpace.current && id !== openSpace.current && !isWidget) {
+      setSelectedId(data?.timer?.taskId || null);
+      setOpenFolders(new Set(data?.projects.map((p) => p.id)));
+      setDay(recordDay(Date.now()));
+      setView('timeline');
+      setSearch('');
+      setShowPastCompleted(false);
+      setPicker(null);
+      forgetDrafts();
+    }
+    openSpace.current = id;
+  }, [data?.spaces.current]);
   const soundRef = useRef({ sound: 'system', volume: 60 });
   const narrow = useMedia(NARROW),
     // One column: the workspace and the timer take turns.
@@ -757,6 +759,34 @@ export default function App() {
         )
       : []),
   ];
+  // Under the name of the open space: the others to move to, and the way to a new one. The
+  // user's own name is the app's, not a space's, and is changed from here too.
+  const enterSpace = (space: Space) =>
+    void act(async () => {
+      const result = await api.command<{ saved: boolean }>('space:open', { id: space.id });
+      setToast(
+        `‘${space.name}’ 공간을 열었어요.${result.saved ? ' 측정 중이던 세션은 저장했어요.' : ''}`,
+      );
+    });
+  const spaceMenu: Pick<MenuState, 'label' | 'items'> = {
+    label: '공간',
+    items: [
+      { heading: '공간' },
+      ...data.spaces.list.map((space) => ({
+        label: space.name,
+        checked: space.current,
+        onSelect: () => {
+          if (!space.current) enterSpace(space);
+        },
+      })),
+      null,
+      { label: '새 공간…', onSelect: () => ctx.open({ type: 'space' }) },
+      { label: '공간 관리…', onSelect: () => ctx.open({ type: 'settings', page: 'spaces' }) },
+      null,
+      { heading: `@${data.settings.username || 'archive'}` },
+      { label: '사용자 명 수정', onSelect: () => ctx.open({ type: 'profile' }) },
+    ],
+  };
   const sideShown = showList || !!(showTimer && selected);
   return (
     <div
@@ -785,14 +815,10 @@ export default function App() {
       <div className="app-layout">
         <aside className="sidebar">
           <div className="side-me">
-            <button
-              className="workspace-name"
-              aria-label="사용자 명 수정"
-              title="사용자 명 수정"
-              onClick={() => setDialog({ type: 'profile' })}
-            >
-              @{data.settings.username || 'archive'}
-            </button>
+            <SpaceButton
+              space={data.spaces.list.find((space) => space.current)}
+              onOpen={(at) => setMenu({ x: at.left, y: at.bottom + 4, ...spaceMenu })}
+            />
             <button
               className="goal-button"
               aria-label="목표 수정"
@@ -1500,6 +1526,28 @@ export default function App() {
           initialPage={dialog.page}
           close={() => setDialog(null)}
           onError={setError}
+          open={setDialog}
+          toast={setToast}
+        />
+      )}
+      {dialog?.type === 'space' && (
+        <NewSpaceDialog
+          data={data}
+          close={() => setDialog(dialog.back ? { type: 'settings', page: 'spaces' } : null)}
+          done={(message) => {
+            setDialog(null);
+            setToast(message);
+          }}
+        />
+      )}
+      {dialog?.type === 'spaceDelete' && (
+        <DeleteSpaceDialog
+          space={dialog.space}
+          close={() => setDialog({ type: 'settings', page: 'spaces' })}
+          done={(message) => {
+            setDialog({ type: 'settings', page: 'spaces' });
+            setToast(message);
+          }}
         />
       )}
       {dialog?.type === 'schedule' && (
@@ -2404,12 +2452,17 @@ function SettingsDialog({
   close,
   onError,
   initialPage,
+  open,
+  toast,
 }: {
   data: Snapshot;
   close: () => void;
   onError: (s: string) => void;
   /** The part to bring into view when the window opens from a link to it. */
   initialPage?: SettingsPage;
+  /** Opens another window in this one's place. */
+  open: (dialog: DialogState) => void;
+  toast: (message: string) => void;
 }) {
   const work = data.settings.useMode === 'work';
   const pages: [SettingsPage, string][] = [
@@ -2420,6 +2473,7 @@ function SettingsDialog({
     ['sound', '알림음 · 기록'],
     ['goal', '하루 목표'],
     ['desktop', '데스크톱'],
+    ['spaces', '공간'],
     ['records', '집중 기록'],
     ...(isMac ? [['apple', 'Apple 연동'] as [SettingsPage, string]] : []),
     ['google', 'Google 캘린더'],
@@ -2452,6 +2506,7 @@ function SettingsDialog({
       <SettingsNav pages={pages} initial={initialPage} />
       <div className="settings-content">
         <StudySettings data={data} onError={onError} />
+        <SpaceSettings data={data} open={open} toast={toast} />
         <RecordTransfer data={data} />
         {isMac && (
           <Section
