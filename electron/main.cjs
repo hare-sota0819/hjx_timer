@@ -34,6 +34,7 @@ const {
 } = require('./records.cjs');
 const { createExtras } = require('./extras.cjs');
 const { withDefaults } = require('./prefs.cjs');
+const { createFold, inside } = require('./mini.cjs');
 app.setName('archive');
 // The public app uses a separate data directory from the personal build.
 app.setPath('userData', path.join(app.getPath('appData'), 'archive'));
@@ -395,7 +396,13 @@ function popupWidgetMenu(template) {
           : `${item.checked ? '✓ ' : ''}${item.label}${item.enabled === false ? ' (안내)' : ''}`,
     );
   lastWidgetMenu = flat(template);
-  if (!testing) Menu.buildFromTemplate(template).popup({ window: widget });
+  if (testing) return;
+  // The pointer leaves the bar for the menu: the bar waits for the menu to close.
+  fold.hold('menu', true);
+  Menu.buildFromTemplate(template).popup({
+    window: widget,
+    callback: () => fold.hold('menu', false),
+  });
 }
 const widgetHint = () =>
   timer.snapshot() ? '고르면 지금 세션을 저장하고 바로 시작해요' : '고르면 바로 시작해요';
@@ -538,6 +545,65 @@ function savedWidgetSize() {
     return widgetSize(saved.width, saved.height);
   return { ...WIDGET };
 }
+/**
+ * Folding. While the pointer is away only the bar's left end is drawn: a mark, 42 wide for every
+ * 40 of height. The window keeps its size and place, so nothing jumps when the bar opens under
+ * the pointer; folded, it lets clicks through to whatever is under its see-through part.
+ */
+const MARK = 42 / 40,
+  // Around the mark the window takes clicks again a little before the pointer arrives.
+  MARK_REACH = 12,
+  LOOK_MS = 50;
+const fold = createFold();
+let looking = null,
+  clickThrough = false,
+  // Tests put the pointer where they need it; until they do, nothing folds under them.
+  testPointer = null;
+const pointer = () => (testing ? testPointer : screen.getCursorScreenPoint());
+const foldingOn = () => withDefaults(store.getSetting('preferences', {})).miniFold;
+/** Where the mark is drawn for a bar: its left end, or the screen's edge if that end hangs off. */
+function markOf(bounds) {
+  const width = Math.round(bounds.height * MARK),
+    area = screen.getDisplayMatching(bounds).bounds;
+  return {
+    x: Math.min(Math.max(bounds.x, area.x), bounds.x + bounds.width - width),
+    y: bounds.y,
+    width,
+    height: bounds.height,
+  };
+}
+/** Tells the mini timer's page what to draw: the bar, or the mark and how far along the bar. */
+function drawFold() {
+  if (!widget || widget.isDestroyed()) return;
+  const bounds = widget.getBounds();
+  widget.webContents.send(
+    'focusdesk:fold',
+    fold.open ? null : { shift: markOf(bounds).x - bounds.x },
+  );
+}
+/** Opens the bar now and keeps it for a moment: it has just appeared, or was asked for. */
+function greetWidget() {
+  fold.greet();
+  drawFold();
+  lookAtPointer();
+}
+function lookAtPointer() {
+  if (!widget || widget.isDestroyed()) return;
+  const point = pointer(),
+    bounds = widget.getBounds(),
+    mark = markOf(bounds);
+  if (widget.isVisible() && fold.look(point, bounds, mark)) drawFold();
+  const through = !fold.open && !fold.folding && !inside(mark, point, MARK_REACH);
+  if (through === clickThrough) return;
+  clickThrough = through;
+  widget.setIgnoreMouseEvents(through);
+}
+function watchPointer() {
+  clearInterval(looking);
+  clickThrough = false;
+  fold.hold('pinned', !foldingOn());
+  looking = setInterval(lookAtPointer, LOOK_MS);
+}
 function saveWidgetBounds() {
   if (!widget || widget.isDestroyed()) return;
   store.setSetting('miniBounds', widget.getBounds());
@@ -545,6 +611,8 @@ function saveWidgetBounds() {
 function setWidgetBounds(bounds, save) {
   if (!widget || widget.isDestroyed()) return;
   widget.setBounds(reachable(bounds));
+  // Folded, the mark is drawn where the bar's left end is now.
+  drawFold();
   keepOnTop();
   if (save) saveWidgetBounds();
 }
@@ -562,6 +630,8 @@ function resizeWidget(edge, from, dx, dy, save) {
     ![from.x, from.y, from.width, from.height, dx, dy].every(Number.isFinite)
   )
     return;
+  // The bar stays open while an edge is dragged, wherever the pointer goes meanwhile.
+  fold.hold('resize', !save);
   let width = from.width,
     height = from.height;
   if (edge.includes('e')) width += dx;
@@ -598,6 +668,7 @@ function resetWidgetSize() {
 function showWidget() {
   if (widget && !widget.isDestroyed()) {
     widget.show();
+    greetWidget();
     keepOnTop();
     broadcast();
     return;
@@ -654,8 +725,12 @@ function showWidget() {
   widget.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   secure(widget);
   load(widget, true);
+  fold.greet();
+  watchPointer();
   widget.once('ready-to-show', () => {
     widget.showInactive();
+    // Open for a moment from when it can be seen; then it folds to its mark.
+    fold.greet();
     keepOnTop();
     broadcast();
   });
@@ -666,6 +741,7 @@ function showWidget() {
     const bounds = widget.getBounds(),
       kept = reachable(bounds);
     if (kept.x !== bounds.x || kept.y !== bounds.y) widget.setPosition(kept.x, kept.y);
+    drawFold();
     saveWidgetBounds();
     keepOnTop();
   });
@@ -675,6 +751,9 @@ function showWidget() {
   widget.on('closed', () => {
     clearInterval(topGuard);
     topGuard = null;
+    clearInterval(looking);
+    looking = null;
+    fold.reset();
     widget = null;
     broadcast();
   });
@@ -902,6 +981,16 @@ function setupIPC() {
             // Moving on to another task without opening the main window.
             { label: '업무 바꾸기', submenu: [...widgetProjects()] },
             { type: 'separator' },
+            {
+              label: '항상 펼쳐 두기',
+              type: 'checkbox',
+              checked: !foldingOn(),
+              click: () => {
+                store.updatePreferences({ miniFold: !foldingOn() });
+                fold.hold('pinned', !foldingOn());
+                broadcast();
+              },
+            },
             { label: '기본 크기로 되돌리기', click: resetWidgetSize },
             { label: '위젯 숨기기', click: () => widget?.close() },
           ]);
@@ -940,6 +1029,24 @@ function setupIPC() {
         case 'test:widget-menu':
           if (!testing) throw new Error('지원하지 않는 요청이에요.');
           return lastWidgetMenu;
+        // Tests stand in for the pointer: a point on the screen, or nothing for one that cannot
+        // be read. The answer says how the mini timer stands.
+        case 'test:pointer':
+          if (!testing) throw new Error('지원하지 않는 요청이에요.');
+          if ('x' in p || 'clear' in p)
+            testPointer = Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y } : null;
+          return { folded: !fold.open, clickThrough };
+        // The mark was clicked, or reached with the keyboard.
+        case 'widget:open':
+          if (event.sender.id !== widget?.webContents.id) break;
+          if (fold.openNow()) drawFold();
+          lookAtPointer();
+          return null;
+        // The page keeps the bar open while the keyboard is in it or it shows an error.
+        case 'widget:hold':
+          if (event.sender.id !== widget?.webContents.id) break;
+          fold.hold('page', !!p.on);
+          return null;
         case 'main:show':
           showMain();
           break;
@@ -1009,6 +1116,7 @@ function setupIPC() {
           result = store.updatePreferences(p);
           extras.applyPrefs();
           applyAppearance();
+          fold.hold('pinned', !foldingOn());
           if (p.autoUpdate === true && !testing) void updater.check();
           break;
         case 'apple:connect':

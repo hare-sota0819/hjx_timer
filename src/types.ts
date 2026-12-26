@@ -139,6 +139,8 @@ export type StudyPreferences = {
   autoUpdate: boolean;
   /** Light or dark, or whichever the computer is set to. */
   theme: 'system' | 'light' | 'dark';
+  /** The mini timer folds to its mark while the pointer is away. */
+  miniFold: boolean;
 };
 export type Preferences = StudyPreferences & {
   username?: string;
@@ -231,6 +233,8 @@ export type API = {
   onState: (callback: (state: Snapshot) => void) => () => void;
   onNotice: (callback: (message: string) => void) => () => void;
   onSound: (callback: (kind: string) => void) => () => void;
+  /** Null while the mini timer's bar is open; folded, how far along the bar its mark is drawn. */
+  onFold: (callback: (fold: { shift: number } | null) => void) => () => void;
 };
 declare global {
   interface Window {

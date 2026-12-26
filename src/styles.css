@@ -708,15 +708,100 @@ body:has(.mini-timer-window) {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
   height: 34px;
-  padding: 0 4px 0 3px;
+  /* The round button sits the same distance from the bar's top, bottom and left end. */
+  padding: 0 4px 0 2px;
   border: 1px solid var(--bar-line);
   border-radius: 8px;
   background: var(--bar);
   font-size: 12px;
   line-height: 14px;
   color: var(--bar-text);
+  overflow: hidden;
+  transition:
+    width 0.16s cubic-bezier(0.3, 0.7, 0.2, 1),
+    margin-left 0.16s cubic-bezier(0.3, 0.7, 0.2, 1),
+    border-color 0.1s;
   -webkit-app-region: drag;
+}
+/* Folded: the bar's left end alone, the rest of the window see-through. */
+.mini-timer-window.folded .mini-timer-bar {
+  width: 34px;
+  margin-left: var(--shift);
+  -webkit-app-region: no-drag;
+}
+.mini-timer-bar > :not(.mini-play),
+.mini-play button {
+  transition: opacity 0.12s 0.06s;
+}
+.folded .mini-timer-bar > :not(.mini-play),
+.folded .mini-play button,
+.folded .mini-play button:disabled {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.06s,
+    visibility 0s 0.06s;
+}
+/* The mark: a dot in the project's colour while timing, bars while paused, a cup for a break,
+   an empty dot with nothing on. A pomodoro keeps its ring around it. */
+.mini-mark {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.06s;
+}
+.folded .mini-mark {
+  opacity: 1;
+  transition: opacity 0.12s 0.06s;
+}
+.mini-mark i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.mini-mark .on {
+  background: var(--c);
+}
+.mini-mark .idle {
+  border: 1.5px solid var(--bar-2);
+}
+.mini-mark svg {
+  width: 12px;
+  height: 12px;
+  fill: var(--bar-text);
+}
+.mini-mark .lucide {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--bar-text);
+}
+/* Over the mark: resting on it opens the bar, and so does a click. */
+.mini-unfold,
+.mini-unfold:hover:not(:disabled) {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: var(--shift);
+  width: 42px;
+  z-index: 6;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  cursor: default;
+  -webkit-app-region: no-drag;
+}
+.mini-unfold:focus-visible {
+  outline: none;
+}
+.mini-timer-window:has(.mini-unfold:hover) .mini-timer-bar {
+  border-color: var(--bar-2);
 }
 .mini-timer-bar button {
   padding: 0;
@@ -779,6 +864,10 @@ body:has(.mini-timer-window) {
 }
 .mini-session:hover:not(:disabled) {
   background: transparent;
+}
+/* The bar clips what is in it, so this ring is drawn inside. */
+.mini-session:focus-visible {
+  outline-offset: -2px;
 }
 .mini-session-time {
   flex: none;

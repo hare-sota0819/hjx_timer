@@ -48,6 +48,8 @@ const SPEC = {
   autoUpdate: { type: 'bool', fallback: true },
   // Light or dark, or whichever the computer is set to.
   theme: { type: 'enum', values: ['system', 'light', 'dark'], fallback: 'system' },
+  // The mini timer folds to a small mark while the pointer is away. Off keeps the bar open.
+  miniFold: { type: 'bool', fallback: true },
 };
 
 function valid(spec, value) {
