@@ -15,7 +15,7 @@ import {
   timeOf,
 } from './utils';
 
-const pc = (color?: string) => ({ '--pc': color || '#8a8a88' }) as React.CSSProperties;
+const pc = (color?: string) => ({ '--pc': color || 'var(--text-3)' }) as React.CSSProperties;
 
 /** The selected task: what it is, how far along it is, and what can be done with it. */
 export function TaskPanel({
@@ -142,7 +142,7 @@ export function TaskPanel({
         <p className="task-memo">미리알림 연결됨{task.dirty ? ' · 변경 대기' : ''}</p>
       )}
       <button
-        className="task-finish"
+        className="secondary wide task-finish"
         onClick={() => void run('task:complete', { id: task.id, completed: !task.completed })}
       >
         {task.completed ? '완료 취소' : '업무 완료'}

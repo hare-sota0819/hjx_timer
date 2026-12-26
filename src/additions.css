@@ -297,48 +297,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- Timer extras: amount with a unit ---- */
-.task-progress .stepper .amount-total {
-  width: auto;
-  padding: 0 6px;
-  font-size: 10px;
-  white-space: nowrap;
-}
-.amount-setup {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin: 0;
-}
-.task-progress select,
-.step-choice select {
-  padding: 2px 4px;
-  font-size: 10px;
-  border: 1px solid #3d3d45;
-  border-radius: 4px;
-  background: #1b1b21;
-  color: var(--text);
-}
-.task-postponed {
-  font-size: 9px;
-  color: #898492;
-}
-.step-choice {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 6px;
-  font-size: 10px;
-  color: #97999b;
-}
-.step-choice span {
-  flex: none;
-}
-.step-choice select {
-  flex: 1;
-  min-width: 0;
-}
-
 /* ---- Forms: drafts ---- */
 .draft-note {
   display: flex;
@@ -357,52 +315,7 @@
 }
 
 /* ---- First run: the calendar step ---- */
-.welcome-calendar {
-  margin: 22px 0 6px;
-}
-.welcome-calendar .google-waiting {
-  max-width: 460px;
-}
-.welcome-connected {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  border: 1px solid #5d7a66;
-  border-radius: 8px;
-  color: var(--mint);
-  font-size: 12px;
-}
-.welcome-connected span {
-  color: #9b8aaa;
-  font-size: 11px;
-}
-
-/* ---- Mini timer: the project beside the task, and edges that resize the window ---- */
-.mini-task-line {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-  min-width: 0;
-  line-height: 9px;
-}
-.mini-task-line .mini-task-name {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-.mini-project-name {
-  flex: 0 4 auto;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: #6f6e79;
-  font-size: 8px;
-  line-height: 9px;
-}
-.mini-project-name::before {
-  content: '· ';
-}
+/* ---- Mini timer: edges that resize the window ---- */
 .mini-edge {
   position: fixed;
   z-index: 5;

@@ -29,7 +29,7 @@ const HOUR = 62, // px
   LANE = 48,
   // A record of a few seconds is still a line that can be seen.
   LEAST = 4,
-  NEUTRAL = '#8a8a88',
+  NEUTRAL = 'var(--text-3)',
   EARLY = 10 * 60000;
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const pc = (color?: string) => ({ '--pc': color || NEUTRAL }) as React.CSSProperties;
@@ -241,13 +241,18 @@ export default function DayView({
         ? inner
         : inner.closest<HTMLElement>('.main-content');
     if (!box) return;
-    const above = box === inner ? 0 : inner.offsetTop - box.offsetTop;
+    // When the whole page scrolls, the date stays at its top and covers that much of it.
+    const head =
+      box === inner ? 0 : (box.querySelector<HTMLElement>('.day-head')?.offsetHeight ?? 0);
+    const above = box === inner ? 0 : inner.offsetTop - box.offsetTop - head;
     const target = isToday
-      ? nowY - box.clientHeight * 0.64
+      ? nowY - (box.clientHeight - head) * 0.64
       : items.length
         ? y(items[0].from) - HOUR
         : 0;
-    box.scrollTop = target > 0 ? above + Math.floor(target / HOUR) * HOUR : 0;
+    // A page tall enough to show now from its top stays there, with the week in view.
+    const near = box !== inner && isToday && above + head + nowY < box.clientHeight * 0.9;
+    box.scrollTop = target > 0 && !near ? above + Math.floor(target / HOUR) * HOUR : 0;
   }, [day, current?.id]);
 
   // ---- The week the day is in ----

@@ -1,24 +1,10 @@
-import { useState } from 'react';
-import {
-  FolderPlus,
-  Timer,
-  Link2,
-  ChevronRight,
-  Check,
-  Plus,
-  CalendarDays,
-  HardDrive,
-  Laptop,
-  ArrowLeftRight,
-  PanelBottom,
-} from 'lucide-react';
+import { useState, type CSSProperties } from 'react';
 import { isMac } from './platform';
 
 export const guidePages = [
   {
     title: '프로젝트를 만들고, 할 일을 담아요',
     short: '프로젝트',
-    icon: FolderPlus,
     description: '큰 작업은 프로젝트로, 오늘 할 일은 업무로 나누세요.',
     steps: [
       ['프로젝트 만들기', '왼쪽 ‘프로젝트’ 옆 + 버튼을 누르고 이름과 색상을 정해 주세요.'],
@@ -36,7 +22,6 @@ export const guidePages = [
   {
     title: '할 일을 선택하고, 집중을 시작해요',
     short: '시간 측정',
-    icon: Timer,
     description: '정해 둔 시간만큼, 또는 원하는 만큼 자유롭게 집중하세요.',
     steps: [
       [
@@ -58,7 +43,6 @@ export const guidePages = [
     ? {
         title: '미리알림과 캘린더를 연결해요',
         short: 'Apple 연동',
-        icon: Link2,
         description: '연동은 선택이에요. 연결하지 않아도 모든 집중 기록을 사용할 수 있어요.',
         steps: [
           [
@@ -80,7 +64,6 @@ export const guidePages = [
       {
         title: '창을 닫아도 기록은 이어져요',
         short: '트레이·보관',
-        icon: PanelBottom,
         description: 'archive는 작업 표시줄 트레이에서 계속 실행되고, 기록은 이 PC에 저장돼요.',
         steps: [
           [
@@ -100,70 +83,50 @@ export const guidePages = [
       },
 ];
 
+const example = { '--pc': '#4a7fd4' } as CSSProperties;
+
+/** The part of the app a page is about, drawn small. The last page has none: it is not on screen. */
+function Preview({ index }: { index: number }) {
+  if (index === 0)
+    return (
+      <div className="guide-preview guide-list" aria-hidden="true">
+        <p className="pc" style={example}>
+          <i />내 프로젝트
+          <b>＋</b>
+        </p>
+        <span>첫 번째 업무</span>
+        <span className="done">완료한 업무</span>
+      </div>
+    );
+  if (index === 1)
+    return (
+      <div className="guide-preview guide-bar pc" style={example} aria-hidden="true">
+        <i>
+          <svg viewBox="0 0 16 16">
+            <path d="M3 0.5v15l12-7.5z" />
+          </svg>
+        </i>
+        <strong className="num">30:00</strong>
+        <div>
+          <u />
+          <span>뽀모도로 · 시작</span>
+        </div>
+      </div>
+    );
+  return null;
+}
+
 export function GuidePage({ index }: { index: number }) {
-  const page = guidePages[index],
-    Icon = page.icon;
+  const page = guidePages[index];
   return (
     <section className="guide-page" aria-label={page.short}>
-      <div className={`guide-preview guide-preview-${index}`} aria-hidden="true">
-        {index === 0 ? (
-          <>
-            <div className="guide-folder">
-              <FolderPlus size={18} />
-              <span>내 프로젝트</span>
-              <Plus size={13} />
-            </div>
-            <div className="guide-task">
-              <span />첫 번째 업무
-            </div>
-            <div className="guide-task">
-              <Check size={12} />
-              완료한 업무
-            </div>
-          </>
-        ) : index === 1 ? (
-          <>
-            <div className="guide-dial" />
-            <div>
-              <b>30:00</b>
-              <span>뽀모도로 · 시작</span>
-            </div>
-          </>
-        ) : isMac ? (
-          <>
-            <div className="guide-service">
-              <Check size={18} />
-              <span>미리알림</span>
-            </div>
-            <Link2 size={20} />
-            <div className="guide-service">
-              <CalendarDays size={18} />
-              <span>캘린더</span>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="guide-service">
-              <HardDrive size={18} />
-              <span>이 PC</span>
-            </div>
-            <ArrowLeftRight size={20} />
-            <div className="guide-service">
-              <Laptop size={18} />
-              <span>다른 기기</span>
-            </div>
-          </>
-        )}
-      </div>
-      <div className="guide-intro">
-        <Icon size={19} />
-        <h2 tabIndex={-1}>{page.title}</h2>
-      </div>
+      <h2 tabIndex={-1}>{page.title}</h2>
       <p className="guide-description">{page.description}</p>
+      <Preview index={index} />
       <ol className="guide-steps">
         {page.steps.map(([title, body], i) => (
           <li key={title}>
-            <span>{i + 1}</span>
+            <span className="num">{i + 1}</span>
             <div>
               <h3>{title}</h3>
               <p>{body}</p>
@@ -180,7 +143,7 @@ export default function UsageGuide() {
   const [page, setPage] = useState(0);
   return (
     <div className="usage-guide">
-      <nav className="guide-tabs" aria-label="안내 항목">
+      <nav className="guide-tabs segmented" aria-label="안내 항목">
         {guidePages.map((item, index) => (
           <button
             type="button"
@@ -194,9 +157,8 @@ export default function UsageGuide() {
       </nav>
       <GuidePage index={page} />
       {page < guidePages.length - 1 && (
-        <button type="button" className="guide-next" onClick={() => setPage(page + 1)}>
+        <button type="button" className="secondary guide-next" onClick={() => setPage(page + 1)}>
           다음: {guidePages[page + 1].short}
-          <ChevronRight size={14} />
         </button>
       )}
     </div>

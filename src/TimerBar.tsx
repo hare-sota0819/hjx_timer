@@ -80,7 +80,7 @@ export default function TimerBar({
     <section className="timer-bar" aria-label="집중 타이머">
       <div
         className="bar-task pc"
-        style={{ '--pc': ctx.project(task)?.color || '#8a8a88' } as React.CSSProperties}
+        style={{ '--pc': ctx.project(task)?.color || 'var(--bar-2)' } as React.CSSProperties}
       >
         {task ? (
           <button className="bar-open" title={task.title} onClick={() => onOpen(task)}>
@@ -118,7 +118,7 @@ export default function TimerBar({
           className={`bar-line pc${countdown ? '' : ' open'}`}
           style={
             {
-              '--pc': rest ? '#a6a6a4' : ctx.project(task)?.color || '#8a8a88',
+              '--pc': rest ? 'var(--bar-2)' : ctx.project(task)?.color || 'var(--bar-2)',
             } as React.CSSProperties
           }
         >
