@@ -632,7 +632,8 @@ test('new users set their own name and goal, read the guide, and start with an e
     expect(initial.onboarded).toBe(false);
     await expect(win.getByRole('button', { name: '다음', exact: true })).toBeDisabled();
     await win.getByLabel('사용자 명', { exact: true }).fill(' @새 사용자 ');
-    await expect(win.locator('.welcome-name-preview')).toHaveText('@새 사용자');
+    // The field already shows an @ of its own.
+    await expect(win.getByLabel('사용자 명', { exact: true })).toHaveValue('새 사용자 ');
     await win.screenshot({ path: 'test-results/archive-onboarding-name.png' });
     await win.getByRole('button', { name: '다음', exact: true }).click();
     await expect(win.getByRole('heading', { name: '어떤 용도로 쓰시나요?' })).toBeVisible();
@@ -1322,6 +1323,8 @@ test('lists and forms: periods, steps written like a document, drafts, menus, sh
     await row.click({ button: 'right' });
     await win.getByRole('menuitem', { name: '수정' }).click();
     await expect(editing.getByRole('status')).toContainText('불러왔어요');
+    // Enter must not land on the button that throws the draft away.
+    await expect(editing.getByLabel('업무 이름')).toBeFocused();
     await expect(editing.getByLabel('단계 1')).toHaveValue('1단계 개념 읽기');
     await expect(start).toHaveValue('2030-06-03');
     await expect(due).toHaveValue('2030-06-05');

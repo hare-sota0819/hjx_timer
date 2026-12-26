@@ -33,7 +33,9 @@ export default function SettingsNav({
       const passed = [...scroller.querySelectorAll<HTMLElement>('[data-settings]')].filter(
         (part) => part.getBoundingClientRect().top <= line,
       );
-      const page = passed.at(-1)?.dataset.settings as SettingsPage | undefined;
+      // The last parts are too short to reach the line: at the end, the last one is being read.
+      const atEnd = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
+      const page = atEnd ? pages.at(-1)![0] : (passed.at(-1)?.dataset.settings as SettingsPage);
       if (page) setCurrent(page);
     };
     if (initial) show(initial);

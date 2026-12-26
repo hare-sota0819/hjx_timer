@@ -500,6 +500,27 @@
   line-height: 18px;
   color: var(--text);
 }
+.day-tools input::-webkit-search-cancel-button {
+  width: 14px;
+  height: 14px;
+  appearance: none;
+  background: var(--text-2);
+  clip-path: polygon(
+    20% 13%,
+    50% 43%,
+    80% 13%,
+    87% 20%,
+    57% 50%,
+    87% 80%,
+    80% 87%,
+    50% 57%,
+    20% 87%,
+    13% 80%,
+    43% 50%,
+    13% 20%
+  );
+  cursor: pointer;
+}
 .day-tools input::placeholder {
   color: var(--text-3);
 }

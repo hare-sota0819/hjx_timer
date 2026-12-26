@@ -135,12 +135,6 @@ export default function Onboarding({
                   />
                 </div>
               </label>
-              <div className="welcome-name-place">
-                <div className="welcome-name-preview" aria-live="polite">
-                  @{name || 'yourname'}
-                </div>
-                <span aria-hidden="true">오늘</span>
-              </div>
             </section>
           ) : step === 1 ? (
             <section className="welcome-fields">

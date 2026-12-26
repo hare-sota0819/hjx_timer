@@ -52,9 +52,10 @@ export function Modal({
     const old = document.activeElement as HTMLElement | null;
     const panel = ref.current;
     // The close button comes first in the markup; typing should start in the first field instead.
+    // Not on the note about a kept draft either: its button throws the draft away.
     (
       panel?.querySelector<HTMLElement>(
-        '.modal-body input,.modal-body select,.modal-body button',
+        '.modal-body :is(input, select, button):not(.draft-note *)',
       ) ?? panel?.querySelector<HTMLElement>('button')
     )?.focus();
     const key = (e: KeyboardEvent) => {

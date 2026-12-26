@@ -93,31 +93,6 @@
   padding-left: 27px;
 }
 /* The name where it will show: the top of the project list. */
-.welcome-name-place {
-  width: 232px;
-  max-width: 100%;
-  margin-top: 24px;
-  padding: 16px 16px 12px;
-  border-radius: 8px;
-  background: var(--side);
-  font-size: 14px;
-  line-height: 20px;
-}
-.welcome-name-place > span {
-  display: block;
-  margin-top: 12px;
-  padding: 8px;
-  border-radius: 6px;
-  background: var(--navsel);
-  font-weight: 650;
-}
-.welcome-name-preview {
-  padding: 0 8px;
-  font-size: 14px;
-  line-height: 20px;
-  font-weight: 650;
-  overflow-wrap: anywhere;
-}
 .welcome-fields .goal-preview {
   justify-content: space-between;
   gap: 16px;

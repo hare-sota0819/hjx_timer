@@ -43,8 +43,7 @@
 }
 .settings-content {
   min-width: 0;
-  /* Room for the last parts to come up to the top when their name is clicked. */
-  padding: 0 32px 200px;
+  padding: 0 32px;
 }
 .settings-section {
   padding-bottom: 40px;
@@ -687,7 +686,7 @@ form > .setting-row .text-button {
     width: auto;
   }
   .settings-content {
-    padding: 12px 24px 80px;
+    padding: 12px 24px 0;
   }
   .setting-row {
     gap: 16px;
