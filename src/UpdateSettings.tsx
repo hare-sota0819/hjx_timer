@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { Download, RefreshCw } from 'lucide-react';
 import type { Snapshot } from './types';
-import { Toggle } from './StudySettings';
+import { Section, Toggle } from './StudySettings';
 import { errors, timeOf } from './utils';
 
 const api = window.focusdesk;
@@ -34,63 +33,71 @@ export default function UpdateSettings({ data }: { data: Snapshot }) {
     api.command(name, payload).catch((error) => setMessage(errors(error)));
   };
   const busy = update.status === 'checking' || update.status === 'downloading';
+  const failed = update.status === 'error';
   return (
-    <div className="settings-section" data-settings="update">
-      <div className="settings-title">
-        <div className="settings-icon">
-          <Download />
-        </div>
-        <div>
-          <h3>업데이트</h3>
-          <p>지금 버전 {update.current}</p>
-        </div>
-        <span className={`status-pill ${update.status === 'latest' ? 'connected' : ''}`}>
-          {update.status === 'ready' || update.status === 'available'
-            ? `새 버전 ${update.latest}`
-            : update.status === 'latest'
-              ? '최신'
+    <Section
+      page="update"
+      title="업데이트"
+      status={
+        update.status === 'ready' || update.status === 'available'
+          ? `새 버전 ${update.latest}`
+          : update.status === 'latest'
+            ? '최신'
+            : failed
+              ? '확인 실패'
               : busy
                 ? '확인 중'
-                : '확인 전'}
-        </span>
-      </div>
+                : '확인 전'
+      }
+      tone={failed ? 'bad' : update.status === 'latest' ? 'ok' : undefined}
+    >
       <p className="settings-description">
         {update.mode === 'manual'
           ? 'GitHub에 새 버전이 올라오면 알려 드려요. 내려받기 페이지에서 받아 바꿔 주세요.'
           : 'GitHub에 새 버전이 올라오면 내려받아 GitHub에 기록된 값과 맞는지 확인한 뒤, 다시 시작할 때 앱 파일만 바꿔요. 집중 기록과 설정은 따로 보관돼 그대로 남아요.'}
       </p>
-      <p className="update-line" role="status">
-        {updateLine(update)}
-        {update.checkedAt > 0 && update.status === 'latest' && (
-          <small> · {timeOf(update.checkedAt)} 확인</small>
-        )}
-      </p>
-      {update.status === 'downloading' && (
-        <progress className="update-progress" value={update.progress} max={1} />
-      )}
-      {update.error && <p className="field-error">{update.error}</p>}
-      <div className="settings-buttons update-actions">
-        {update.status === 'ready' && update.mode === 'auto' ? (
-          <button className="primary" onClick={() => run('update:apply')}>
-            <Download size={14} />
-            지금 다시 시작해 적용
-          </button>
-        ) : (
-          <button
-            className="primary"
-            disabled={busy || update.mode === 'none'}
-            onClick={() => run('update:check')}
-          >
-            <RefreshCw size={14} className={busy ? 'spin' : ''} />
-            업데이트 확인
-          </button>
-        )}
-        {update.mode !== 'none' && (
-          <button className="text-button" onClick={() => run('update:open')}>
-            {update.status === 'available' ? '내려받기 페이지 열기' : '바뀐 점 보기'}
-          </button>
-        )}
+      <div className="setting-row">
+        <div className="setting-words">
+          <p>지금 버전 {update.current}</p>
+          <p className="update-line" role="status">
+            {updateLine(update)}
+            {update.checkedAt > 0 && update.status === 'latest' && (
+              <span> · {timeOf(update.checkedAt)} 확인</span>
+            )}
+          </p>
+          {(message || update.error) && (
+            <p className="update-line bad">{message || update.error}</p>
+          )}
+        </div>
+        <div className="setting-controls">
+          {update.mode !== 'none' && (
+            <button className="muted-button" onClick={() => run('update:open')}>
+              {update.status === 'available' ? '내려받기 페이지 열기' : '바뀐 점 보기'}
+            </button>
+          )}
+          {update.status === 'ready' && update.mode === 'auto' ? (
+            <button className="primary" onClick={() => run('update:apply')}>
+              지금 다시 시작해 적용
+            </button>
+          ) : (
+            <button
+              className="secondary"
+              disabled={busy || update.mode === 'none'}
+              onClick={() => run('update:check')}
+            >
+              업데이트 확인
+            </button>
+          )}
+        </div>
       </div>
+      {update.status === 'downloading' && (
+        <progress
+          className="update-progress"
+          aria-label="내려받은 만큼"
+          value={update.progress}
+          max={1}
+        />
+      )}
       {update.mode !== 'none' && (
         <Toggle
           label={update.mode === 'auto' ? '자동으로 확인하고 내려받기' : '자동으로 확인하기'}
@@ -99,7 +106,6 @@ export default function UpdateSettings({ data }: { data: Snapshot }) {
           onChange={(value) => run('settings:update', { autoUpdate: value })}
         />
       )}
-      {message && <p className="field-error">{message}</p>}
-    </div>
+    </Section>
   );
 }

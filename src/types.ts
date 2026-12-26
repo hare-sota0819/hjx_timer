@@ -238,7 +238,19 @@ declare global {
   }
 }
 
-export type SettingsPage = 'study' | 'detail' | 'apple' | 'google' | 'records' | 'update';
+export type SettingsPage =
+  | 'screen'
+  | 'study'
+  | 'timer'
+  | 'rest'
+  | 'sound'
+  | 'goal'
+  | 'desktop'
+  | 'records'
+  | 'apple'
+  | 'google'
+  | 'update'
+  | 'about';
 /** The window opened over the workspace, if any. */
 export type DialogState =
   | { type: 'task'; task?: Task; projectId?: string }

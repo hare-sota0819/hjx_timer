@@ -239,7 +239,7 @@ export default function StepsEditor({
                 aria-label={`${row.title.trim() || '빈'} 단계 삭제`}
                 onClick={() => apply(rows.filter((_, at) => at !== index))}
               >
-                <X size={11} />
+                <X size={14} />
               </button>
             )}
           </div>

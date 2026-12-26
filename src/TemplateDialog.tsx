@@ -116,7 +116,7 @@ export default function TemplateDialog({
                     <>
                       <button
                         type="button"
-                        className="text-button"
+                        className="text-button confirm"
                         disabled={busy}
                         aria-label={`${template.name} 구성 삭제 확인`}
                         onClick={() => {

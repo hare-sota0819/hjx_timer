@@ -5,6 +5,7 @@ import './styles.css';
 import './additions.css';
 import './day.css';
 import './views.css';
+import './dialogs.css';
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <App />
