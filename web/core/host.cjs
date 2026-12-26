@@ -60,7 +60,8 @@ function createHost({
       saved = store.getSetting('preferences', {});
     return {
       id: SPACE,
-      name: '기본 공간',
+      // Named after its user: with one space there is nothing else to tell apart.
+      name: saved.username ? `@${saved.username}` : 'archive',
       createdAt: 0,
       current: true,
       projects: row(
