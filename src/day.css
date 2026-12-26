@@ -60,15 +60,6 @@
   margin-left: -28px;
   background: var(--rule);
 }
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-::-webkit-scrollbar-thumb {
-  background: var(--rule-2);
-  border: 2px solid var(--main);
-  border-radius: 4px;
-}
 
 /* ---- Project list ---- */
 .sidebar {
@@ -1475,47 +1466,45 @@
 .bar-mode .wrong {
   color: #f0907f;
 }
-.toast {
-  bottom: calc(var(--bar-h, 76px) + 16px);
-  border-color: transparent;
-  background: var(--text);
-  color: var(--main);
-}
-
-/* ---- The other views, menus and dialogs are not redesigned yet: they were drawn for a dark
-   window with colours of their own, so they keep a dark ground in either theme. ---- */
-.main-content:not(.day-main),
-.modal,
-.context-menu,
-.task-picker,
-.onboarding-shell,
-.loading,
-.mini-timer-window {
-  --side: #202020;
-  --main: #1d1d1d;
-  --rule: #323232;
-  --rule-2: #4a4a4a;
-  --sel: #2a2a2a;
-  --navsel: #2b2b2b;
-  --text: #f1f1f0;
-  --text-2: #adadab;
-  --text-3: #939391;
-  --bg: #1d1d1d;
-  --panel: #242424;
-  --line: #323232;
-  --muted: #939391;
-  --soft: #adadab;
-  color: var(--text);
-  color-scheme: dark;
-}
-.main-content:not(.day-main),
-.loading {
+/* An error takes a row of its own under the title strip, and what is below moves down for it. */
+.error-banner {
+  position: absolute;
+  z-index: 100;
+  top: 32px;
+  left: 232px;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 44px;
+  padding: 0 40px 0 48px;
+  border-bottom: 1px solid var(--rule);
   background: var(--main);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--red);
+  word-break: keep-all;
 }
-.main-content:not(.day-main) {
-  /* Reaches up under the strip, so the dark ground has no light edge above it. */
-  margin-top: 0;
-  border-top: var(--strip) solid var(--main);
+.error-banner > span {
+  max-height: 100%;
+  overflow-y: auto;
+}
+.desktop-app:has(> .error-banner) {
+  --strip: 84px;
+}
+.desktop-app:has(> .error-banner) .titlebar {
+  height: 32px;
+}
+.desktop-app:has(> .error-banner) .modal-backdrop {
+  padding-top: calc(var(--strip) + 8px);
+}
+.desktop-app:has(> .error-banner) .insights::before {
+  top: 76px;
+}
+.sidebar-hidden .error-banner {
+  left: 0;
 }
 
 /* ---- Narrower windows ---- */
@@ -1576,6 +1565,10 @@
     gap: 14px;
     padding-left: 8px;
   }
+  .error-banner {
+    left: 220px;
+    padding: 0 20px 0 24px;
+  }
 }
 @media (max-width: 1080px) {
   .bar-line {
@@ -1602,6 +1595,9 @@
   }
 }
 @media (max-width: 999px) {
+  .error-banner {
+    left: 0;
+  }
   .app-layout,
   .sidebar-hidden .app-layout {
     grid-template-columns: minmax(0, 1fr) 300px;
@@ -1614,6 +1610,13 @@
   }
 }
 @media (max-width: 719px) {
+  .error-banner {
+    height: 64px;
+    padding: 0 8px 0 16px;
+  }
+  .desktop-app:has(> .error-banner) {
+    --strip: 104px;
+  }
   .desktop-app {
     --bar-h: 112px;
   }

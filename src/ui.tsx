@@ -36,11 +36,14 @@ export function Modal({
   onClose,
   children,
   className = '',
+  size,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   className?: string;
+  /** How wide the sheet is; a small form's width when left out. */
+  size?: 'confirm' | 'form' | 'guide' | 'settings';
 }) {
   const ref = useRef<HTMLDivElement>(null),
     close = useRef(onClose);
@@ -90,6 +93,7 @@ export function Modal({
       <div
         ref={ref}
         className={`modal ${className}`}
+        data-size={size}
         role="dialog"
         aria-modal="true"
         aria-label={title}

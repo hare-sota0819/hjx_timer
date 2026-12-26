@@ -201,15 +201,18 @@ else {
 // The layout folds down to a single column, so the window may be made narrow enough to sit
 // beside another app.
 const MIN_SIZE = { width: 360, height: 420 };
-// The workspace follows the system's light or dark setting: ink for the caption buttons, paper
-// behind the page. ARCHIVE_THEME=light or dark fixes it, e.g. for taking pictures of both.
+// The workspace is light or dark as chosen in settings, or as the system is: ink for the caption
+// buttons, paper behind the page. ARCHIVE_THEME=light or dark wins, e.g. for taking pictures of both.
 const ink = () => (nativeTheme.shouldUseDarkColors ? '#adadab' : '#666664');
 const paper = () => (nativeTheme.shouldUseDarkColors ? '#1d1d1d' : '#ffffff');
 // The strip along the top that moves the window; the caption buttons sit in it.
 const STRIP = 32;
 function applyAppearance() {
   const forced = process.env.ARCHIVE_THEME;
-  nativeTheme.themeSource = ['light', 'dark'].includes(forced) ? forced : 'system';
+  // Every window's page follows this, the mini timer's too.
+  nativeTheme.themeSource = ['light', 'dark'].includes(forced)
+    ? forced
+    : withDefaults(store.getSetting('preferences', {})).theme;
   syncChrome();
 }
 function syncChrome() {

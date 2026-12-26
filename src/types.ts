@@ -137,6 +137,8 @@ export type StudyPreferences = {
   googlePlans: boolean;
   /** Look for a new version now and then, and download it on Windows. */
   autoUpdate: boolean;
+  /** Light or dark, or whichever the computer is set to. */
+  theme: 'system' | 'light' | 'dark';
 };
 export type Preferences = StudyPreferences & {
   username?: string;

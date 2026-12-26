@@ -134,6 +134,7 @@ test('study preferences are validated, merged and filled with defaults', () => {
     { dayStartHour: 13 },
     { soundVolume: 101 },
     { autoExportDir: 5 },
+    { theme: 'sepia' },
   ])
     assert.throws(() => pickPreferences(bad), /설정 값/);
   const defaults = withDefaults({});
@@ -143,6 +144,8 @@ test('study preferences are validated, merged and filled with defaults', () => {
   assert.equal(defaults.overtime, false);
   assert.equal(defaults.dailyGoalType, 'none');
   assert.equal(defaults.idleMinutes, 0);
+  assert.equal(defaults.theme, 'system');
+  assert.deepEqual(pickPreferences({ theme: 'dark' }), { theme: 'dark' });
   const f = fixture();
   f.store.updatePreferences({ breakMode: 'ratio', breakRatio: 4 });
   f.store.updatePreferences({ notifications: false });

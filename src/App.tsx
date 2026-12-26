@@ -47,7 +47,6 @@ import {
   Plus,
   RefreshCw,
   Search,
-  Timer,
   Trash2,
   X,
   Pencil,
@@ -347,9 +346,6 @@ export default function App() {
   if (!data)
     return (
       <div className="loading">
-        <div className="brand-mark">
-          <Timer />
-        </div>
         <h1>archive</h1>
         <p>{error || '당신의 작업 공간을 여는 중…'}</p>
       </div>
@@ -1254,12 +1250,11 @@ export default function App() {
       )}
       {toast && (
         <div className="toast" role="status">
-          <CheckCircle2 size={16} />
           {toast}
         </div>
       )}
       {dialog?.type === 'guide' && (
-        <Modal title="사용 안내" onClose={() => setDialog(null)}>
+        <Modal title="사용 안내" size="guide" onClose={() => setDialog(null)}>
           <UsageGuide />
         </Modal>
       )}
@@ -1335,7 +1330,7 @@ export default function App() {
         </Modal>
       )}
       {dialog?.type === 'planDetail' && (
-        <Modal title="시간 계획" onClose={() => setDialog(null)}>
+        <Modal title="시간 계획" size="confirm" onClose={() => setDialog(null)}>
           <div className="delete-confirmation">
             <h3>{data.tasks.find((t) => t.id === dialog.plan.taskId)?.title || '업무'}</h3>
             <p>
@@ -1350,7 +1345,7 @@ export default function App() {
             )}
             <div className="modal-actions">
               <button
-                className="muted-button"
+                className="danger-link"
                 disabled={busy}
                 onClick={() =>
                   void act(async () => {
@@ -1481,7 +1476,7 @@ export default function App() {
         />
       )}
       {dialog?.type === 'deleteSession' && (
-        <Modal title="집중 세션 삭제" onClose={() => setDialog(null)}>
+        <Modal title="집중 세션 삭제" size="confirm" onClose={() => setDialog(null)}>
           <div className="delete-confirmation">
             <h3>{data.tasks.find((t) => t.id === dialog.session.taskId)?.title || '집중 기록'}</h3>
             <p>
@@ -1737,7 +1732,7 @@ function TaskDialog({
   // With steps, how far along the task is reads from the steps; an amount would say it twice.
   const stepped = form.steps.some((step) => step.title.trim());
   return (
-    <Modal title={task ? '업무 수정' : '새로운 업무'} onClose={leave}>
+    <Modal title={task ? '업무 수정' : '새로운 업무'} size="form" onClose={leave}>
       <form onSubmit={(e) => void submit(e)}>
         {draft.restored && <DraftNote reset={draft.reset} />}
         <label className="field">
@@ -1994,6 +1989,7 @@ function ProjectDialog({
     <Modal
       title={confirmDelete ? '프로젝트 삭제' : project ? '프로젝트 수정' : '새 프로젝트'}
       onClose={leave}
+      size={confirmDelete ? 'confirm' : undefined}
     >
       {confirmDelete ? (
         <div className="delete-confirmation">
@@ -2469,7 +2465,7 @@ function SettingsDialog({
     }
   }
   return (
-    <Modal title={settingsLabel} onClose={close}>
+    <Modal title={settingsLabel} size="settings" onClose={close}>
       <div className="settings-content">
         <StudySettings data={data} onError={onError} />
         <RecordTransfer data={data} />

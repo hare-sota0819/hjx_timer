@@ -361,16 +361,6 @@
   color: #a99bb7;
   min-width: 0;
 }
-.study-field select,
-.study-number input {
-  width: 100%;
-  background: #19171f;
-  border: 1px solid #463b50;
-  border-radius: 6px;
-  color: #eee6f5;
-  padding: 8px 9px;
-  font-size: 11px;
-}
 .study-number {
   display: flex;
   align-items: center;
@@ -383,7 +373,7 @@
 }
 .study-field input[type='range'] {
   width: 100%;
-  accent-color: var(--mint);
+  accent-color: var(--text);
 }
 .study-toggle {
   display: flex;
@@ -403,10 +393,6 @@
   font-size: 10px;
   line-height: 1.6;
   color: #9b8aaa;
-}
-.study-toggle input {
-  accent-color: var(--mint);
-  flex-shrink: 0;
 }
 .study-settings .form-hint {
   margin: 8px 0 0;
@@ -658,24 +644,14 @@
 
 /* ---- Importance, steps, postponing ---- */
 .priority {
-  display: inline-block;
   margin-right: 6px;
-  padding: 1px 5px;
-  border-radius: 3px;
   font-style: normal;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 500;
-  vertical-align: 1px;
+  color: var(--text-2);
   white-space: nowrap;
 }
-.priority.must {
-  background: #41362c;
-  color: #c9ac8b;
-}
-.priority.optional {
-  border: 1px dashed #4a4852;
-  color: var(--muted);
-}
+
 .priority-toggle > span {
   margin-right: auto;
 }
@@ -776,14 +752,6 @@
 }
 .task-filters .completed-visibility {
   margin: 0;
-}
-.task-filters select {
-  background: #19171f;
-  border: 1px solid #463b50;
-  border-radius: 6px;
-  color: #eee6f5;
-  padding: 6px 8px;
-  font-size: 11px;
 }
 
 /* ---- Study or work ---- */

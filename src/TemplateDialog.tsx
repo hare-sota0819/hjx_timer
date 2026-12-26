@@ -191,7 +191,7 @@ export function DatesDialog({
   const dates = draft.value;
   const chosen = tasks.filter((task) => dates[task.id]?.start || dates[task.id]?.end).length;
   return (
-    <Modal title="날짜 정하기" onClose={close}>
+    <Modal title="날짜 정하기" size="form" onClose={close}>
       <form
         onSubmit={(event) => {
           event.preventDefault();

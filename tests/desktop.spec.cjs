@@ -2435,6 +2435,45 @@ test('the calendar shows the month for planning and the settings window scrolls 
   }
 });
 
+test('the theme chosen in settings changes the whole window at once and is kept', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-theme-'));
+  testWorkspace(dir);
+  // Playwright shows every page as light unless told not to; ARCHIVE_THEME would win over settings.
+  const env = { ...process.env, FOCUSDESK_TEST: '1', FOCUSDESK_DATA_DIR: dir };
+  delete env.ARCHIVE_THEME;
+  const launch = () => electron.launch({ colorScheme: null, args: [path.resolve('.')], env });
+  const look = (win) =>
+    win.evaluate(() => {
+      const style = getComputedStyle(document.documentElement);
+      return [style.colorScheme, style.backgroundColor];
+    });
+  const light = ['light', 'rgb(255, 255, 255)'],
+    dark = ['dark', 'rgb(29, 29, 29)'];
+  let launched = await launch();
+  try {
+    let win = await launched.firstWindow();
+    await win.waitForLoadState('domcontentloaded');
+    await win.getByRole('button', { name: settingsName, exact: true }).click();
+    const theme = win.getByRole('group', { name: '테마', exact: true });
+    const choice = (name) => theme.getByRole('button', { name, exact: true });
+    await expect(choice('시스템 설정')).toHaveAttribute('aria-pressed', 'true');
+    await choice('어둡게').click();
+    await expect.poll(() => look(win)).toEqual(dark);
+    await choice('밝게').click();
+    await expect.poll(() => look(win)).toEqual(light);
+    await choice('어둡게').click();
+    await expect(choice('어둡게')).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => look(win)).toEqual(dark);
+    await launched.close();
+    launched = await launch();
+    win = await launched.firstWindow();
+    await win.waitForLoadState('domcontentloaded');
+    await expect.poll(() => look(win)).toEqual(dark);
+  } finally {
+    await launched.close();
+  }
+});
+
 test('Google Calendar: first run offers it, events join the timeline, plans are copied and removed, and signing out revokes access', async () => {
   test.skip(isMac, 'A Mac offers Apple’s calendar on the first run instead.');
   const day = new Date();

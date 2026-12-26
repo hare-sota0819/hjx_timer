@@ -46,6 +46,8 @@ const SPEC = {
   // With Google Calendar connected, new time plans are copied into it unless the user unticks this.
   googlePlans: { type: 'bool', fallback: true },
   autoUpdate: { type: 'bool', fallback: true },
+  // Light or dark, or whichever the computer is set to.
+  theme: { type: 'enum', values: ['system', 'light', 'dark'], fallback: 'system' },
 };
 
 function valid(spec, value) {

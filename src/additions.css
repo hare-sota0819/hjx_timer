@@ -42,14 +42,14 @@
 }
 .project-group.drop-before,
 .task-tree-row.drop-before {
-  box-shadow: 0 -2px 0 var(--mint);
+  box-shadow: 0 -2px 0 var(--text);
 }
 .project-group.drop-after,
 .task-tree-row.drop-after {
-  box-shadow: 0 2px 0 var(--mint);
+  box-shadow: 0 2px 0 var(--text);
 }
 .task-tree-row.upcoming > span:nth-child(2) {
-  color: #8d8a97;
+  color: var(--text-3);
 }
 
 /* ---- Things that open over the window: menu, task switcher ---- */
@@ -58,93 +58,102 @@
   position: fixed;
   inset: auto;
   margin: 0;
+  padding: 4px;
   overflow: visible;
-  background: #24222b;
-  border: 1px solid #514759;
-  border-radius: 10px;
-  box-shadow: 0 18px 50px #0008;
+  border: 0;
+  border-radius: 8px;
+  background: var(--main);
+  box-shadow: var(--shadow);
   color: var(--text);
-  font-size: 12px;
+  font-size: 14px;
+  line-height: 20px;
   text-align: left;
   white-space: normal;
 }
 .context-menu {
-  min-width: 176px;
+  min-width: 184px;
   max-width: 280px;
-  padding: 5px;
 }
 .context-menu button {
   display: flex;
   align-items: center;
   width: 100%;
-  height: 28px;
-  padding: 0 14px 0 4px;
-  border-radius: 5px;
-  font-size: 11px;
-  color: #d5cfe0;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 6px;
   white-space: nowrap;
 }
 .context-menu button:hover:not(:disabled),
 .context-menu button:focus-visible {
-  background: #ffffff0d;
+  background: var(--sel);
   outline: none;
 }
+.context-menu .danger {
+  color: var(--red);
+}
+/* The column for ticks is there only in a menu that has something to tick. */
 .context-menu button i {
+  display: none;
   flex: none;
   width: 20px;
   font-style: normal;
-  font-size: 10px;
-  text-align: center;
-  color: var(--mint);
+  font-size: 12px;
+}
+.context-menu:has([aria-checked]) button {
+  padding-left: 8px;
+}
+.context-menu:has([aria-checked]) button i {
+  display: block;
 }
 .context-menu small {
   display: block;
-  padding: 6px 10px 3px;
-  font-size: 9px;
-  letter-spacing: 0.3px;
-  color: #85828f;
+  padding: 8px 12px 4px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-3);
 }
 .context-menu hr {
   height: 1px;
-  margin: 5px 4px;
+  margin: 4px 0;
   border: 0;
-  background: var(--line);
+  background: var(--rule);
 }
 
 /* The list for moving on to another task, under the task's name in the timer. */
 .task-picker {
   display: flex;
   flex-direction: column;
-  padding: 8px;
   overflow: hidden;
 }
 .task-picker > input {
   flex: none;
-  width: 100%;
-  padding: 9px 10px;
-  background: #19171f;
-  border: 1px solid #463b50;
-  border-radius: 7px;
-  color: #eee6f5;
-  font-size: 11px;
+  height: 36px;
+  margin: -4px -4px 0;
+  padding: 0 16px;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  background: none;
+  font-size: 14px;
 }
-.task-picker > input::placeholder {
-  color: #7f708f;
+.task-picker > input:focus-visible {
+  outline: none;
 }
 .picker-heading {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 10px 6px 5px;
-  font-size: 10px;
-  color: #85828f;
+  gap: 8px;
+  padding: 10px 12px 4px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-3);
 }
 .picker-heading b {
-  color: #c8c3d3;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-weight: 600;
+  color: var(--text);
 }
 .task-picker .push {
   margin-left: auto;
@@ -158,41 +167,33 @@
 .picker-row {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   width: 100%;
-  min-height: 30px;
-  padding: 5px 8px 5px 4px;
+  min-height: 32px;
+  padding: 4px 12px 4px 8px;
   border-radius: 6px;
-  font-size: 11px;
-  color: #d5cfe0;
   text-align: left;
 }
 .picker-row[aria-selected='true'] {
-  background: #ffffff0d;
+  background: var(--sel);
 }
-.picker-row.here {
-  color: var(--text);
+.picker-row.here .row-title {
+  font-weight: 600;
+}
+.picker-row:is(.done, .later) .row-title,
+.picker-row.tool {
+  color: var(--text-2);
 }
 .picker-row.done .row-title {
-  color: #85828f;
+  color: var(--text-3);
   text-decoration: line-through;
-}
-.picker-row.later .row-title {
-  color: #8d8a97;
-}
-.picker-row.tool {
-  color: #a49bae;
 }
 .picker-row > i {
   flex: none;
   display: grid;
   place-items: center;
-  width: 18px;
+  width: 16px;
   font-style: normal;
-  color: var(--mint);
-}
-.picker-row.tool > i {
-  color: #85828f;
 }
 .picker-row .row-title {
   min-width: 0;
@@ -200,47 +201,56 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A project's mark, the same upright bar as in the project list. */
 .picker-dot {
+  flex: none;
   width: 6px;
-  height: 6px;
-  border-radius: 50%;
+  height: 16px;
+  border-radius: 3px;
+  background: var(--c);
 }
-.picker-note {
+.picker-heading .picker-dot {
+  height: 12px;
+}
+.picker-note,
+.picker-clock,
+.picker-row .priority {
   flex: none;
   display: inline-flex;
   align-items: center;
-  font-size: 9px;
-  color: #898492;
-}
-.picker-note.stuck {
-  color: #e2b98a;
-}
-.picker-clock {
-  flex: none;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: #26392b;
-  color: var(--mint);
-  font-size: 9px;
-  font-weight: 500;
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
+.picker-note.push,
+.picker-row > .picker-clock {
+  margin-left: auto;
+}
+.picker-clock + .picker-note.push {
+  margin-left: 0;
+}
+.picker-clock {
+  font-weight: 600;
+  color: var(--text);
+}
 .picker-clock.paused {
-  background: #2e2c35;
-  color: #a5a2af;
+  color: var(--text-2);
 }
 .picker-empty {
-  padding: 16px 8px;
-  font-size: 11px;
-  color: var(--muted);
+  padding: 12px;
+  font-size: 13px;
+  color: var(--text-2);
 }
 .picker-hint {
   flex: none;
-  margin-top: 6px;
-  padding: 7px 6px 1px;
-  border-top: 1px solid var(--line);
-  font-size: 9px;
-  color: #85828f;
+  margin: 4px -4px 0;
+  padding: 8px 16px 4px;
+  border-top: 1px solid var(--rule);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-3);
 }
 
 /* ---- Timer panel: the project and the task open the switcher ---- */
@@ -341,7 +351,7 @@
   border-radius: 5px;
 }
 .step-row.current {
-  background: #26392b40;
+  background: var(--sel);
 }
 .step-row textarea {
   flex: 1;
@@ -350,23 +360,23 @@
   border: 1px solid transparent;
   border-radius: 4px;
   background: transparent;
-  color: #d5d3da;
-  font-size: 11px;
+  color: var(--text);
+  font-size: 13px;
   line-height: 1.5;
   resize: none;
   field-sizing: content;
   text-align: left;
 }
 .step-row textarea:focus {
-  border-color: #3d3d45;
-  background: #1b1b21;
+  border-color: var(--rule-2);
+  background: var(--field);
   outline: none;
 }
 .step-row textarea::placeholder {
-  color: #7b7885;
+  color: var(--text-3);
 }
 .step-row.done textarea {
-  color: #85828f;
+  color: var(--text-3);
   text-decoration: line-through;
 }
 .step-tick,
@@ -387,18 +397,17 @@
   place-items: center;
   width: 14px;
   height: 14px;
-  border: 1px solid #55565c;
+  border: 1px solid var(--text-3);
   border-radius: 4px;
-  color: #23372b;
+  color: var(--main);
   font-style: normal;
 }
 .steps-editor .box.on {
-  border-color: var(--mint);
-  background: var(--mint);
+  border-color: var(--text);
+  background: var(--text);
 }
 .steps-editor .box.ghost {
-  border-style: dashed;
-  border-color: #3d3d45;
+  border-color: var(--rule-2);
   width: 14px;
   height: 14px;
   margin: 5px 1px 0;
@@ -428,7 +437,7 @@
   height: 18px;
   margin-top: 3px;
   border-radius: 4px;
-  color: #77747f;
+  color: var(--text-3);
   opacity: 0;
 }
 .step-row:hover .step-remove,
@@ -436,27 +445,7 @@
   opacity: 1;
 }
 /* In a form the steps sit in a field of their own, like the memo. */
-.field .steps-editor {
-  padding: 8px 10px;
-  background: #19171f;
-  border: 1px solid #463b50;
-  border-radius: 7px;
-}
-.field .steps-editor textarea {
-  width: auto;
-  padding: 3px 4px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: transparent;
-  font-size: 12px;
-  line-height: 1.6;
-  min-height: 0;
-  resize: none;
-}
-.field .steps-editor textarea:focus {
-  border-color: #463b50;
-  background: #201d27;
-}
+
 .field .steps-editor .step-remove {
   opacity: 1;
 }
@@ -466,58 +455,67 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 16px;
-  padding: 9px 12px;
-  border: 1px solid #4a4436;
-  border-radius: 7px;
-  background: #3a33241f;
-  color: #d8c9a8;
-  font-size: 10px;
+  gap: 12px;
+  margin: 0 -8px 12px 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-2);
+}
+.draft-note .text-button {
+  flex: none;
+  font-weight: 500;
+  color: var(--text);
 }
 .inline-fields {
   display: flex;
   align-items: center;
-  gap: 7px;
-  min-height: 39px;
-  color: #c4b7d1;
+  gap: 6px;
+  min-height: 36px;
+  color: var(--text);
 }
-.inline-fields input {
+.field .inline-fields input:not([type='checkbox']) {
   flex: 1;
-  min-width: 0;
   text-align: center;
 }
 .field .inline-fields select {
   flex: none;
-  width: 74px;
-  padding-left: 8px;
-  padding-right: 4px;
+  width: 76px;
 }
 .inline-fields b {
-  min-width: 46px;
+  min-width: 44px;
   text-align: center;
-  font-size: 12px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
 }
 .inline-fields .completed-visibility {
+  gap: 6px;
   margin: 0 0 0 auto;
   white-space: nowrap;
 }
-.field .inline-fields input[type='checkbox'] {
-  width: auto;
-  flex: none;
-}
-.secondary.square {
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  font-size: 14px;
-}
 .field-note {
-  font-size: 10px;
-  line-height: 1.7;
-  color: #9b8aaa;
-  padding: 10px 0;
+  padding: 8px 0;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+  color: var(--text-2);
 }
+/* In a form the steps sit in a field of their own, like the memo. */
+.field .steps-editor {
+  padding: 4px 10px;
+  border: 1px solid var(--rule-2);
+  border-radius: 6px;
+  background: var(--field);
+}
+.field .steps-editor textarea {
+  width: auto;
+  height: auto;
+  min-height: 0;
+  padding: 3px 4px;
+  border: 0;
+  background: none;
+  resize: none;
+}
+
 .project-lifecycle + .project-lifecycle {
   margin-top: 18px;
 }
@@ -551,7 +549,7 @@
 }
 .template-row label input {
   grid-row: span 2;
-  accent-color: var(--mint);
+  accent-color: var(--text);
 }
 .template-row label b,
 .dates-row > b {
@@ -587,9 +585,7 @@
 }
 /* Under the original's row of project and deadline: how much it matters, and the first day,
    which sits right under the deadline. */
-.form-grid:has(.start-date) {
-  row-gap: 0;
-}
+
 .form-grid .field.priority-field {
   grid-area: 2 / 1;
 }
@@ -653,7 +649,7 @@
   width: 100%;
   height: 4px;
   margin-bottom: 12px;
-  accent-color: var(--mint);
+  accent-color: var(--text);
 }
 .update-actions {
   margin-bottom: 6px;
@@ -1034,7 +1030,7 @@
   bottom: 0;
   left: 0;
   width: 264px;
-  box-shadow: 18px 0 50px #0007;
+  box-shadow: var(--shadow);
 }
 .sidebar-hidden .sidebar {
   display: none;
@@ -1047,11 +1043,11 @@
   position: fixed;
   z-index: 39;
   inset: 58px 0 0 0;
-  background: #08070d80;
+  background: var(--scrim);
   cursor: default;
 }
 .sidebar-pinned .sidebar-backdrop:hover {
-  background: #08070d80;
+  background: var(--scrim);
 }
 @media (max-width: 999px) {
   .sidebar-toggle {
@@ -1072,7 +1068,7 @@
     left: 0;
     width: 264px;
     display: none;
-    box-shadow: 18px 0 50px #0007;
+    box-shadow: var(--shadow);
   }
   .sidebar-open .sidebar {
     display: flex;
@@ -1157,10 +1153,10 @@
   .modal-backdrop {
     padding: 12px;
   }
-  .modal {
+  .modal,
+  .modal[data-size] {
     width: 100%;
-    max-height: calc(100vh - 24px);
-    padding: 18px;
+    height: auto;
   }
   .form-grid {
     grid-template-columns: 1fr;

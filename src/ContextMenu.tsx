@@ -9,6 +9,8 @@ export type MenuEntry =
       disabled?: boolean;
       /** Draws a tick, for choices where one of several is in force. */
       checked?: boolean;
+      /** Deletes something: drawn in red. */
+      danger?: boolean;
     }
   | { heading: string }
   | null;
@@ -96,6 +98,7 @@ export default function ContextMenu({ menu, close }: { menu: MenuState; close: (
           <button
             type="button"
             key={index}
+            className={item.danger ? 'danger' : undefined}
             role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
             aria-checked={item.checked}
             disabled={item.disabled}

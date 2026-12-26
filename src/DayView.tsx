@@ -297,7 +297,11 @@ export default function DayView({
     session
       ? [
           { label: '기록 수정', onSelect: () => ctx.open({ type: 'editSession', session }) },
-          { label: '기록 삭제', onSelect: () => ctx.open({ type: 'deleteSession', session }) },
+          {
+            label: '기록 삭제',
+            danger: true,
+            onSelect: () => ctx.open({ type: 'deleteSession', session }),
+          },
           null,
         ]
       : [];
