@@ -1,10 +1,11 @@
 import {
   useEffect,
   useLayoutEffect,
+  useState,
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { MoreHorizontal } from 'lucide-react';
+import { Coffee, MoreHorizontal } from 'lucide-react';
 import type { Snapshot } from './types';
 import { clock, countdownStep, elapsed, recordDay, secondsInDay, segments } from './utils';
 
@@ -39,6 +40,42 @@ function useZoom() {
     addEventListener('wheel', wheel, { passive: false });
     return () => removeEventListener('wheel', wheel);
   }, []);
+}
+
+/**
+ * Whether the bar is folded to its mark, and how far along the bar the mark is drawn (it moves
+ * in from an end that hangs off the screen). The main process decides, from where the pointer
+ * is, and says so; here only what is drawn changes.
+ */
+function useFold() {
+  const [fold, setFold] = useState<{ shift: number } | null>(null);
+  useEffect(() => api.onFold(setFold), []);
+  return fold;
+}
+/** The bar stays open while the keyboard is in it, and while it has an error to show. */
+function useHold(error: string) {
+  const [keys, setKeys] = useState(false);
+  useEffect(() => {
+    const down = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        setKeys(false);
+      } else if (/^(Tab|Enter| |Arrow.+)$/.test(event.key)) setKeys(true);
+    };
+    const off = () => setKeys(false);
+    addEventListener('keydown', down);
+    addEventListener('pointerdown', off);
+    addEventListener('blur', off);
+    return () => {
+      removeEventListener('keydown', down);
+      removeEventListener('pointerdown', off);
+      removeEventListener('blur', off);
+    };
+  }, []);
+  const on = keys || !!error;
+  useEffect(() => {
+    void api.command('widget:hold', { on });
+  }, [on]);
 }
 
 const EDGES = ['n', 'e', 's', 'w', 'ne', 'se', 'sw', 'nw'] as const;
@@ -88,6 +125,9 @@ function Edges() {
 
 export default function MiniTimer({ data, now, error, command, clearError }: Props) {
   useZoom();
+  useHold(error);
+  const fold = useFold(),
+    folded = !!fold;
   const timer = data.timer;
   const task = data.tasks.find((item) => item.id === timer?.taskId);
   const project = data.projects.find((item) => item.id === task?.projectId);
@@ -126,11 +166,16 @@ export default function MiniTimer({ data, now, error, command, clearError }: Pro
         : '경과 시간';
 
   return (
-    <div className="mini-timer-window">
+    <div
+      className={`mini-timer-window${folded ? ' folded' : ''}`}
+      // Sent in screen units; the page is zoomed by the window's height.
+      style={{ '--shift': `${((fold?.shift || 0) * HEIGHT) / innerHeight}px` } as CSSProperties}
+    >
       <div
         className="mini-timer-bar pc"
         style={{ '--pc': project?.color || 'var(--bar-2)' } as CSSProperties}
         aria-label="미니 타이머"
+        inert={folded}
       >
         <div className="mini-play">
           {timer?.mode === 'pomo' && (
@@ -160,6 +205,20 @@ export default function MiniTimer({ data, now, error, command, clearError }: Pro
               {running ? <path d="M2 1h4v14H2zM10 1h4v14h-4z" /> : <path d="M3 0.5v15l12-7.5z" />}
             </svg>
           </button>
+          {/* What the folded bar shows: what is going on, without a number that moves. */}
+          <span className="mini-mark" aria-hidden="true">
+            {rest ? (
+              <Coffee />
+            ) : !timer ? (
+              <i className="idle" />
+            ) : running ? (
+              <i className="on" />
+            ) : (
+              <svg viewBox="0 0 16 16">
+                <path d="M3 2h3.5v12H3zM9.5 2H13v12H9.5z" />
+              </svg>
+            )}
+          </span>
         </div>
         <button
           className="mini-session"
@@ -230,7 +289,17 @@ export default function MiniTimer({ data, now, error, command, clearError }: Pro
           </button>
         </div>
       </div>
-      <Edges />
+      {folded ? (
+        // The pointer resting on the mark opens the bar; so do a click and a tap. From the
+        // keyboard, the first key that moves around opens it (see useHold).
+        <button
+          className="mini-unfold"
+          aria-label="미니 타이머 펼치기"
+          onClick={() => command('widget:open')}
+        />
+      ) : (
+        <Edges />
+      )}
     </div>
   );
 }

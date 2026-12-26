@@ -19,7 +19,7 @@ const {
 const path = require('node:path');
 const fs = require('node:fs');
 const { randomUUID } = require('node:crypto');
-const { Store } = require('./store.cjs');
+const { Spaces } = require('./spaces.cjs');
 const { Timer } = require('./timer.cjs');
 const { AppleBridge } = require('./apple.cjs');
 const { GoogleCalendar } = require('./google.cjs');
@@ -34,6 +34,7 @@ const {
 } = require('./records.cjs');
 const { createExtras } = require('./extras.cjs');
 const { withDefaults } = require('./prefs.cjs');
+const { createFold, inside } = require('./mini.cjs');
 app.setName('archive');
 // The public app uses a separate data directory from the personal build.
 app.setPath('userData', path.join(app.getPath('appData'), 'archive'));
@@ -49,7 +50,8 @@ const iconFile = path.join(
   process.platform === 'win32' ? 'archive.ico' : 'archive.png',
 );
 const appleOn = () => isMac && !!store.getSetting('preferences', {}).appleEnabled;
-let store,
+let spaces,
+  store,
   timer,
   apple,
   google,
@@ -64,6 +66,9 @@ let store,
 // Started at login: stay in the tray until the user opens the window.
 let startHidden = process.argv.includes('--hidden');
 let pendingRecordImport = null;
+// Spaces that were written to a backup file since the app started, and where: a space can only
+// be deleted once its backup is there.
+const backups = new Map();
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', (_event, argv) => {
@@ -74,7 +79,9 @@ else {
     .whenReady()
     .then(() => {
       fs.mkdirSync(app.getPath('userData'), { recursive: true });
-      store = new Store(path.join(app.getPath('userData'), 'focusdesk.sqlite'));
+      // The records are kept in spaces; `store` is always the one that is open.
+      spaces = new Spaces(app.getPath('userData'));
+      store = spaces.store;
       apple = new AppleBridge(store, app.getAppPath());
       google = new GoogleCalendar(store, {
         userData: app.getPath('userData'),
@@ -233,6 +240,7 @@ function snapshot() {
     google: google.publicState(),
     update: updater.publicState(),
     widgetVisible: !!widget && !widget.isDestroyed() && widget.isVisible(),
+    spaces: { current: spaces.index.current, stats: spaces.stats(), list: spaces.list() },
   };
 }
 // Google Calendar is read every five minutes, and at once after a change made in the app.
@@ -290,6 +298,35 @@ function stopSession() {
   }
   return session;
 }
+/**
+ * Opens another space. A session being timed belongs to the space it was started in, so it is
+ * saved there first, as it is when another task is chosen. Returns whether one was saved.
+ */
+function openSpace(id) {
+  if (id === spaces.index.current) return false;
+  if (!spaces.find(id)) throw new Error('공간을 찾을 수 없어요.');
+  // What Apple's reminders bring in belongs to the space the sync began in.
+  if (apple.busy) throw new Error('미리알림을 맞추는 중이에요. 끝난 뒤에 공간을 바꿔 주세요.');
+  const saved = !!(timer.state && stopSession());
+  extras.clearBreak();
+  pendingRecordImport = null;
+  spaces.open(id);
+  timer.load();
+  // Apple's lists and calendars are tied to a space; one that has none shows none.
+  if (appleOn())
+    apple
+      .sync()
+      .then(broadcast)
+      .catch(() => broadcast());
+  else apple.state = { ...apple.state, events: [], lastSync: null, error: null };
+  return saved;
+}
+/** A name that every file system takes, for the backup a space is written to. */
+const fileName = (name) =>
+  name
+    .replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')
+    .replace(/^[. ]+|[. ]+$/g, '')
+    .slice(0, 40) || 'space';
 function load(win, isWidget = false) {
   const dev = process.env.FOCUSDESK_DEV_URL;
   if (dev) win.loadURL(dev + (isWidget ? '?widget=1' : ''));
@@ -395,7 +432,13 @@ function popupWidgetMenu(template) {
           : `${item.checked ? '✓ ' : ''}${item.label}${item.enabled === false ? ' (안내)' : ''}`,
     );
   lastWidgetMenu = flat(template);
-  if (!testing) Menu.buildFromTemplate(template).popup({ window: widget });
+  if (testing) return;
+  // The pointer leaves the bar for the menu: the bar waits for the menu to close.
+  fold.hold('menu', true);
+  Menu.buildFromTemplate(template).popup({
+    window: widget,
+    callback: () => fold.hold('menu', false),
+  });
 }
 const widgetHint = () =>
   timer.snapshot() ? '고르면 지금 세션을 저장하고 바로 시작해요' : '고르면 바로 시작해요';
@@ -538,6 +581,65 @@ function savedWidgetSize() {
     return widgetSize(saved.width, saved.height);
   return { ...WIDGET };
 }
+/**
+ * Folding. While the pointer is away only the bar's left end is drawn: a mark, 42 wide for every
+ * 40 of height. The window keeps its size and place, so nothing jumps when the bar opens under
+ * the pointer; folded, it lets clicks through to whatever is under its see-through part.
+ */
+const MARK = 42 / 40,
+  // Around the mark the window takes clicks again a little before the pointer arrives.
+  MARK_REACH = 12,
+  LOOK_MS = 50;
+const fold = createFold();
+let looking = null,
+  clickThrough = false,
+  // Tests put the pointer where they need it; until they do, nothing folds under them.
+  testPointer = null;
+const pointer = () => (testing ? testPointer : screen.getCursorScreenPoint());
+const foldingOn = () => withDefaults(store.getSetting('preferences', {})).miniFold;
+/** Where the mark is drawn for a bar: its left end, or the screen's edge if that end hangs off. */
+function markOf(bounds) {
+  const width = Math.round(bounds.height * MARK),
+    area = screen.getDisplayMatching(bounds).bounds;
+  return {
+    x: Math.min(Math.max(bounds.x, area.x), bounds.x + bounds.width - width),
+    y: bounds.y,
+    width,
+    height: bounds.height,
+  };
+}
+/** Tells the mini timer's page what to draw: the bar, or the mark and how far along the bar. */
+function drawFold() {
+  if (!widget || widget.isDestroyed()) return;
+  const bounds = widget.getBounds();
+  widget.webContents.send(
+    'focusdesk:fold',
+    fold.open ? null : { shift: markOf(bounds).x - bounds.x },
+  );
+}
+/** Opens the bar now and keeps it for a moment: it has just appeared, or was asked for. */
+function greetWidget() {
+  fold.greet();
+  drawFold();
+  lookAtPointer();
+}
+function lookAtPointer() {
+  if (!widget || widget.isDestroyed()) return;
+  const point = pointer(),
+    bounds = widget.getBounds(),
+    mark = markOf(bounds);
+  if (widget.isVisible() && fold.look(point, bounds, mark)) drawFold();
+  const through = !fold.open && !fold.folding && !inside(mark, point, MARK_REACH);
+  if (through === clickThrough) return;
+  clickThrough = through;
+  widget.setIgnoreMouseEvents(through);
+}
+function watchPointer() {
+  clearInterval(looking);
+  clickThrough = false;
+  fold.hold('pinned', !foldingOn());
+  looking = setInterval(lookAtPointer, LOOK_MS);
+}
 function saveWidgetBounds() {
   if (!widget || widget.isDestroyed()) return;
   store.setSetting('miniBounds', widget.getBounds());
@@ -545,6 +647,8 @@ function saveWidgetBounds() {
 function setWidgetBounds(bounds, save) {
   if (!widget || widget.isDestroyed()) return;
   widget.setBounds(reachable(bounds));
+  // Folded, the mark is drawn where the bar's left end is now.
+  drawFold();
   keepOnTop();
   if (save) saveWidgetBounds();
 }
@@ -562,6 +666,8 @@ function resizeWidget(edge, from, dx, dy, save) {
     ![from.x, from.y, from.width, from.height, dx, dy].every(Number.isFinite)
   )
     return;
+  // The bar stays open while an edge is dragged, wherever the pointer goes meanwhile.
+  fold.hold('resize', !save);
   let width = from.width,
     height = from.height;
   if (edge.includes('e')) width += dx;
@@ -598,6 +704,7 @@ function resetWidgetSize() {
 function showWidget() {
   if (widget && !widget.isDestroyed()) {
     widget.show();
+    greetWidget();
     keepOnTop();
     broadcast();
     return;
@@ -654,8 +761,12 @@ function showWidget() {
   widget.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   secure(widget);
   load(widget, true);
+  fold.greet();
+  watchPointer();
   widget.once('ready-to-show', () => {
     widget.showInactive();
+    // Open for a moment from when it can be seen; then it folds to its mark.
+    fold.greet();
     keepOnTop();
     broadcast();
   });
@@ -666,6 +777,7 @@ function showWidget() {
     const bounds = widget.getBounds(),
       kept = reachable(bounds);
     if (kept.x !== bounds.x || kept.y !== bounds.y) widget.setPosition(kept.x, kept.y);
+    drawFold();
     saveWidgetBounds();
     keepOnTop();
   });
@@ -675,6 +787,9 @@ function showWidget() {
   widget.on('closed', () => {
     clearInterval(topGuard);
     topGuard = null;
+    clearInterval(looking);
+    looking = null;
+    fold.reset();
     widget = null;
     broadcast();
   });
@@ -902,6 +1017,16 @@ function setupIPC() {
             // Moving on to another task without opening the main window.
             { label: '업무 바꾸기', submenu: [...widgetProjects()] },
             { type: 'separator' },
+            {
+              label: '항상 펼쳐 두기',
+              type: 'checkbox',
+              checked: !foldingOn(),
+              click: () => {
+                store.updatePreferences({ miniFold: !foldingOn() });
+                fold.hold('pinned', !foldingOn());
+                broadcast();
+              },
+            },
             { label: '기본 크기로 되돌리기', click: resetWidgetSize },
             { label: '위젯 숨기기', click: () => widget?.close() },
           ]);
@@ -940,6 +1065,24 @@ function setupIPC() {
         case 'test:widget-menu':
           if (!testing) throw new Error('지원하지 않는 요청이에요.');
           return lastWidgetMenu;
+        // Tests stand in for the pointer: a point on the screen, or nothing for one that cannot
+        // be read. The answer says how the mini timer stands.
+        case 'test:pointer':
+          if (!testing) throw new Error('지원하지 않는 요청이에요.');
+          if ('x' in p || 'clear' in p)
+            testPointer = Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y } : null;
+          return { folded: !fold.open, clickThrough };
+        // The mark was clicked, or reached with the keyboard.
+        case 'widget:open':
+          if (event.sender.id !== widget?.webContents.id) break;
+          if (fold.openNow()) drawFold();
+          lookAtPointer();
+          return null;
+        // The page keeps the bar open while the keyboard is in it or it shows an error.
+        case 'widget:hold':
+          if (event.sender.id !== widget?.webContents.id) break;
+          fold.hold('page', !!p.on);
+          return null;
         case 'main:show':
           showMain();
           break;
@@ -1009,6 +1152,7 @@ function setupIPC() {
           result = store.updatePreferences(p);
           extras.applyPrefs();
           applyAppearance();
+          fold.hold('pinned', !foldingOn());
           if (p.autoUpdate === true && !testing) void updater.check();
           break;
         case 'apple:connect':
@@ -1142,6 +1286,80 @@ function setupIPC() {
         case 'records:cancel':
           pendingRecordImport = null;
           return null;
+        // Spaces are made, opened and removed from the main window only.
+        case 'space:open':
+        case 'space:add':
+        case 'space:rename':
+        case 'space:export':
+        case 'space:import':
+        case 'space:delete':
+        case 'space:stats': {
+          if (event.sender.id !== mainWindow?.webContents.id)
+            throw new Error('메인 앱에서 공간을 바꿔 주세요.');
+          if (command === 'space:open') result = { saved: openSpace(text(p.id, 100)) };
+          else if (command === 'space:add') {
+            // Checked before anything is made: a goal is optional, a wrong one is not.
+            const goal = store.validateGoal(
+              p.goalName ?? '',
+              p.goalDate ?? '',
+              p.goalEndDate ?? '',
+            );
+            const made = spaces.add(p.name);
+            const saved = openSpace(made.id);
+            if (goal.name)
+              store.setSetting('preferences', {
+                ...store.getSetting('preferences', {}),
+                goalName: goal.name,
+                goalDate: goal.date,
+                goalEndDate: goal.endDate,
+              });
+            result = { id: made.id, saved };
+          } else if (command === 'space:rename') result = spaces.rename(text(p.id, 100), p.name);
+          else if (command === 'space:export') {
+            const space = spaces.find(text(p.id, 100));
+            if (!space) throw new Error('공간을 찾을 수 없어요.');
+            const stamp = new Date().toLocaleDateString('sv-SE');
+            const chosen = await dialog.showSaveDialog(mainWindow, {
+              title: '공간 내보내기',
+              defaultPath: path.join(
+                app.getPath('documents'),
+                `archive-${fileName(space.name)}-${stamp}.zip`,
+              ),
+              filters: [{ name: 'archive 공간', extensions: ['zip'] }],
+            });
+            if (chosen.canceled || !chosen.filePath) return null;
+            spaces.exportTo(space.id, chosen.filePath, { version: app.getVersion() });
+            backups.set(space.id, chosen.filePath);
+            return { name: space.name, path: chosen.filePath };
+          } else if (command === 'space:import') {
+            const chosen = await dialog.showOpenDialog(mainWindow, {
+              title: '공간 가져오기',
+              properties: ['openFile'],
+              filters: [{ name: 'archive 공간', extensions: ['zip'] }],
+            });
+            if (chosen.canceled || !chosen.filePaths.length) return null;
+            result = await spaces.importFrom(chosen.filePaths[0]);
+          } else if (command === 'space:delete') {
+            const id = text(p.id, 100),
+              backup = backups.get(id);
+            // The backup comes first, and has to be there still. Only a space with nothing in
+            // it goes without one.
+            if (
+              !spaces.list().find((space) => space.id === id)?.empty &&
+              (!backup || !fs.existsSync(backup))
+            )
+              throw new Error('먼저 이 공간을 ZIP 파일로 내보내 주세요.');
+            // Into the recycle bin, where the system keeps it a while longer.
+            await spaces.remove(id, testing ? undefined : (file) => shell.trashItem(file));
+            backups.delete(id);
+            result = null;
+          } else {
+            const chosen = spaces.setStats(p.ids);
+            broadcast();
+            return spaces.records(chosen);
+          }
+          break;
+        }
         default: {
           const extra = await extras.command(command, p);
           if (!extra) throw new Error('지원하지 않는 요청이에요.');
@@ -1177,7 +1395,7 @@ app.on('before-quit', () => {
   clearInterval(syncHandle);
 });
 app.on('will-quit', () => {
-  store?.close();
+  spaces?.close();
 });
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

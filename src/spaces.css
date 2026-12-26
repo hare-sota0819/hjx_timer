@@ -1,0 +1,172 @@
+/* ---- Spaces: the button that names the open one, their windows, their rows in the settings,
+   and the list that says which ones the statistics count ---- */
+/* The top of the project list: the open space, and under it the goal it is working toward. */
+.side-me {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+.side-me > button {
+  max-width: 100%;
+}
+.space-button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 15px;
+  line-height: 24px;
+  font-weight: 650;
+}
+.space-button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.space-button svg,
+.space-pick svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--text-3);
+}
+
+/* What a window is about to do, said once at its top: the question, then what follows from it. */
+.space-ask {
+  margin: 0 0 4px;
+  font-size: 14px;
+  line-height: 22px;
+  word-break: keep-all;
+}
+.space-ask strong {
+  font-weight: 600;
+}
+.space-lead {
+  margin: 0 0 20px;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--text-2);
+  word-break: keep-all;
+  text-wrap: pretty;
+}
+.space-lead strong {
+  font-weight: 600;
+  color: var(--text);
+}
+.space-backup {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  font-size: 14px;
+  line-height: 20px;
+}
+.space-backup small {
+  display: block;
+  font-size: 13px;
+  color: var(--text-2);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.space-backup button {
+  flex: none;
+}
+
+.space-row em {
+  margin-left: 8px;
+  font-style: normal;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.space-row small {
+  font-variant-numeric: tabular-nums;
+}
+.setting-row > .space-rename {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 4px;
+}
+.space-rename input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  margin-right: 4px;
+  padding: 0 10px;
+  border: 1px solid var(--rule-2);
+  border-radius: 6px;
+  background: var(--field);
+  font-size: 14px;
+  color: var(--text);
+}
+.space-rename input:focus {
+  outline: none;
+  border-color: var(--text);
+}
+.settings-section[data-settings='spaces'] .settings-buttons > span {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.stats-view .page-side {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.space-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 220px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-2);
+}
+.space-pick:hover,
+.space-pick[aria-expanded='true'] {
+  color: var(--text);
+}
+.space-pick span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.space-picker {
+  min-width: 248px;
+  max-width: 320px;
+}
+.space-picker label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 12px 0 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.space-picker label:hover {
+  background: var(--sel);
+}
+.space-picker label span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.space-picker label em {
+  flex: none;
+  font-style: normal;
+  font-size: 12px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+/* Statistics over several spaces: a project's row says which space it is in. */
+.stats-row > span small {
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--text-3);
+}

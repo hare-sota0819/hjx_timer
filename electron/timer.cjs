@@ -16,7 +16,12 @@ class Timer {
     this.onComplete = onComplete;
     this.overtime = overtime;
     this.onOvertime = onOvertime;
-    const saved = store.getSetting('activeTimer');
+    this.load();
+  }
+  // Takes up the session the store holds, as it was left. Also called when the store has become
+  // another space's.
+  load() {
+    const saved = this.store.getSetting('activeTimer');
     this.state = saved || null;
     // Recovery stops at the last persisted heartbeat; never charge offline time.
     if (this.state?.status === 'running') {

@@ -42,6 +42,15 @@ try {
 } catch {
   /* nothing to clear */
 }
+/** Throws every kept draft away: what was typed for one space is not the next one's. */
+export function forgetDrafts() {
+  try {
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith(PREFIX)) localStorage.removeItem(key);
+  } catch {
+    /* nothing to clear */
+  }
+}
 function forget(key: string) {
   try {
     localStorage.removeItem(PREFIX + key);
