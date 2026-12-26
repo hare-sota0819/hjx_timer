@@ -1927,6 +1927,8 @@ test('the mini timer keeps its bar at any size, may hang off the screen, names t
     expect(await zoom()).toBe(1);
     // The height sets how big the bar is drawn: everything in it grows together.
     const start = await bounds();
+    // The drag starts from the size the page sees, which follows the window a moment later.
+    await expect.poll(() => mini.evaluate(() => innerWidth)).toBe(440);
     await resize('se', 0, 20);
     await expect.poll(async () => (await bounds()).height).toBe(60);
     expect(await bounds()).toMatchObject({ x: start.x, y: start.y, width: 440 });
