@@ -137,6 +137,8 @@ export type StudyPreferences = {
   googlePlans: boolean;
   /** Look for a new version now and then, and download it on Windows. */
   autoUpdate: boolean;
+  /** Light or dark, or whichever the computer is set to. */
+  theme: 'system' | 'light' | 'dark';
 };
 export type Preferences = StudyPreferences & {
   username?: string;
@@ -236,7 +238,19 @@ declare global {
   }
 }
 
-export type SettingsPage = 'study' | 'detail' | 'apple' | 'google' | 'records' | 'update';
+export type SettingsPage =
+  | 'screen'
+  | 'study'
+  | 'timer'
+  | 'rest'
+  | 'sound'
+  | 'goal'
+  | 'desktop'
+  | 'records'
+  | 'apple'
+  | 'google'
+  | 'update'
+  | 'about';
 /** The window opened over the workspace, if any. */
 export type DialogState =
   | { type: 'task'; task?: Task; projectId?: string }

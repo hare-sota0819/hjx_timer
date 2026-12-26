@@ -116,7 +116,7 @@ export default function TemplateDialog({
                     <>
                       <button
                         type="button"
-                        className="text-button"
+                        className="text-button confirm"
                         disabled={busy}
                         aria-label={`${template.name} 구성 삭제 확인`}
                         onClick={() => {
@@ -191,7 +191,7 @@ export function DatesDialog({
   const dates = draft.value;
   const chosen = tasks.filter((task) => dates[task.id]?.start || dates[task.id]?.end).length;
   return (
-    <Modal title="날짜 정하기" onClose={close}>
+    <Modal title="날짜 정하기" size="form" onClose={close}>
       <form
         onSubmit={(event) => {
           event.preventDefault();

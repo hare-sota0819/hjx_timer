@@ -1,24 +1,11 @@
 import { useEffect, useState } from 'react';
-import {
-  ArrowDown,
-  ArrowUp,
-  Check,
-  ChevronsRight,
-  Coffee,
-  Flag,
-  ListChecks,
-  ListPlus,
-  ListX,
-  Minus,
-  Plus,
-  X,
-} from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Minus, Plus, X } from 'lucide-react';
 import type { Snapshot, Task } from './types';
 import { goalProgress, shiftDay, studyDay } from './statistics';
 import StepsEditor from './StepsEditor';
 import { dayQueue } from './queue';
 import { UNITS } from './ui';
-import { clock, shortDay, shortDuration } from './utils';
+import { shortDay, shortDuration } from './utils';
 import './features.css';
 
 type Run = <T = unknown>(name: string, payload?: unknown) => Promise<T | undefined>;
@@ -38,11 +25,10 @@ export function PriorityBadge({ task }: { task: Task }) {
   );
 }
 
-/** Under the timer buttons: break status, +5 minutes, and the selected task's own details. */
+/** The selected task's own details: importance, amount, review count, flags and steps. */
 export function TimerExtras({
   data,
   task,
-  now,
   day,
   run,
   seconds,
@@ -51,7 +37,6 @@ export function TimerExtras({
 }: {
   data: Snapshot;
   task: Task;
-  now: number;
   day: string;
   run: Run;
   /** Everything timed on a task so far, the running session included. */
@@ -60,9 +45,7 @@ export function TimerExtras({
   onNext: () => void;
   onToast: (message: string) => void;
 }) {
-  const timer = data.timer,
-    rest = data.rest,
-    pending = data.pendingRest;
+  const timer = data.timer;
   // Steps stay out of sight until a task has some or the user asks for them.
   const [stepsFor, setStepsFor] = useState('');
   // The amount being set up: a total and what it counts.
@@ -97,59 +80,33 @@ export function TimerExtras({
       : 0;
   return (
     <div className="timer-extras">
-      {rest && (
-        <div className="rest-banner" role="status">
-          <Coffee size={14} />
-          <span>
-            {rest.long ? '긴 휴식' : '휴식'}{' '}
-            <b>{clock(Math.max(0, rest.remainingSeconds - (now - rest.serverNow) / 1000))}</b>
-          </span>
-          <button onClick={() => void run('break:skip')}>건너뛰기</button>
-        </div>
-      )}
-      {!rest && pending && (
-        <div className="rest-banner" role="status">
-          <Coffee size={14} />
-          <span>
-            {pending.long ? '긴 휴식' : '휴식'} {Math.round(pending.seconds / 60)}분
-          </span>
-          <button onClick={() => void run('break:start')}>시작</button>
-          <button aria-label="휴식 건너뛰기" onClick={() => void run('break:skip')}>
-            <X size={12} />
-          </button>
-        </div>
-      )}
-      {timer?.taskId === task.id && timer.mode === 'pomo' && (
-        <button className="wide-secondary" onClick={() => void run('timer:extend', { minutes: 5 })}>
-          <Plus size={13} />
-          5분 연장
-        </button>
-      )}
       <div className="task-progress" aria-label="업무 진행">
-        <div className="priority-toggle" role="group" aria-label="중요도">
+        <div className="priority-row">
           <span>중요도</span>
-          {PRIORITIES.map((item) => (
-            <button
-              key={item.value}
-              aria-pressed={task.priority === item.value}
-              onClick={() => extras({ priority: item.value })}
-            >
-              {item.label}
-            </button>
-          ))}
+          <div className="segmented" role="group" aria-label="중요도">
+            {PRIORITIES.map((item) => (
+              <button
+                key={item.value}
+                aria-pressed={task.priority === item.value}
+                onClick={() => extras({ priority: item.value })}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
         </div>
         {/* With steps the steps say how far along the task is, so the amount gives way. */}
         {study && task.steps.length === 0 && (
           <div className="stepper">
             <span>분량</span>
-            {task.progressTotal > 0 ? (
+            {amount ? null : task.progressTotal > 0 ? (
               <>
                 <button
                   aria-label="분량 하나 줄이기"
                   disabled={task.progressDone <= 0}
                   onClick={() => extras({ progressStep: -1 })}
                 >
-                  <Minus size={11} />
+                  <Minus size={14} />
                 </button>
                 <b>{task.progressDone}</b>
                 <i>/</i>
@@ -169,24 +126,22 @@ export function TimerExtras({
                   disabled={task.progressDone >= task.progressTotal}
                   onClick={() => extras({ progressStep: 1 })}
                 >
-                  <Plus size={11} />
+                  <Plus size={14} />
                 </button>
               </>
             ) : (
-              !amount && (
-                <button
-                  className="amount-total"
-                  aria-label="분량 정하기"
-                  title="문제 수나 쪽수처럼 셀 수 있는 양을 정해 두고 어디까지 했는지 세요"
-                  onClick={() => setAmount({ total: '', unit: task.progressUnit })}
-                >
-                  + 문제·쪽 수
-                </button>
-              )
+              <button
+                className="amount-total"
+                aria-label="분량 정하기"
+                title="문제 수나 쪽수처럼 셀 수 있는 양을 정해 두고 어디까지 했는지 세요"
+                onClick={() => setAmount({ total: '', unit: task.progressUnit })}
+              >
+                + 문제·쪽 수
+              </button>
             )}
             {amount && (
               <span
-                className="amount-setup"
+                className="amount-setup field"
                 onBlur={(event) => {
                   // Moving between the number and its unit is still setting it up.
                   if (!event.currentTarget.contains(event.relatedTarget as Node | null))
@@ -237,21 +192,20 @@ export function TimerExtras({
               disabled={task.reviewCount <= 0}
               onClick={() => extras({ reviewStep: -1 })}
             >
-              <Minus size={11} />
+              <Minus size={14} />
             </button>
             <b>{task.reviewCount}</b>
             <button aria-label="회독 하나 늘리기" onClick={() => extras({ reviewStep: 1 })}>
-              <Plus size={11} />
+              <Plus size={14} />
             </button>
           </div>
         )}
-        <div>
+        <div className="task-actions">
           <button
             className="chip"
             aria-pressed={task.stuck}
             onClick={() => extras({ stuck: !task.stuck })}
           >
-            <Flag size={11} />
             막힘
           </button>
           <button
@@ -263,18 +217,15 @@ export function TimerExtras({
               if (!queued) onToast('오늘 큐에 담았어요.');
             }}
           >
-            {queued ? <ListX size={11} /> : <ListPlus size={11} />}
             {queued ? '큐에서 빼기' : '오늘 큐에'}
           </button>
           {next && (
             <button className="chip" title={`오늘 큐 다음 업무 · ${next.title}`} onClick={onNext}>
-              <ChevronsRight size={11} />
               다음 업무 시작
             </button>
           )}
           {!showSteps && (
             <button className="chip" onClick={() => setStepsFor(task.id)}>
-              <ListChecks size={11} />
               단계 나누기
             </button>
           )}
@@ -295,7 +246,7 @@ export function TimerExtras({
             </div>
             {/* Which step the next session counts toward; choosing one is optional. */}
             {stepChoices.length > 0 && (
-              <label className="step-choice">
+              <label className="field step-choice">
                 <span>지금 할 단계</span>
                 <select
                   aria-label="지금 할 단계"
@@ -410,7 +361,6 @@ export function DayPlan({
             {must.length > 0 && mustDone === must.length && <em>꼭 할 일 끝</em>}
             {day === today && next && !data.timer && (
               <button className="text-button" onClick={() => void start()}>
-                <ChevronsRight size={13} />
                 다음 업무 시작
               </button>
             )}
@@ -487,7 +437,7 @@ export function DayPlan({
             ))
           ) : (
             <p className="quiet-empty">
-              업무를 고르고 타이머 아래 ‘오늘 큐에’를 누르면 여기에 순서대로 쌓여요.
+              업무를 고르고 ‘오늘 큐에’를 누르면 여기에 순서대로 쌓여요.
             </p>
           )}
         </div>

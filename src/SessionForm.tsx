@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { Clock3, LoaderCircle } from 'lucide-react';
+import { LoaderCircle } from 'lucide-react';
 import type { Session, Snapshot } from './types';
 import { dayKey, duration, errors, recordDay } from './utils';
 
@@ -138,7 +138,7 @@ export default function SessionForm({
             ))}
         </select>
       </label>
-      <div className="form-grid session-time-fields">
+      <div className="form-grid">
         <label className="field">
           <span>시작 일시</span>
           <input
@@ -170,11 +170,8 @@ export default function SessionForm({
           />
         </label>
       </div>
-      <div className="manual-session-duration" aria-live="polite">
-        <span>
-          <Clock3 size={15} />
-          집중 시간
-        </span>
+      <div className="field manual-session-duration" aria-live="polite">
+        <span>집중 시간</span>
         <strong>
           {validDates && endedAt > startedAt ? duration((endedAt - startedAt) / 1000) : '—'}
         </strong>

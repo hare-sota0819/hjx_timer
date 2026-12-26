@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { CalendarDays, LoaderCircle } from 'lucide-react';
+import { LoaderCircle } from 'lucide-react';
 import type { Snapshot } from './types';
 import { dayKey, duration, errors, fromDay, recordDay } from './utils';
 
@@ -124,45 +124,32 @@ export default function PlanForm({
             onChange={(event) => setStart(event.target.value)}
           />
         </label>
+        <label className="field">
+          <span>길이</span>
+          <select
+            aria-label="계획 길이"
+            value={minutes}
+            disabled={busy}
+            onChange={(event) => setMinutes(Number(event.target.value))}
+          >
+            {LENGTHS.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="field manual-session-duration" aria-live="polite">
+          <span>계획한 시간</span>
+          <strong>
+            {Number.isFinite(startAt)
+              ? `${timeText(startAt)} – ${timeText(endAt)} · ${duration(minutes * 60)}`
+              : '—'}
+          </strong>
+        </div>
       </div>
-      <label className="field">
-        <span>길이</span>
-        <select
-          aria-label="계획 길이"
-          value={minutes}
-          disabled={busy}
-          onChange={(event) => setMinutes(Number(event.target.value))}
-        >
-          {LENGTHS.map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="manual-session-duration" aria-live="polite">
-        <span>
-          <CalendarDays size={15} />
-          계획한 시간
-        </span>
-        <strong>
-          {Number.isFinite(startAt)
-            ? `${timeText(startAt)} – ${timeText(endAt)} · ${duration(minutes * 60)}`
-            : '—'}
-        </strong>
-      </div>
-      <p className="form-hint">
-        계획은 타임라인의 ‘계획한 시간’ 칸에 표시되고, 시작 시각에 알려 드려요. 집중 기록에는
-        들어가지 않아요.
-      </p>
-      {!open.length && <p className="field-error">진행 중인 업무를 먼저 추가해 주세요.</p>}
-      {error && (
-        <p className="field-error" role="alert">
-          {error}
-        </p>
-      )}
       {googleOn && (
-        <label className="completed-visibility plan-google">
+        <label className="completed-visibility">
           <input
             type="checkbox"
             aria-label="Google 캘린더에도 넣기"
@@ -172,6 +159,16 @@ export default function PlanForm({
           />
           Google 캘린더에도 넣기
         </label>
+      )}
+      <p className="form-hint">
+        계획은 하루 시간표에 옅은 색으로 표시되고, 시작 시각에 알려 드려요. 집중 기록에는 들어가지
+        않아요.
+      </p>
+      {!open.length && <p className="field-error">진행 중인 업무를 먼저 추가해 주세요.</p>}
+      {error && (
+        <p className="field-error" role="alert">
+          {error}
+        </p>
       )}
       <div className="modal-actions">
         <button type="button" className="secondary" disabled={busy} onClick={close}>

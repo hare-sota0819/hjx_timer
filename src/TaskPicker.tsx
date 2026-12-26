@@ -1,5 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { Check, ChevronLeft, ChevronRight, Folder, Plus } from 'lucide-react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+} from 'react';
+import { Check, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import type { Project, Task } from './types';
 import type { Ctx } from './ctx';
 import { arrangeProjects, arrangeTasks } from './order';
@@ -12,6 +19,8 @@ import { completionDay, dayKey, notStarted, shortDay } from './utils';
 export type PickerState = { anchor: HTMLElement | null; projectId?: string };
 /** Marks the controls that open the list, so pressing one again closes it instead of reopening. */
 export const SWITCH = 'data-switch';
+
+const pc = (project: Project) => ({ '--pc': project.color || '#8a8a88' }) as CSSProperties;
 
 type Row =
   | { kind: 'back' }
@@ -136,7 +145,7 @@ export default function TaskPicker({
     const place = () => {
       const edge = 8,
         shown = anchor?.isConnected && anchor.offsetParent ? anchor : null,
-        frame = shown?.closest<HTMLElement>('.timer-panel, .timer-placeholder');
+        frame = shown?.closest<HTMLElement>('.task-panel, .task-fold');
       const rect = shown?.getBoundingClientRect(),
         outer = frame?.getBoundingClientRect(),
         pad = frame ? parseFloat(getComputedStyle(frame).paddingLeft) || 0 : 0;
@@ -147,7 +156,10 @@ export default function TaskPicker({
         top = rect ? rect.bottom + 4 : 60;
       panel.style.width = `${width}px`;
       // The list scrolls inside whatever room there is below, so it never jumps above its control.
-      panel.style.maxHeight = `${Math.max(168, Math.min(440, innerHeight - edge - top))}px`;
+      // Only the timer along the bottom has none there: its list opens upwards.
+      const below = innerHeight - edge - top,
+        room = rect && below < 168 ? Math.max(below, rect.top - 60) : below;
+      panel.style.maxHeight = `${Math.max(168, Math.min(440, room))}px`;
       const at = placeInWindow(
         { width, height: panel.offsetHeight },
         rect && outer
@@ -248,7 +260,7 @@ export default function TaskPicker({
         <div className="picker-heading">
           {opened ? (
             <>
-              <Folder size={13} style={{ color: opened.color }} />
+              <i className="pc picker-dot" style={pc(opened)} />
               <b className="row-title">{nameOf(opened)}</b>
               <span className="push">
                 남은 업무 {tasksOf(opened).filter((task) => !task.completed).length}개
@@ -281,7 +293,7 @@ export default function TaskPicker({
               {...option(index)}
             >
               <i>
-                <Folder size={13} style={{ color: row.project.color }} />
+                <b className="pc picker-dot" style={pc(row.project)} />
               </i>
               <span className="row-title">{nameOf(row.project)}</span>
               {current && tasksOf(row.project).some((task) => task.id === current.taskId) && (
@@ -306,7 +318,7 @@ export default function TaskPicker({
             >
               <i>
                 {words ? (
-                  <b className="picker-dot" style={{ background: row.project.color }} />
+                  <b className="pc picker-dot" style={pc(row.project)} />
                 ) : row.task.id === selectedId ? (
                   <Check size={12} />
                 ) : null}

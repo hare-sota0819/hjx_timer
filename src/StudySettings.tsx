@@ -1,14 +1,6 @@
-import { useState } from 'react';
-import {
-  Coffee,
-  Keyboard,
-  ListOrdered,
-  SlidersHorizontal,
-  Target,
-  Timer,
-  Volume2,
-} from 'lucide-react';
-import type { Snapshot, StudyPreferences } from './types';
+import { useState, type ReactNode } from 'react';
+import type { SettingsPage, Snapshot, StudyPreferences } from './types';
+import { isMac } from './platform';
 import { errors } from './utils';
 import { playSound } from './sound';
 import './features.css';
@@ -81,8 +73,41 @@ export function modeDefaults(mode: 'study' | 'work'): Patch {
     ? { useMode: 'work', taskSort: 'due', queueSort: 'priority' }
     : { useMode: 'study', taskSort: 'recent', queueSort: 'added' };
 }
+const THEMES: [StudyPreferences['theme'], string][] = [
+  ['system', '시스템 설정'],
+  ['light', '밝게'],
+  ['dark', '어둡게'],
+];
 const GOAL_UNITS = { none: '', time: '분', sessions: '세션', tasks: '개' };
 
+/** One part of the settings: its name, how it stands in a word, and its rows. */
+export function Section({
+  page,
+  title,
+  label,
+  status,
+  tone,
+  className = '',
+  children,
+}: {
+  page: SettingsPage;
+  title: string;
+  label?: string;
+  status?: string;
+  tone?: 'ok' | 'bad';
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className={`settings-section ${className}`} data-settings={page} aria-label={label}>
+      <div className="settings-title">
+        <h3>{title}</h3>
+        {status && <span className={`status-pill ${tone || ''}`}>{status}</span>}
+      </div>
+      {children}
+    </section>
+  );
+}
 export function Toggle({
   label,
   hint,
@@ -95,7 +120,7 @@ export function Toggle({
   onChange: (value: boolean) => void;
 }) {
   return (
-    <label className="study-toggle">
+    <label className="setting-row study-toggle">
       <span>
         {label}
         {hint && <small>{hint}</small>}
@@ -108,23 +133,31 @@ export function Toggle({
     </label>
   );
 }
-function Choice<T extends string | number>({
+export function Choice<T extends string | number>({
   label,
+  hint,
   value,
   options,
+  disabled,
   onChange,
 }: {
   label: string;
+  hint?: string;
   value: T;
   options: [T, string][];
+  disabled?: boolean;
   onChange: (value: T) => void;
 }) {
   return (
-    <label className="study-field">
-      <span>{label}</span>
+    <label className="setting-row study-field">
+      <span>
+        {label}
+        {hint && <small>{hint}</small>}
+      </span>
       <select
         aria-label={label}
         value={String(value)}
+        disabled={disabled}
         onChange={(event) =>
           onChange(options.find(([option]) => String(option) === event.target.value)![0])
         }
@@ -141,6 +174,7 @@ function Choice<T extends string | number>({
 // Typing is local; the value is saved when the field loses focus and is inside the allowed range.
 function NumberSetting({
   label,
+  hint,
   value,
   min,
   max,
@@ -148,6 +182,7 @@ function NumberSetting({
   onCommit,
 }: {
   label: string;
+  hint?: string;
   value: number;
   min: number;
   max: number;
@@ -162,8 +197,11 @@ function NumberSetting({
     } else setText(String(value));
   };
   return (
-    <label className="study-field">
-      <span>{label}</span>
+    <label className="setting-row study-field">
+      <span>
+        {label}
+        {hint && <small>{hint}</small>}
+      </span>
       <div className="study-number">
         <input
           aria-label={label}
@@ -200,10 +238,12 @@ export default function StudySettings({
     min: number,
     max: number,
     unit: string,
+    hint?: string,
   ) => (
     <NumberSetting
       key={`${key}:${settings[key]}`}
       label={label}
+      hint={hint}
       value={settings[key] as number}
       min={min}
       max={max}
@@ -211,51 +251,74 @@ export default function StudySettings({
       onCommit={(value) => update({ [key]: value })}
     />
   );
+  const keys = (shortcut: string) => shortcut.replace('CommandOrControl', 'Ctrl');
   return (
-    <section
-      className="settings-section study-settings"
-      aria-label={work ? '작업 방식' : '공부 방식'}
-    >
-      <div className="study-mode" role="group" aria-label="사용 방식">
-        <span>
-          사용 방식
-          <small>
-            {work ? '업무: 마감과 중요도 순으로 정리해요.' : '공부: 분량과 회독을 함께 기록해요.'}
-          </small>
-        </span>
-        <button type="button" aria-pressed={!work} onClick={() => update(modeDefaults('study'))}>
-          공부
-        </button>
-        <button type="button" aria-pressed={work} onClick={() => update(modeDefaults('work'))}>
-          업무
-        </button>
-      </div>
-      <div className="study-heading">
-        <SlidersHorizontal size={16} />
-        <div>
-          <h3>{work ? '작업 방식' : '공부 방식'}</h3>
-          <p>하나를 고르면 아래 옵션이 한 번에 맞춰져요. 고른 뒤에도 하나씩 바꿀 수 있어요.</p>
+    <>
+      <Section page="screen" title="화면" label="화면">
+        <div className="setting-row">
+          <span>
+            테마
+            <small>시스템 설정을 고르면 컴퓨터의 밝은 모드와 어두운 모드를 따라가요.</small>
+          </span>
+          <div className="segmented" role="group" aria-label="테마">
+            {THEMES.map(([value, name]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={settings.theme === value}
+                onClick={() => update({ theme: value })}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
-      <div className="study-presets" role="group" aria-label="방식 프리셋">
-        {PRESETS.map((preset) => (
-          <button
-            key={preset.id}
-            type="button"
-            aria-pressed={settings.studyStyle === preset.id}
-            onClick={() => update({ ...preset.values, studyStyle: preset.id })}
-          >
-            <strong>{preset.name}</strong>
-            <span>{preset.description}</span>
-          </button>
-        ))}
-      </div>
+      </Section>
 
-      <h4>
-        <Timer size={13} />
-        타이머
-      </h4>
-      <div className="study-grid">
+      <Section
+        page="study"
+        title={work ? '작업 방식' : '공부 방식'}
+        label={work ? '작업 방식' : '공부 방식'}
+      >
+        <div className="setting-row">
+          <span>
+            사용 방식
+            <small>
+              {work ? '업무: 마감과 중요도 순으로 정리해요.' : '공부: 분량과 회독을 함께 기록해요.'}
+            </small>
+          </span>
+          <div className="segmented" role="group" aria-label="사용 방식">
+            <button
+              type="button"
+              aria-pressed={!work}
+              onClick={() => update(modeDefaults('study'))}
+            >
+              공부
+            </button>
+            <button type="button" aria-pressed={work} onClick={() => update(modeDefaults('work'))}>
+              업무
+            </button>
+          </div>
+        </div>
+        <p className="settings-description">
+          하나를 고르면 아래 옵션이 한 번에 맞춰져요. 고른 뒤에도 하나씩 바꿀 수 있어요.
+        </p>
+        <div className="study-presets" role="group" aria-label="방식 프리셋">
+          {PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              aria-pressed={settings.studyStyle === preset.id}
+              onClick={() => update({ ...preset.values, studyStyle: preset.id })}
+            >
+              <strong>{preset.name}</strong>
+              <span>{preset.description}</span>
+            </button>
+          ))}
+        </div>
+      </Section>
+
+      <Section page="timer" title="타이머">
         <Choice
           label="기본 측정 방식"
           value={settings.defaultMode}
@@ -277,19 +340,15 @@ export default function StudySettings({
           ]}
           onChange={(value) => update({ clockDisplay: value })}
         />
-      </div>
-      <Toggle
-        label="뽀모도로가 끝나도 계속 측정"
-        hint="목표 시간에 알림만 보내고, 직접 종료할 때까지 이어서 재요."
-        checked={settings.overtime}
-        onChange={(value) => update({ overtime: value })}
-      />
+        <Toggle
+          label="뽀모도로가 끝나도 계속 측정"
+          hint="목표 시간에 알림만 보내고, 직접 종료할 때까지 이어서 재요."
+          checked={settings.overtime}
+          onChange={(value) => update({ overtime: value })}
+        />
+      </Section>
 
-      <h4>
-        <Coffee size={13} />
-        휴식
-      </h4>
-      <div className="study-grid">
+      <Section page="rest" title="휴식">
         <Choice
           label="휴식 방식"
           value={settings.breakMode}
@@ -309,27 +368,23 @@ export default function StudySettings({
         )}
         {settings.breakMode === 'ratio' &&
           number('breakRatio', '집중 몇 분에 1분 휴식', 2, 10, '분')}
-      </div>
-      {settings.breakMode !== 'off' && (
-        <>
-          <Toggle
-            label="세션이 끝나면 휴식 자동 시작"
-            checked={settings.autoStartBreak}
-            onChange={(value) => update({ autoStartBreak: value })}
-          />
-          <Toggle
-            label="휴식이 끝나면 같은 업무 자동 재개"
-            checked={settings.autoStartNext}
-            onChange={(value) => update({ autoStartNext: value })}
-          />
-        </>
-      )}
+        {settings.breakMode !== 'off' && (
+          <>
+            <Toggle
+              label="세션이 끝나면 휴식 자동 시작"
+              checked={settings.autoStartBreak}
+              onChange={(value) => update({ autoStartBreak: value })}
+            />
+            <Toggle
+              label="휴식이 끝나면 같은 업무 자동 재개"
+              checked={settings.autoStartNext}
+              onChange={(value) => update({ autoStartNext: value })}
+            />
+          </>
+        )}
+      </Section>
 
-      <h4>
-        <Volume2 size={13} />
-        알림음
-      </h4>
-      <div className="study-grid">
+      <Section page="sound" title="알림음 · 기록">
         <Choice
           label="소리"
           value={settings.sound}
@@ -346,7 +401,7 @@ export default function StudySettings({
           }}
         />
         {settings.sound !== 'system' && settings.sound !== 'none' && (
-          <label className="study-field">
+          <label className="setting-row study-field">
             <span>음량</span>
             <input
               aria-label="음량"
@@ -363,16 +418,17 @@ export default function StudySettings({
             />
           </label>
         )}
-      </div>
-
-      <h4>
-        <ListOrdered size={13} />
-        기록
-      </h4>
-      <div className="study-grid">
-        {number('idleMinutes', '자리 비움 자동 일시정지 (0은 끔)', 0, 60, '분')}
+        {number(
+          'idleMinutes',
+          '자리 비움 자동 일시정지 (0은 끔)',
+          0,
+          60,
+          '분',
+          '키보드와 마우스 입력이 없을 때 멈추고 그 시간을 기록에서 빼요. 책으로 공부할 때는 꺼 두세요.',
+        )}
         <Choice
           label="하루 시작 시각"
+          hint="하루 시작 시각 전의 기록은 전날로 집계돼요."
           value={settings.dayStartHour}
           options={Array.from(
             { length: 13 },
@@ -380,17 +436,13 @@ export default function StudySettings({
           )}
           onChange={(value) => update({ dayStartHour: value })}
         />
-      </div>
-      <p className="form-hint">
-        자리 비움은 키보드와 마우스 입력이 없을 때 멈추고 그 시간을 기록에서 빼요. 책으로 공부할
-        때는 꺼 두세요. 하루 시작 시각 전의 기록은 전날로 집계돼요.
-      </p>
+        <p className="settings-description">
+          {isMac ? 'Mac이 잠들면' : 'PC가 절전 모드에 들어가면'} 측정은 자동 일시정지돼요. 앱 재시작
+          시 마지막 기록 지점에서 복구돼요.
+        </p>
+      </Section>
 
-      <h4>
-        <Target size={13} />
-        하루 목표
-      </h4>
-      <div className="study-grid">
+      <Section page="goal" title="하루 목표">
         <Choice
           label="목표 기준"
           value={settings.dailyGoalType}
@@ -420,45 +472,53 @@ export default function StudySettings({
             )}
           </>
         )}
-      </div>
-      <Toggle
-        label="못 끝낸 큐 업무를 다음 날로 넘기기"
-        hint="‘여유되면’ 업무는 넘기지 않아요. 끄면 그날 큐는 그날로 끝나요."
-        checked={settings.queueCarryOver}
-        onChange={(value) => update({ queueCarryOver: value })}
-      />
+        <Toggle
+          label="못 끝낸 큐 업무를 다음 날로 넘기기"
+          hint="‘여유되면’ 업무는 넘기지 않아요. 끄면 그날 큐는 그날로 끝나요."
+          checked={settings.queueCarryOver}
+          onChange={(value) => update({ queueCarryOver: value })}
+        />
+      </Section>
 
-      <h4>
-        <Keyboard size={13} />
-        데스크톱
-      </h4>
-      <Toggle
-        label="전역 단축키"
-        hint={`일시정지·계속 ${data.shortcuts.toggle.replace('CommandOrControl', 'Ctrl')} · 종료 ${data.shortcuts.stop.replace('CommandOrControl', 'Ctrl')} · 미니 타이머 ${data.shortcuts.widget.replace('CommandOrControl', 'Ctrl')}`}
-        checked={settings.shortcuts}
-        onChange={(value) => update({ shortcuts: value })}
-      />
-      <Toggle
-        label="로그인할 때 자동 실행"
-        hint="창 없이 트레이에서 시작해요."
-        checked={settings.openAtLogin}
-        onChange={(value) => update({ openAtLogin: value })}
-      />
-      <div className="study-toggle">
-        <span>
-          미니 타이머 크기
-          <small>
-            가장자리나 모서리를 끌거나 Ctrl을 누른 채 휠을 돌리면 모양은 그대로 크기만 바뀌어요.
-          </small>
-        </span>
-        <button
-          type="button"
-          className="text-button"
-          onClick={() => void api.command('widget:reset-size')}
-        >
-          기본 크기로 되돌리기
-        </button>
-      </div>
-    </section>
+      <Section page="desktop" title="데스크톱">
+        <Toggle
+          label="데스크톱 알림"
+          hint="집중 완료 · 오늘 마감 · 지난 마감"
+          checked={settings.notifications}
+          onChange={(value) =>
+            void api
+              .command('settings:update', { notifications: value })
+              .catch((error) => onError(errors(error)))
+          }
+        />
+        <Toggle
+          label="전역 단축키"
+          hint={`일시정지·계속 ${keys(data.shortcuts.toggle)} · 종료 ${keys(data.shortcuts.stop)} · 미니 타이머 ${keys(data.shortcuts.widget)}`}
+          checked={settings.shortcuts}
+          onChange={(value) => update({ shortcuts: value })}
+        />
+        <Toggle
+          label="로그인할 때 자동 실행"
+          hint="창 없이 트레이에서 시작해요."
+          checked={settings.openAtLogin}
+          onChange={(value) => update({ openAtLogin: value })}
+        />
+        <div className="setting-row">
+          <span>
+            미니 타이머 크기
+            <small>
+              가장자리나 모서리를 끌거나 Ctrl을 누른 채 휠을 돌리면 모양은 그대로 크기만 바뀌어요.
+            </small>
+          </span>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => void api.command('widget:reset-size')}
+          >
+            기본 크기로 되돌리기
+          </button>
+        </div>
+      </Section>
+    </>
   );
 }
