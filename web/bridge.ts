@@ -161,6 +161,8 @@ export function createBridge({ demo = false } = {}): { api: API; storage: Promis
       onState: state.on,
       onSound: sound.on,
       onNotice: notice.on,
+      // The floating mini timer is the desktop's; nothing ever folds here.
+      onFold: () => () => undefined,
     },
   };
 }

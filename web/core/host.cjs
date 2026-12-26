@@ -49,6 +49,37 @@ function createHost({
   if (seed && !store.getSetting('onboarded') && !store.projects().length) seed(store);
 
   const preferences = () => withDefaults(store.getSetting('preferences', {}));
+  // The web app keeps one space for now. It is described the way electron/spaces.cjs describes
+  // the open one, so the interface reads the same numbers.
+  const SPACE = 'main';
+  function space() {
+    const row = (sql, ...values) => store.db.prepare(sql).get(...values);
+    const records = row(
+        'SELECT COUNT(*) AS count, COALESCE(SUM(seconds),0) AS seconds, MIN(startedAt) AS firstAt, MAX(endedAt) AS lastAt FROM sessions',
+      ),
+      saved = store.getSetting('preferences', {});
+    return {
+      id: SPACE,
+      name: '기본 공간',
+      createdAt: 0,
+      current: true,
+      projects: row(
+        'SELECT COUNT(*) AS count FROM projects WHERE archived=0 AND id<>?',
+        store.getSetting('reminderProjectId') || '',
+      ).count,
+      tasks: row('SELECT COUNT(*) AS count FROM tasks WHERE archived=0').count,
+      sessions: records.count,
+      seconds: records.seconds,
+      firstAt: records.firstAt ?? null,
+      lastAt: records.lastAt ?? null,
+      goalName: saved.goalName || '',
+      goalDate: saved.goalDate || '',
+      goalEndDate: saved.goalEndDate || '',
+      empty: !row(
+        'SELECT (SELECT COUNT(*) FROM projects)+(SELECT COUNT(*) FROM tasks)+(SELECT COUNT(*) FROM sessions) AS count',
+      ).count,
+    };
+  }
   function snapshot() {
     const base = store.snapshot();
     return {
@@ -89,6 +120,7 @@ function createHost({
         checkedAt: 0,
       },
       widgetVisible: false,
+      spaces: { current: SPACE, stats: [SPACE], list: [space()] },
     };
   }
   const broadcast = () => {

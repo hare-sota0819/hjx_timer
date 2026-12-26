@@ -783,9 +783,17 @@ export default function App() {
           if (!space.current) enterSpace(space);
         },
       })),
-      null,
-      { label: '새 공간…', onSelect: () => ctx.open({ type: 'space' }) },
-      { label: '공간 관리…', onSelect: () => ctx.open({ type: 'settings', page: 'spaces' }) },
+      // In a browser there is one space for now.
+      ...(isWeb
+        ? []
+        : [
+            null,
+            { label: '새 공간…', onSelect: () => ctx.open({ type: 'space' }) },
+            {
+              label: '공간 관리…',
+              onSelect: () => ctx.open({ type: 'settings', page: 'spaces' }),
+            },
+          ]),
       null,
       { heading: `@${data.settings.username || 'archive'}` },
       { label: '사용자 명 수정', onSelect: () => ctx.open({ type: 'profile' }) },
