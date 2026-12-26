@@ -57,13 +57,13 @@ test('an install from before spaces becomes the first space, untouched and in it
   const spaces = new Spaces(dir);
   assert.deepEqual(
     spaces.list().map((space) => [space.id, space.name, space.current]),
-    [['main', '기본 공간', true]],
+    [['main', '내 워크스페이스', true]],
   );
   assert.deepEqual(
     { ...spaces.list()[0], createdAt: 0 },
     {
       id: 'main',
-      name: '기본 공간',
+      name: '내 워크스페이스',
       createdAt: 0,
       current: true,
       projects: 1,
@@ -86,6 +86,58 @@ test('an install from before spaces becomes the first space, untouched and in it
   );
   // What a version from before spaces would read is all still there.
   assert.deepEqual(rows(path.join(dir, 'focusdesk.sqlite')), before);
+});
+
+test('the first one still named as 0.17.0 named it takes the name used now; a name someone chose stays', () => {
+  const stockName = '기본 공간';
+  // As 0.17.0 left it: the list and the file both carry that version's stock name.
+  const { dir } = install();
+  const index = path.join(dir, 'spaces.json');
+  const entry = (id, name, file) => ({ id, name, file, createdAt: 5 });
+  const mark = (file, value) => {
+    const store = new Store(path.join(dir, file));
+    store.setSetting('space', value);
+    store.close();
+  };
+  fs.mkdirSync(path.join(dir, 'spaces'));
+  new Store(path.join(dir, 'spaces', 'other.sqlite')).close();
+  mark('focusdesk.sqlite', { id: 'main', name: stockName, createdAt: 5 });
+  fs.writeFileSync(
+    index,
+    JSON.stringify({
+      version: 1,
+      current: 'main',
+      stats: [],
+      spaces: [
+        entry('main', stockName, 'focusdesk.sqlite'),
+        entry('other', stockName + ' (2)', 'spaces/other.sqlite'),
+      ],
+    }),
+  );
+  let spaces = new Spaces(dir);
+  assert.deepEqual(
+    spaces.list().map((space) => [space.id, space.name]),
+    [
+      ['main', '내 워크스페이스'],
+      ['other', stockName + ' (2)'],
+    ],
+  );
+  assert.equal(spaces.store.getSetting('space').name, '내 워크스페이스');
+  assert.equal(spaces.store.projects()[0].name, '공학수학');
+  spaces.close();
+  assert.equal(JSON.parse(fs.readFileSync(index, 'utf8')).spaces[0].name, '내 워크스페이스');
+
+  // The list is lost while the file still says the old stock name.
+  mark('focusdesk.sqlite', { id: 'main', name: stockName, createdAt: 5 });
+  fs.rmSync(index);
+  spaces = new Spaces(dir);
+  assert.equal(spaces.find('main').name, '내 워크스페이스');
+  // A name somebody gave is theirs, whatever it is.
+  spaces.rename('main', '1학년 2학기');
+  spaces.close();
+  spaces = new Spaces(dir);
+  assert.equal(spaces.find('main').name, '1학년 2학기');
+  spaces.close();
 });
 
 test('a new space starts empty; the settings go along and the goal and records stay behind', () => {
@@ -128,7 +180,7 @@ test('a new space starts empty; the settings go along and the goal and records s
   assert.deepEqual(
     spaces.list().map((space) => [space.name, space.current, space.projects, space.goalName]),
     [
-      ['기본 공간', true, 1, '기말고사'],
+      ['내 워크스페이스', true, 1, '기말고사'],
       ['겨울방학', false, 1, '토익'],
     ],
   );
@@ -138,7 +190,7 @@ test('a new space starts empty; the settings go along and the goal and records s
   assert.deepEqual(
     again.list().map((space) => [space.name, space.current]),
     [
-      ['기본 공간', true],
+      ['내 워크스페이스', true],
       ['겨울방학', false],
     ],
   );
@@ -155,13 +207,13 @@ test('names are trimmed, limited and never shared; the open space cannot be remo
     assert.throws(() => spaces.add(bad), /1–40자/);
   spaces.add('겨울방학');
   assert.throws(() => spaces.add('겨울방학'), /같은 이름/);
-  assert.throws(() => spaces.add(' 기본 공간'), /같은 이름/);
+  assert.throws(() => spaces.add(' 내 워크스페이스'), /같은 이름/);
   assert.equal(spaces.rename('main', '1학년 2학기').name, '1학년 2학기');
   assert.equal(spaces.rename('main', '1학년 2학기').name, '1학년 2학기');
   assert.throws(() => spaces.rename('main', '겨울방학'), /같은 이름/);
   assert.throws(() => spaces.rename('nobody', 'x'), /찾을 수 없어요/);
   assert.throws(() => spaces.open('nobody'), /찾을 수 없어요/);
-  await assert.rejects(() => spaces.remove('main'), /열려 있는 공간/);
+  await assert.rejects(() => spaces.remove('main'), /열려 있는 워크스페이스/);
   assert.equal(spaces.store.getSetting('space').name, '1학년 2학기');
   spaces.close();
 });
@@ -172,7 +224,7 @@ test('a space is written to one ZIP file and comes back from it as a new space',
   spaces.store.setSetting('activeTimer', { id: 'running', taskId: task.id });
   const file = path.join(dir, 'backup.zip');
   const written = spaces.exportTo('main', file, { version: '9.9.9' });
-  assert.equal(written.name, '기본 공간');
+  assert.equal(written.name, '내 워크스페이스');
   assert.deepEqual(
     entries(file).map((entry) => entry.name),
     ['space.json', 'space.sqlite'],
@@ -182,14 +234,14 @@ test('a space is written to one ZIP file and comes back from it as a new space',
   await unzip(file, out);
   const manifest = JSON.parse(fs.readFileSync(path.join(out, 'space.json'), 'utf8'));
   assert.equal(manifest.format, 'archive-space');
-  assert.equal(manifest.name, '기본 공간');
+  assert.equal(manifest.name, '내 워크스페이스');
   assert.equal(manifest.schema, SCHEMA_VERSION);
   assert.equal(manifest.app, '9.9.9');
   assert.equal(manifest.summary.sessions, 1);
   // Exporting does not disturb the space itself, a session being timed included.
   assert.equal(spaces.store.getSetting('activeTimer').id, 'running');
   const back = await spaces.importFrom(file);
-  assert.equal(back.name, '기본 공간 (2)');
+  assert.equal(back.name, '내 워크스페이스 (2)');
   assert.equal(back.current, false);
   assert.equal(back.sessions, 1);
   assert.deepEqual(rows(spaces.fileOf(spaces.find(back.id))), {
@@ -200,7 +252,7 @@ test('a space is written to one ZIP file and comes back from it as a new space',
   });
   spaces.open(back.id);
   assert.equal(spaces.store.getSetting('activeTimer'), null);
-  assert.equal(spaces.store.getSetting('space').name, '기본 공간 (2)');
+  assert.equal(spaces.store.getSetting('space').name, '내 워크스페이스 (2)');
   // The other space of the same content may be written too, while it is closed.
   spaces.exportTo('main', path.join(dir, 'closed.zip'));
   assert.equal(entries(path.join(dir, 'closed.zip')).length, 2);
@@ -211,7 +263,7 @@ test('only a file the app wrote is taken in, and nothing is left behind by one t
   const dir = folder(),
     spaces = new Spaces(dir);
   const file = path.join(dir, 'x.zip');
-  const refuse = async (bytes, pattern = /내보낸 공간 파일이 아니에요/) => {
+  const refuse = async (bytes, pattern = /내보낸 워크스페이스 파일이 아니에요/) => {
     fs.writeFileSync(file, bytes);
     await assert.rejects(() => spaces.importFrom(file), pattern);
     assert.deepEqual(fs.readdirSync(path.join(dir, 'spaces')), []);
@@ -227,7 +279,7 @@ test('only a file the app wrote is taken in, and nothing is left behind by one t
     return fs.readFileSync(made);
   };
   const manifest = (more = {}) =>
-    JSON.stringify({ format: 'archive-space', version: 1, name: '가져온 공간', ...more });
+    JSON.stringify({ format: 'archive-space', version: 1, name: '가져온 워크스페이스', ...more });
   await refuse('not a zip at all');
   await refuse(makeZip([{ name: 'space.json', data: manifest() }]));
   await refuse(
@@ -271,7 +323,7 @@ test('only a file the app wrote is taken in, and nothing is left behind by one t
     ]),
   );
   const added = await spaces.importFrom(file);
-  assert.equal(added.name, '기본 공간 (2)');
+  assert.equal(added.name, '내 워크스페이스 (2)');
   assert.equal(added.projects, 1);
   spaces.close();
 });
@@ -326,7 +378,7 @@ test('statistics count the open space unless others are chosen, and start over i
     [winter.id, '겨울방학', [], [], []],
   );
   for (const bad of [null, ['nobody'], ['main', 'main'], 'main'])
-    assert.throws(() => spaces.setStats(bad), /통계에 넣을 공간/);
+    assert.throws(() => spaces.setStats(bad), /통계에 넣을 워크스페이스/);
   assert.deepEqual(spaces.setStats([]), ['main']);
   spaces.setStats([winter.id]);
   spaces.open(winter.id);
@@ -334,7 +386,7 @@ test('statistics count the open space unless others are chosen, and start over i
   const [first] = spaces.records(['main', winter.id]);
   assert.deepEqual(
     [first.name, first.projects[0].name, first.sessions[0].id],
-    ['기본 공간', '공학수학', 'first'],
+    ['내 워크스페이스', '공학수학', 'first'],
   );
   spaces.close();
 });
@@ -365,7 +417,12 @@ test('the list is made again from the files when it is lost or cannot be read', 
   // A listed space whose file is gone is dropped; entries that point outside the folder are too.
   const index = JSON.parse(fs.readFileSync(path.join(dir, 'spaces.json'), 'utf8'));
   index.spaces.push({ id: 'out', name: '밖', file: '../elsewhere.sqlite', createdAt: 1 });
-  index.spaces.push({ id: 'gone', name: '없는 공간', file: 'spaces/gone.sqlite', createdAt: 1 });
+  index.spaces.push({
+    id: 'gone',
+    name: '없는 워크스페이스',
+    file: 'spaces/gone.sqlite',
+    createdAt: 1,
+  });
   index.current = 'gone';
   fs.writeFileSync(path.join(dir, 'spaces.json'), JSON.stringify(index));
   spaces = new Spaces(dir);
@@ -403,7 +460,7 @@ test('a first file made again by an older version is taken in only when it holds
     spaces.list().map((space) => [space.name, space.current, space.projects]),
     [
       ['겨울방학', true, 0],
-      ['기본 공간', false, 0],
+      ['내 워크스페이스', false, 0],
     ],
   );
   spaces.open(spaces.list()[1].id);
