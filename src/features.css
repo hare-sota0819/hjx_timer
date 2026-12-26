@@ -1,37 +1,16 @@
-/* Study features: study settings, timer extras and the day plan. */
+/* What the selected task and the day plan are laid out with; day.css gives them their look. */
 
-/* ---- Study settings ---- */
-
-/* ---- Timer extras ---- */
+/* ---- The selected task ---- */
 .timer-extras {
   display: grid;
-  gap: 8px;
-  margin-top: 10px;
 }
 .task-progress {
   display: grid;
-  gap: 7px;
-  font-size: 10px;
-  color: #97999b;
-}
-.task-progress > div {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
-}
-.task-progress .stepper > span {
-  margin-right: auto;
 }
 .task-progress .stepper button {
-  width: 20px;
-  height: 20px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid #44454b;
-  border-radius: 4px;
-  color: #b9b8bd;
 }
 .task-progress .stepper button:disabled {
   opacity: 0.35;
@@ -39,8 +18,6 @@
 .task-progress b {
   min-width: 16px;
   text-align: center;
-  font-weight: 500;
-  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 .task-progress i {
@@ -50,87 +27,42 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 8px;
-  border: 1px solid #403a48;
-  border-radius: 4px;
-  font-size: 10px;
-  color: #b7a8c8;
-}
-.chip[aria-pressed='true'] {
-  border-color: var(--mint);
-  color: var(--mint);
-  background: #26392b55;
 }
 .chip:disabled {
   opacity: 0.4;
 }
-.timer-digits-hidden {
-  letter-spacing: 2px;
-  color: var(--muted);
-}
-.rest-strip {
-  border-color: #4a4436;
-  background: #3a33241f;
-  color: #d8c9a8;
-}
-.session-edit {
-  color: #8c8297;
-  margin-left: 4px;
-}
-.session-edit + .session-delete {
-  margin-left: 0;
-}
 
 /* ---- Day plan ---- */
 .day-plan {
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  padding: 15px 16px;
-  margin-bottom: 14px;
-  background: var(--panel);
   display: grid;
-  gap: 15px;
 }
 .goal-bar > div:first-child {
   display: flex;
   align-items: baseline;
   gap: 9px;
-  font-size: 11px;
-  color: var(--muted);
-  margin-bottom: 9px;
 }
 .goal-bar b {
-  font-weight: 500;
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 .goal-bar em {
   font-style: normal;
-  font-size: 10px;
-  color: #c9ac8b;
   margin-left: auto;
-}
-.goal-bar em.done {
-  color: var(--mint);
 }
 .goal-track {
   position: relative;
-  height: 5px;
   border-radius: 5px;
-  background: #3a3542;
 }
 .goal-track i {
   display: block;
   height: 100%;
   border-radius: 5px;
-  background: var(--mint);
 }
 .goal-track u {
   position: absolute;
   top: -3px;
   bottom: -3px;
   width: 2px;
-  background: #c9ac8b;
   border-radius: 1px;
 }
 .queue-heading {
@@ -139,14 +71,7 @@
   gap: 9px;
   margin-bottom: 5px;
 }
-.queue-heading h2 {
-  font-size: 12px;
-  font-weight: 500;
-  margin: 0;
-}
 .queue-heading > span {
-  font-size: 11px;
-  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 .queue-heading .text-button {
@@ -158,47 +83,31 @@
 .queue-row {
   display: flex;
   align-items: center;
-  gap: 10px;
   padding: 8px 0;
-  border-top: 1px solid #29262f;
+  border-top: 1px solid var(--rule);
 }
 .queue-row > span {
-  width: 18px;
   height: 18px;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid #44454b;
   border-radius: 50%;
-  font-size: 10px;
-  color: var(--muted);
 }
 .queue-row > button:not(.icon-button) {
-  flex: 1;
   min-width: 0;
   display: grid;
   gap: 4px;
   text-align: left;
 }
 .queue-row strong {
-  font-size: 12px;
-  font-weight: 400;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.queue-row small {
-  font-size: 10px;
-  color: var(--muted);
-}
 .queue-row.done strong {
-  color: var(--muted);
+  color: var(--text-3);
   text-decoration: line-through;
-}
-.queue-row.done > span {
-  border-color: var(--mint);
-  color: var(--mint);
 }
 .queue .quiet-empty {
   padding: 6px 0 0;
@@ -213,27 +122,9 @@
   color: var(--text-2);
   white-space: nowrap;
 }
-
-.priority-toggle > span {
-  margin-right: auto;
-}
-.priority-toggle button {
-  padding: 3px 7px;
-  border: 1px solid #403a48;
-  border-radius: 4px;
-  font-size: 10px;
-  color: #b7a8c8;
-}
-.priority-toggle [aria-pressed='true'] {
-  border-color: var(--mint);
-  color: var(--mint);
-  background: #26392b55;
-}
 .task-steps {
   display: grid !important;
   gap: 5px !important;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
 }
 .task-steps-heading {
   display: flex;
@@ -241,24 +132,12 @@
 }
 .queue-heading em {
   font-style: normal;
-  font-size: 10px;
-  color: var(--mint);
-}
-.queue-heading .chip {
-  margin-left: auto;
-}
-.queue-heading .chip + .text-button {
-  margin-left: 0;
 }
 .queue-row > button.text-button {
   flex: none;
   display: inline-flex;
-  font-size: 10px;
-  color: var(--muted);
   white-space: nowrap;
 }
 .queue-row > button.text-button:hover {
-  color: var(--mint);
+  color: var(--text);
 }
-
-/* ---- Study or work ---- */

@@ -1,13 +1,10 @@
-/* Everything added on top of the original workspace, drawn with the original's colours, radii and
-   type sizes: the calendar field, menus, the task switcher, steps, saved make-ups, the month
-   view, Google Calendar, updates, and the narrow-window layout. */
+/* What opens over the window (menus, the task switcher), dragging in the project list, the mini
+   timer's edges, and how the layout folds down in a narrow window. */
 
-/* ---- Title bar additions ---- */
+/* ---- The project list's button ---- */
 .sidebar-toggle {
   display: none;
   position: absolute;
-  left: 18px;
-  color: #b8b5c6;
 }
 :root[data-platform='darwin'] .sidebar-toggle {
   left: 84px;
@@ -16,15 +13,8 @@
 .sidebar-hidden .sidebar-toggle {
   display: inline-flex;
 }
-:root:not([data-platform='darwin']) .sidebar-hidden .titlebar {
-  padding-left: 56px;
-}
-.titlebar-right .update-button {
-  border-color: #5d7a66;
-  color: var(--mint);
-}
 
-/* ---- Project list: order, dragging, dates still ahead ---- */
+/* ---- Project list: order, dragging ---- */
 .sidebar-section-title .sidebar-sort {
   margin-left: auto;
 }
@@ -39,17 +29,6 @@
 .project-group.dragging,
 .task-tree-row.dragging {
   opacity: 0.4;
-}
-.project-group.drop-before,
-.task-tree-row.drop-before {
-  box-shadow: 0 -2px 0 var(--text);
-}
-.project-group.drop-after,
-.task-tree-row.drop-after {
-  box-shadow: 0 2px 0 var(--text);
-}
-.task-tree-row.upcoming > span:nth-child(2) {
-  color: var(--text-3);
 }
 
 /* ---- Things that open over the window: menu, task switcher ---- */
@@ -253,50 +232,6 @@
   color: var(--text-3);
 }
 
-/* ---- Timer panel: the project and the task open the switcher ---- */
-.timer-panel-top > .switch {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  padding: 2px 5px 2px 0;
-  border-radius: 4px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 10px;
-  color: #a5a7a7;
-}
-.timer-task-name h2 {
-  min-width: 0;
-}
-.timer-task-name h2 .switch {
-  display: block;
-  max-width: 100%;
-  padding: 0;
-  border-radius: 4px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: inherit;
-  letter-spacing: inherit;
-  text-align: left;
-}
-.timer-panel .switch:hover:not(:disabled) {
-  background: transparent;
-  color: var(--text);
-}
-.timer-panel .switch[aria-expanded='true'] {
-  color: var(--mint);
-}
-
-.timer-period {
-  margin: -9px 0 13px;
-  font-size: 10px;
-  color: #a5a7a7;
-  font-variant-numeric: tabular-nums;
-}
-
 /* ---- Forms: drafts ---- */
 .draft-note {
   display: flex;
@@ -314,7 +249,6 @@
   color: var(--text);
 }
 
-/* ---- First run: the calendar step ---- */
 /* ---- Mini timer: edges that resize the window ---- */
 .mini-edge {
   position: fixed;
@@ -376,19 +310,13 @@
 .fold-switch {
   display: none;
 }
-/* The project list put away with Ctrl+B: the workspace takes its room. */
-.sidebar-hidden .app-layout {
-  grid-template-columns: minmax(420px, 1fr) 280px;
-}
+/* The project list as a drawer, or put away with Ctrl+B. */
 .sidebar-hidden .sidebar,
 .sidebar-open .sidebar {
   position: fixed;
   z-index: 40;
-  top: 58px;
-  bottom: 0;
   left: 0;
   width: 264px;
-  box-shadow: var(--shadow);
 }
 .sidebar-hidden .sidebar {
   display: none;
@@ -400,7 +328,6 @@
   display: block;
   position: fixed;
   z-index: 39;
-  inset: 58px 0 0 0;
   background: var(--scrim);
   cursor: default;
 }
@@ -411,98 +338,36 @@
   .sidebar-toggle {
     display: inline-flex;
   }
-  :root:not([data-platform='darwin']) .titlebar {
-    padding-left: 56px;
-  }
-  .app-layout,
-  .sidebar-hidden .app-layout {
-    grid-template-columns: minmax(0, 1fr) 280px;
-  }
   .sidebar {
     position: fixed;
     z-index: 40;
-    top: 58px;
-    bottom: 0;
     left: 0;
     width: 264px;
     display: none;
-    box-shadow: var(--shadow);
   }
   .sidebar-open .sidebar {
     display: flex;
   }
-  .titlebar-right .goal-button {
-    max-width: 150px;
-  }
 }
 /* One column: the workspace and the timer take turns. */
 @media (max-width: 719px) {
-  .app-layout,
-  .sidebar-hidden .app-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .desktop-app:not(.panel-closed) .main-content,
   .desktop-app.panel-closed .insights {
     display: none;
   }
-  .insights {
-    border-left: 0;
-  }
-  .main-content,
-  .insights {
-    padding-bottom: 76px;
-  }
   .fold-switch {
-    position: fixed;
-    z-index: 30;
-    left: 50%;
-    bottom: 14px;
-    transform: translateX(-50%);
     display: flex;
-    gap: 3px;
-    padding: 4px;
-    border: 1px solid #424348;
-    border-radius: 9px;
-    background: #202026f2;
-    box-shadow: 0 8px 30px #0006;
   }
   .fold-switch button {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 8px 12px;
     border-radius: 6px;
-    font-size: 11px;
-    color: #a5a2af;
     white-space: nowrap;
   }
-  .fold-switch button[aria-pressed='true'] {
-    background: #33333a;
-    color: var(--text);
-  }
   .fold-switch b {
-    color: var(--mint);
+    color: var(--text-2);
     font-variant-numeric: tabular-nums;
-  }
-  .toast {
-    bottom: 68px;
-  }
-  .titlebar-right {
-    right: 12px;
-  }
-  /* The caption buttons take 138px at the right; a narrow title bar keeps well clear of them. */
-  :root:not([data-platform='darwin']) .titlebar-right {
-    right: max(
-      148px,
-      calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 138px)) + 10px)
-    );
-  }
-  .titlebar-right button {
-    margin-left: 6px;
-    padding: 6px 8px;
-  }
-  .titlebar-right .goal-button strong {
-    display: none;
   }
   .modal-backdrop {
     padding: 12px;
@@ -515,27 +380,5 @@
   .form-grid {
     grid-template-columns: 1fr;
     gap: 0;
-  }
-}
-@media (max-width: 519px) {
-  .window-title.workspace-name {
-    max-width: calc(100vw - 334px);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  :root[data-platform='darwin'] .window-title.workspace-name {
-    max-width: calc(100vw - 300px);
-  }
-  /* The mini timer's button keeps its picture and drops its words. */
-  .titlebar-right > button:last-child {
-    gap: 0;
-    font-size: 0;
-  }
-  .titlebar-right .update-button {
-    display: none;
-  }
-  .session-open time {
-    display: none;
   }
 }
