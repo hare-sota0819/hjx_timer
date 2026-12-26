@@ -656,7 +656,7 @@ test('new users set their own name and goal, read the guide, and start with an e
     ]) {
       await expect(win.getByRole('heading', { name: title })).toBeVisible();
       const button = win.getByRole('button', {
-        name: title === lastGuide.title ? '내 작업공간 열기' : '다음',
+        name: title === lastGuide.title ? '내 워크스페이스 열기' : '다음',
         exact: true,
       });
       const bounds = await button.boundingBox();
@@ -667,7 +667,7 @@ test('new users set their own name and goal, read the guide, and start with an e
     }
     // The user's name is the app's: it is shown, and changed, in the menu under the space's name.
     await win.locator('.space-button').click();
-    await expect(win.getByRole('menu', { name: '공간' })).toContainText('@새 사용자');
+    await expect(win.getByRole('menu', { name: '워크스페이스' })).toContainText('@새 사용자');
     await win.keyboard.press('Escape');
     await expect(win.locator('.goal-button')).toContainText('책 한 권 읽기');
     await expect(win.getByRole('button', { name: /첫 프로젝트 만들기/ })).toBeVisible();
@@ -700,7 +700,7 @@ test('new users set their own name and goal, read the guide, and start with an e
     win = await welcome.firstWindow();
     await win.waitForLoadState('domcontentloaded');
     await win.locator('.space-button').click();
-    await expect(win.getByRole('menu', { name: '공간' })).toContainText('@새 이름');
+    await expect(win.getByRole('menu', { name: '워크스페이스' })).toContainText('@새 이름');
     await win.keyboard.press('Escape');
     await expect(win.locator('.goal-button')).toContainText('책 한 권 읽기');
     await expect(win.locator('.onboarding-shell')).toHaveCount(0);
@@ -744,7 +744,7 @@ test('goal setup can be skipped and unfinished onboarding can be resumed without
     await win.getByRole('button', { name: '나중에 설정', exact: true }).click();
     await win.getByRole('button', { name: '다음', exact: true }).click();
     await win.getByRole('button', { name: '다음', exact: true }).click();
-    await win.getByRole('button', { name: '내 작업공간 열기', exact: true }).click();
+    await win.getByRole('button', { name: '내 워크스페이스 열기', exact: true }).click();
     await expect(win.locator('.goal-button')).toHaveText('목표 설정');
     const state = await win.evaluate(() => window.focusdesk.command('snapshot'));
     expect(state.settings.username).toBe('Reader');
@@ -2660,11 +2660,11 @@ test('spaces: a new one starts empty while the old one stays, statistics count t
     const space = win.locator('.space-button'),
       toast = win.locator('.toast');
     // What was there is the first space, with everything in it.
-    await expect(space).toHaveText('기본 공간');
+    await expect(space).toHaveText('내 워크스페이스');
     await expect(win.locator('.project-toggle')).toHaveCount(3);
     let now = await state();
     expect(now.spaces.list.map((s) => [s.id, s.name, s.current, s.sessions])).toEqual([
-      ['main', '기본 공간', true, 1],
+      ['main', '내 워크스페이스', true, 1],
     ]);
     // A session being timed when another space is opened is saved where it was started.
     await win.evaluate(
@@ -2672,26 +2672,26 @@ test('spaces: a new one starts empty while the old one stays, statistics count t
       now.tasks.find((task) => task.title === 'Sample task').id,
     );
     await space.click();
-    const menu = win.getByRole('menu', { name: '공간' });
-    await expect(menu.getByRole('menuitemradio', { name: '기본 공간' })).toHaveAttribute(
+    const menu = win.getByRole('menu', { name: '워크스페이스' });
+    await expect(menu.getByRole('menuitemradio', { name: '내 워크스페이스' })).toHaveAttribute(
       'aria-checked',
       'true',
     );
     await expect(menu).toContainText('@Test User');
-    await item('새 공간…').click();
-    const fresh = win.getByRole('dialog', { name: '새 공간' });
-    await expect(fresh).toContainText('측정 중인 세션은 지금 공간에 저장하고 넘어가요.');
+    await item('새 워크스페이스…').click();
+    const fresh = win.getByRole('dialog', { name: '새 워크스페이스' });
+    await expect(fresh).toContainText('측정 중인 세션은 지금 워크스페이스에 저장하고 넘어가요.');
     const make = fresh.getByRole('button', { name: '만들기', exact: true });
     await expect(make).toBeDisabled();
-    await fresh.getByLabel('공간 이름').fill('기본 공간');
+    await fresh.getByLabel('워크스페이스 이름').fill('내 워크스페이스');
     await make.click();
-    await expect(fresh.getByRole('alert')).toHaveText('같은 이름의 공간이 이미 있어요.');
-    await fresh.getByLabel('공간 이름').fill('겨울방학');
+    await expect(fresh.getByRole('alert')).toHaveText('같은 이름의 워크스페이스가 이미 있어요.');
+    await fresh.getByLabel('워크스페이스 이름').fill('겨울방학');
     await fresh.getByLabel(/^목표 선택/).fill('토익 900점');
     await fresh.getByLabel('목표 날짜').fill('2031-02-20');
     await make.click();
     await expect(toast).toContainText(
-      '‘겨울방학’ 공간에서 새로 시작해요. 측정 중이던 세션은 저장했어요.',
+      '‘겨울방학’ 워크스페이스에서 새로 시작해요. 측정 중이던 세션은 저장했어요.',
     );
     await expect(space).toHaveText('겨울방학');
     await expect(win.locator('.goal-button')).toContainText('토익 900점');
@@ -2708,7 +2708,7 @@ test('spaces: a new one starts empty while the old one stays, statistics count t
     expect(now.onboarded).toBe(true);
     expect(now.settings.username).toBe('Test User');
     expect(now.spaces.list.map((s) => [s.name, s.current, s.sessions, s.goalName])).toEqual([
-      ['기본 공간', false, 2, ''],
+      ['내 워크스페이스', false, 2, ''],
       ['겨울방학', true, 0, '토익 900점'],
     ]);
     const winter = now.spaces.current;
@@ -2730,16 +2730,16 @@ test('spaces: a new one starts empty while the old one stays, statistics count t
     await expect(win.getByRole('heading', { name: '통계', exact: true })).toBeVisible();
     const byProject = win.getByRole('region', { name: '프로젝트별' }).locator('.stats-row');
     await expect(byProject).toHaveText(['영어10분']);
-    const pick = win.getByRole('button', { name: /^통계에 넣을 공간/ });
+    const pick = win.getByRole('button', { name: /^통계에 넣을 워크스페이스/ });
     await expect(pick).toHaveText('겨울방학');
     await pick.click();
-    const chosen = win.getByRole('group', { name: '통계에 넣을 공간' });
+    const chosen = win.getByRole('group', { name: '통계에 넣을 워크스페이스' });
     await expect(chosen.getByRole('checkbox', { name: /겨울방학/ })).toBeDisabled();
-    await chosen.getByRole('checkbox', { name: /기본 공간/ }).check();
-    await expect(pick).toHaveText('모든 공간');
+    await chosen.getByRole('checkbox', { name: /내 워크스페이스/ }).check();
+    await expect(pick).toHaveText('모든 워크스페이스');
     await expect(byProject).toHaveCount(2);
     await expect(byProject.filter({ hasText: 'Project Alpha' }).locator('small')).toHaveText(
-      '기본 공간',
+      '내 워크스페이스',
     );
     await expect(byProject.filter({ hasText: '영어' }).locator('small')).toHaveText('겨울방학');
     await expect(chosen.getByRole('button', { name: '모두 선택' })).toBeDisabled();
@@ -2748,16 +2748,16 @@ test('spaces: a new one starts empty while the old one stays, statistics count t
     expect((await state()).spaces.stats).toEqual(['main', winter]);
     await chosen.or(pick).first().click();
     await chosen.getByRole('checkbox', { name: /겨울방학/ }).uncheck();
-    await expect(pick).toHaveText('기본 공간');
+    await expect(pick).toHaveText('내 워크스페이스');
     await expect(byProject).toHaveCount(1);
     await expect(byProject).toContainText('Project Alpha');
     await win.keyboard.press('Escape');
     // Back to the first space from the menu: its projects, and statistics of its own again.
     await win.keyboard.press(`${mod}+1`);
     await space.click();
-    await menu.getByRole('menuitemradio', { name: '기본 공간' }).click();
-    await expect(toast).toContainText('‘기본 공간’ 공간을 열었어요.');
-    await expect(space).toHaveText('기본 공간');
+    await menu.getByRole('menuitemradio', { name: '내 워크스페이스' }).click();
+    await expect(toast).toContainText('‘내 워크스페이스’ 워크스페이스를 열었어요.');
+    await expect(space).toHaveText('내 워크스페이스');
     await expect(win.locator('.project-toggle')).toHaveCount(3);
     await expect(win.locator('.goal-button')).toHaveText('목표 설정');
     now = await state();
@@ -2765,47 +2765,51 @@ test('spaces: a new one starts empty while the old one stays, statistics count t
     expect(now.spaces.stats).toEqual(['main']);
     // The settings: rename, and what cannot be deleted.
     await space.click();
-    await item('공간 관리…').click();
+    await item('워크스페이스 관리…').click();
     const part = win.getByRole('dialog', { name: settingsName }).getByRole('region', {
-      name: '공간',
+      name: '워크스페이스',
       exact: true,
     });
     const listed = part.locator('.space-row');
     await expect(listed).toHaveCount(2);
     await expect(listed.first()).toContainText('열려 있음');
     await expect(listed.first()).toContainText('프로젝트 3개 · 업무 2개 · 집중');
-    await part.getByRole('button', { name: '겨울방학 공간 메뉴', exact: true }).click();
+    await part.getByRole('button', { name: '겨울방학 워크스페이스 메뉴', exact: true }).click();
     await item('이름 바꾸기').click();
-    await part.getByLabel('공간 이름').fill('방학');
+    await part.getByLabel('워크스페이스 이름').fill('방학');
     await part.getByRole('button', { name: '저장', exact: true }).click();
     await expect(listed.nth(1)).toContainText('방학프로젝트 1개 · 업무 1개 · 집중 10분');
-    await part.getByRole('button', { name: '기본 공간 공간 메뉴', exact: true }).click();
+    await part
+      .getByRole('button', { name: '내 워크스페이스 워크스페이스 메뉴', exact: true })
+      .click();
     await expect(item('삭제')).toBeDisabled();
     await win.keyboard.press('Escape');
     // Deleting: the backup comes first, on screen and in the main process.
-    await part.getByRole('button', { name: '방학 공간 메뉴', exact: true }).click();
+    await part.getByRole('button', { name: '방학 워크스페이스 메뉴', exact: true }).click();
     await item('삭제').click();
-    const remove = win.getByRole('dialog', { name: '공간 삭제' });
-    await expect(remove).toContainText('방학 공간을 지울까요?');
+    const remove = win.getByRole('dialog', { name: '워크스페이스 삭제' });
+    await expect(remove).toContainText('방학 워크스페이스를 지울까요?');
     await expect(remove).toContainText('프로젝트 1개 · 업무 1개 · 집중 10분이 들어 있어요.');
     await expect(remove.getByRole('button', { name: '삭제', exact: true })).toBeDisabled();
     await expect(
       win.evaluate((id) => window.focusdesk.command('space:delete', { id }), winter),
-    ).rejects.toThrow(/먼저 이 공간을 ZIP 파일로 내보내 주세요/);
+    ).rejects.toThrow(/먼저 이 워크스페이스를 ZIP 파일로 내보내 주세요/);
     await expect(
       win.evaluate(() => window.focusdesk.command('space:delete', { id: 'main' })),
-    ).rejects.toThrow(/먼저 이 공간을 ZIP 파일로 내보내 주세요|열려 있는 공간은 지울 수 없어요/);
+    ).rejects.toThrow(
+      /먼저 이 워크스페이스를 ZIP 파일로 내보내 주세요|열려 있는 워크스페이스는 지울 수 없어요/,
+    );
     await remove.getByRole('button', { name: 'ZIP으로 내보내기', exact: true }).click();
     await expect(remove).toContainText('백업 파일을 저장했어요');
     await expect(remove).toContainText('backup.zip');
     expect(fs.statSync(zip).size).toBeGreaterThan(1000);
     await remove.getByRole('button', { name: '삭제', exact: true }).click();
-    await expect(toast).toContainText('‘방학’ 공간을 지웠어요.');
+    await expect(toast).toContainText('‘방학’ 워크스페이스를 지웠어요.');
     await expect(listed).toHaveCount(1);
     expect(fs.readdirSync(path.join(dir, 'spaces'))).toEqual([]);
     // The backup comes back as a space, with what was in it.
-    await part.getByRole('button', { name: '공간 가져오기', exact: true }).click();
-    await expect(part.getByRole('status')).toContainText('‘방학’ 공간을 가져왔어요.');
+    await part.getByRole('button', { name: 'ZIP 가져오기', exact: true }).click();
+    await expect(part.getByRole('status')).toContainText('‘방학’ 워크스페이스를 가져왔어요.');
     await expect(listed).toHaveCount(2);
     await part.getByRole('button', { name: '열기', exact: true }).click();
     await expect(space).toHaveText('방학');
@@ -2925,7 +2929,7 @@ test('Google Calendar: first run offers it, events join the timeline, plans are 
     // On to the three guide pages, then into the workspace.
     for (let page = 0; page < 4; page++)
       await win
-        .getByRole('button', { name: page === 3 ? '내 작업공간 열기' : '다음', exact: true })
+        .getByRole('button', { name: page === 3 ? '내 워크스페이스 열기' : '다음', exact: true })
         .click();
 
     // The events of the calendars ticked in Google Calendar join the plan lane; cancelled events,

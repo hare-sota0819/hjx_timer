@@ -339,7 +339,7 @@ export default function App() {
     return (
       <div className="loading">
         <h1>archive</h1>
-        <p>{error || '당신의 작업 공간을 여는 중…'}</p>
+        <p>{error || '워크스페이스를 여는 중…'}</p>
       </div>
     );
   const current = data.timer,
@@ -765,13 +765,13 @@ export default function App() {
     void act(async () => {
       const result = await api.command<{ saved: boolean }>('space:open', { id: space.id });
       setToast(
-        `‘${space.name}’ 공간을 열었어요.${result.saved ? ' 측정 중이던 세션은 저장했어요.' : ''}`,
+        `‘${space.name}’ 워크스페이스를 열었어요.${result.saved ? ' 측정 중이던 세션은 저장했어요.' : ''}`,
       );
     });
   const spaceMenu: Pick<MenuState, 'label' | 'items'> = {
-    label: '공간',
+    label: '워크스페이스',
     items: [
-      { heading: '공간' },
+      { heading: '워크스페이스' },
       ...data.spaces.list.map((space) => ({
         label: space.name,
         checked: space.current,
@@ -780,8 +780,11 @@ export default function App() {
         },
       })),
       null,
-      { label: '새 공간…', onSelect: () => ctx.open({ type: 'space' }) },
-      { label: '공간 관리…', onSelect: () => ctx.open({ type: 'settings', page: 'spaces' }) },
+      { label: '새 워크스페이스…', onSelect: () => ctx.open({ type: 'space' }) },
+      {
+        label: '워크스페이스 관리…',
+        onSelect: () => ctx.open({ type: 'settings', page: 'spaces' }),
+      },
       null,
       { heading: `@${data.settings.username || 'archive'}` },
       { label: '사용자 명 수정', onSelect: () => ctx.open({ type: 'profile' }) },
@@ -2338,7 +2341,7 @@ function ProfileDialog({
             onChange={(event) => setName(event.target.value)}
           />
         </label>
-        <p className="form-hint">작업공간 상단에 표시되는 이름이에요.</p>
+        <p className="form-hint">워크스페이스 메뉴에 표시되는 이름이에요.</p>
         <div className="modal-actions">
           <button type="button" className="secondary" onClick={close}>
             취소
@@ -2473,7 +2476,7 @@ function SettingsDialog({
     ['sound', '알림음 · 기록'],
     ['goal', '하루 목표'],
     ['desktop', '데스크톱'],
-    ['spaces', '공간'],
+    ['spaces', '워크스페이스'],
     ['records', '집중 기록'],
     ...(isMac ? [['apple', 'Apple 연동'] as [SettingsPage, string]] : []),
     ['google', 'Google 캘린더'],

@@ -304,9 +304,10 @@ function stopSession() {
  */
 function openSpace(id) {
   if (id === spaces.index.current) return false;
-  if (!spaces.find(id)) throw new Error('공간을 찾을 수 없어요.');
+  if (!spaces.find(id)) throw new Error('워크스페이스를 찾을 수 없어요.');
   // What Apple's reminders bring in belongs to the space the sync began in.
-  if (apple.busy) throw new Error('미리알림을 맞추는 중이에요. 끝난 뒤에 공간을 바꿔 주세요.');
+  if (apple.busy)
+    throw new Error('미리알림을 맞추는 중이에요. 끝난 뒤에 워크스페이스를 바꿔 주세요.');
   const saved = !!(timer.state && stopSession());
   extras.clearBreak();
   pendingRecordImport = null;
@@ -1295,7 +1296,7 @@ function setupIPC() {
         case 'space:delete':
         case 'space:stats': {
           if (event.sender.id !== mainWindow?.webContents.id)
-            throw new Error('메인 앱에서 공간을 바꿔 주세요.');
+            throw new Error('메인 앱에서 워크스페이스를 바꿔 주세요.');
           if (command === 'space:open') result = { saved: openSpace(text(p.id, 100)) };
           else if (command === 'space:add') {
             // Checked before anything is made: a goal is optional, a wrong one is not.
@@ -1317,15 +1318,15 @@ function setupIPC() {
           } else if (command === 'space:rename') result = spaces.rename(text(p.id, 100), p.name);
           else if (command === 'space:export') {
             const space = spaces.find(text(p.id, 100));
-            if (!space) throw new Error('공간을 찾을 수 없어요.');
+            if (!space) throw new Error('워크스페이스를 찾을 수 없어요.');
             const stamp = new Date().toLocaleDateString('sv-SE');
             const chosen = await dialog.showSaveDialog(mainWindow, {
-              title: '공간 내보내기',
+              title: '워크스페이스 내보내기',
               defaultPath: path.join(
                 app.getPath('documents'),
                 `archive-${fileName(space.name)}-${stamp}.zip`,
               ),
-              filters: [{ name: 'archive 공간', extensions: ['zip'] }],
+              filters: [{ name: 'archive 워크스페이스', extensions: ['zip'] }],
             });
             if (chosen.canceled || !chosen.filePath) return null;
             spaces.exportTo(space.id, chosen.filePath, { version: app.getVersion() });
@@ -1333,9 +1334,9 @@ function setupIPC() {
             return { name: space.name, path: chosen.filePath };
           } else if (command === 'space:import') {
             const chosen = await dialog.showOpenDialog(mainWindow, {
-              title: '공간 가져오기',
+              title: '워크스페이스 가져오기',
               properties: ['openFile'],
-              filters: [{ name: 'archive 공간', extensions: ['zip'] }],
+              filters: [{ name: 'archive 워크스페이스', extensions: ['zip'] }],
             });
             if (chosen.canceled || !chosen.filePaths.length) return null;
             result = await spaces.importFrom(chosen.filePaths[0]);
@@ -1348,7 +1349,7 @@ function setupIPC() {
               !spaces.list().find((space) => space.id === id)?.empty &&
               (!backup || !fs.existsSync(backup))
             )
-              throw new Error('먼저 이 공간을 ZIP 파일로 내보내 주세요.');
+              throw new Error('먼저 이 워크스페이스를 ZIP 파일로 내보내 주세요.');
             // Into the recycle bin, where the system keeps it a while longer.
             await spaces.remove(id, testing ? undefined : (file) => shell.trashItem(file));
             backups.delete(id);

@@ -52,7 +52,7 @@ export function NewSpaceDialog({
     [failure, setFailure] = useState('');
   const current = data.spaces.list.find((space) => space.current);
   return (
-    <Modal title="새 공간" onClose={close}>
+    <Modal title="새 워크스페이스" onClose={close}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -62,7 +62,7 @@ export function NewSpaceDialog({
             .command<{ saved: boolean }>('space:add', { name, goalName: goal, goalDate: date })
             .then((result) =>
               done(
-                `‘${name.trim()}’ 공간에서 새로 시작해요.${result.saved ? ' 측정 중이던 세션은 저장했어요.' : ''}`,
+                `‘${name.trim()}’ 워크스페이스에서 새로 시작해요.${result.saved ? ' 측정 중이던 세션은 저장했어요.' : ''}`,
               ),
             )
             .catch((error) => {
@@ -72,11 +72,11 @@ export function NewSpaceDialog({
         }}
       >
         <p className="space-lead">
-          빈 공간에서 처음부터 시작해요. ‘{current?.name}’의 프로젝트와 기록은 그대로 남고, 언제든
-          다시 열 수 있어요.
+          빈 워크스페이스에서 처음부터 시작해요. ‘{current?.name}’의 프로젝트와 기록은 그대로 남고,
+          언제든 다시 열 수 있어요.
         </p>
         <label className="field">
-          <span>공간 이름</span>
+          <span>워크스페이스 이름</span>
           <input
             autoFocus
             required
@@ -109,7 +109,9 @@ export function NewSpaceDialog({
             />
           </label>
         </div>
-        {data.timer && <p className="form-hint">측정 중인 세션은 지금 공간에 저장하고 넘어가요.</p>}
+        {data.timer && (
+          <p className="form-hint">측정 중인 세션은 지금 워크스페이스에 저장하고 넘어가요.</p>
+        )}
         {failure && (
           <p className="field-error" role="alert">
             {failure}
@@ -152,12 +154,12 @@ export function DeleteSpaceDialog({
       .finally(() => setBusy(false));
   };
   return (
-    <Modal title="공간 삭제" size="confirm" onClose={close}>
+    <Modal title="워크스페이스 삭제" size="confirm" onClose={close}>
       <p className="space-ask">
-        <strong>{space.name}</strong> 공간을 지울까요?
+        <strong>{space.name}</strong> 워크스페이스를 지울까요?
       </p>
       <p className="space-lead">
-        {space.empty ? '비어 있는 공간이에요.' : `${spaceFacts(space)}이 들어 있어요.`} 지우면
+        {space.empty ? '비어 있는 워크스페이스예요.' : `${spaceFacts(space)}이 들어 있어요.`} 지우면
         앱에서 사라지고, 파일은 휴지통으로 옮겨져요.
       </p>
       {!space.empty && (
@@ -167,7 +169,7 @@ export function DeleteSpaceDialog({
             <small>
               {backup
                 ? backup.split(/[\\/]/).pop()
-                : 'ZIP 파일 하나에 이 공간이 통째로 담겨요. 나중에 다시 가져올 수 있어요.'}
+                : 'ZIP 파일 하나에 이 워크스페이스가 통째로 담겨요. 나중에 다시 가져올 수 있어요.'}
             </small>
           </span>
           <button
@@ -203,7 +205,7 @@ export function DeleteSpaceDialog({
           onClick={() =>
             perform(async () => {
               await api.command('space:delete', { id: space.id });
-              done(`‘${space.name}’ 공간을 지웠어요.`);
+              done(`‘${space.name}’ 워크스페이스를 지웠어요.`);
             })
           }
         >
@@ -242,14 +244,14 @@ export function SpaceSettings({
     perform(async () => {
       const result = await api.command<{ saved: boolean }>('space:open', { id: space.id });
       toast(
-        `‘${space.name}’ 공간을 열었어요.${result.saved ? ' 측정 중이던 세션은 저장했어요.' : ''}`,
+        `‘${space.name}’ 워크스페이스를 열었어요.${result.saved ? ' 측정 중이던 세션은 저장했어요.' : ''}`,
       );
     });
   const backUp = (space: Space) =>
     perform(async () => {
       const saved = await api.command<{ path: string } | null>('space:export', { id: space.id });
       if (saved)
-        setMessage(`‘${space.name}’ 공간을 ${saved.path.split(/[\\/]/).pop()}에 담았어요.`);
+        setMessage(`‘${space.name}’ 워크스페이스를 ${saved.path.split(/[\\/]/).pop()}에 담았어요.`);
     });
   const items = (space: Space): MenuEntry[] => [
     ...(space.current ? [] : [{ label: '열기', onSelect: () => enter(space) }]),
@@ -264,9 +266,10 @@ export function SpaceSettings({
     },
   ];
   return (
-    <Section page="spaces" title="공간" label="공간">
+    <Section page="spaces" title="워크스페이스" label="워크스페이스">
       <p className="settings-description">
-        프로젝트와 업무, 집중 기록, 목표를 공간별로 따로 담아요. 설정은 모든 공간이 함께 써요.
+        프로젝트와 업무, 집중 기록, 목표를 워크스페이스별로 따로 담아요. 설정은 모든 워크스페이스가
+        함께 써요.
       </p>
       {data.spaces.list.map((space) => (
         <div className="setting-row space-row" key={space.id}>
@@ -285,7 +288,7 @@ export function SpaceSettings({
                 autoFocus
                 required
                 maxLength={40}
-                aria-label="공간 이름"
+                aria-label="워크스페이스 이름"
                 value={renaming.name}
                 onChange={(event) => setRenaming({ ...renaming, name: event.target.value })}
                 onKeyDown={(event) => {
@@ -322,7 +325,7 @@ export function SpaceSettings({
                 <button
                   type="button"
                   className="icon-button"
-                  aria-label={`${space.name} 공간 메뉴`}
+                  aria-label={`${space.name} 워크스페이스 메뉴`}
                   aria-haspopup="menu"
                   title="더 보기"
                   onClick={(event) => {
@@ -344,7 +347,7 @@ export function SpaceSettings({
         </div>
       ))}
       <div className="settings-buttons">
-        <span>지우기 전에는 ZIP으로 내보내요. 열려 있는 공간은 지울 수 없어요.</span>
+        <span>지우기 전에는 ZIP으로 내보내요. 열려 있으면 지울 수 없어요.</span>
         <button
           type="button"
           className="secondary"
@@ -352,18 +355,19 @@ export function SpaceSettings({
           onClick={() =>
             perform(async () => {
               const added = await api.command<Space | null>('space:import');
-              if (added) setMessage(`‘${added.name}’ 공간을 가져왔어요. 목록에서 열 수 있어요.`);
+              if (added)
+                setMessage(`‘${added.name}’ 워크스페이스를 가져왔어요. 목록에서 열 수 있어요.`);
             })
           }
         >
-          공간 가져오기
+          ZIP 가져오기
         </button>
         <button
           type="button"
           className="secondary"
           onClick={() => open({ type: 'space', back: true })}
         >
-          새 공간
+          새 워크스페이스
         </button>
       </div>
       {(failure || message) && (
@@ -429,10 +433,10 @@ export function SpacePicker({
   }, [shown]);
   const label =
     chosen.length === spaces.length
-      ? '모든 공간'
+      ? '모든 워크스페이스'
       : chosen.length === 1
         ? spaces.find((space) => space.id === chosen[0])?.name
-        : `공간 ${chosen.length}개`;
+        : `워크스페이스 ${chosen.length}개`;
   // Kept in the order the spaces are listed, whatever order they were ticked in.
   const pick = (ids: string[]) => {
     const next = spaces.map((s) => s.id).filter((id) => ids.includes(id));
@@ -447,7 +451,7 @@ export function SpacePicker({
         className="space-pick"
         aria-haspopup="true"
         aria-expanded={shown}
-        aria-label={`통계에 넣을 공간: ${label}`}
+        aria-label={`통계에 넣을 워크스페이스: ${label}`}
         onClick={() => setShown(!shown)}
       >
         <span>{label}</span>
@@ -459,10 +463,10 @@ export function SpacePicker({
           popover="manual"
           className="context-menu space-picker"
           role="group"
-          aria-label="통계에 넣을 공간"
+          aria-label="통계에 넣을 워크스페이스"
           {...{ [OVERLAY]: '' }}
         >
-          <small>통계에 넣을 공간</small>
+          <small>통계에 넣을 워크스페이스</small>
           {spaces.map((space) => {
             const on = chosen.includes(space.id);
             return (
@@ -509,11 +513,11 @@ export function SpaceButton({
   return (
     <button
       className="space-button"
-      aria-label={`공간: ${space?.name || ''}`}
+      aria-label={`워크스페이스: ${space?.name || ''}`}
       aria-haspopup="menu"
-      title="공간 바꾸기"
+      title="워크스페이스 전환"
       onPointerDown={() => {
-        wasOpen.current = !!document.querySelector('.context-menu[aria-label="공간"]');
+        wasOpen.current = !!document.querySelector('.context-menu[aria-label="워크스페이스"]');
       }}
       onClick={(event) => {
         if (!wasOpen.current)
