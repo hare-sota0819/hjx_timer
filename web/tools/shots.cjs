@@ -1,0 +1,178 @@
+// Pictures of the built web app (dist-web) at a phone's size, with the demo day in it.
+// usage: npm run build:web && ELECTRON_DISABLE_SANDBOX=1 xvfb-run -a node web/tools/shots.cjs <outDir> [names|all] [light|dark|both]
+//   LIST=1 prints the names. SIZE=430x932 takes another phone. Always give an absolute outDir.
+const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
+const http = require('node:http');
+const { _electron: electron } = require('@playwright/test');
+
+const root = path.resolve(__dirname, '../..'),
+  site = path.join(root, 'dist-web'),
+  out = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'archive-web-shots')),
+  want = (process.argv[3] || 'all').split(','),
+  themes = { light: ['light'], dark: ['dark'], both: ['light', 'dark'] }[
+    process.argv[4] || 'light'
+  ];
+const [W, H] = (process.env.SIZE || '390x844').split('x').map(Number);
+// The demo day is drawn around the early afternoon, whatever the hour here.
+const shift = 14 - new Date().getUTCHours();
+const TZ = shift ? `Etc/GMT${shift > 0 ? '-' : '+'}${Math.abs(shift)}` : 'Etc/GMT';
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.wasm': 'application/wasm',
+  '.woff2': 'font/woff2',
+  '.webmanifest': 'application/manifest+json',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+};
+function serve() {
+  const server = http.createServer((request, response) => {
+    const { pathname } = new URL(request.url, 'http://localhost');
+    const file = path.join(site, pathname === '/' ? 'index.html' : pathname);
+    if (!file.startsWith(site + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile())
+      return void response.writeHead(404).end();
+    response.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'text/plain' });
+    response.end(fs.readFileSync(file));
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+const tab = (p, name) =>
+  p
+    .getByRole('navigation', { name: '화면 전환' })
+    .getByRole('button', { name, exact: true })
+    .click();
+const pick = async (p, name = 'RLC 회로 과제') => {
+  await p.locator('.day-item', { hasText: name }).last().locator('.day-open').click();
+};
+const add = async (p, item) => {
+  await p.getByRole('button', { name: '추가', exact: true }).click();
+  if (item) await p.getByRole('menuitem', { name: item }).click();
+};
+const more = async (p, item) => {
+  await tab(p, '더보기');
+  if (item) await p.locator('.sidebar').getByRole('button', { name: item }).first().click();
+};
+const start = async (p) => {
+  await pick(p);
+  await tab(p, '오늘');
+  await p.locator('.bar-play').click();
+  await p.waitForTimeout(1200);
+};
+/** name -> { seed: 'demo' | 'first', go(page) } */
+const S = {
+  today: { go: async () => {} },
+  'today-scrolled': {
+    go: async (p) => {
+      await p.locator('.day-main').evaluate((e) => (e.scrollTop = 420));
+    },
+  },
+  'today-running': { go: start },
+  'timer-open': {
+    go: async (p) => {
+      await start(p);
+      await p.locator('.bar-open').click();
+    },
+  },
+  'timer-ready': {
+    go: async (p) => {
+      await pick(p);
+      await tab(p, '오늘');
+      await p.locator('.bar-open').click();
+    },
+  },
+  tasks: { go: (p) => tab(p, '업무') },
+  task: { go: (p) => pick(p) },
+  calendar: { go: (p) => tab(p, '달력') },
+  stats: { go: (p) => tab(p, '통계') },
+  more: { go: (p) => more(p) },
+  'all-tasks': { go: (p) => more(p, '모든 업무') },
+  archive: { go: (p) => more(p, '아카이브') },
+  settings: { go: (p) => more(p, '설정') },
+  guide: { go: (p) => more(p, '사용 안내') },
+  add: { go: (p) => add(p) },
+  'task-new': { go: (p) => add(p, '새 업무') },
+  'plan-new': { go: (p) => add(p, '시간 계획') },
+  'record-new': { go: (p) => add(p, '집중 기록 추가') },
+  'task-menu': {
+    go: async (p) => {
+      await p.locator('.day-item', { hasText: 'RLC 회로 과제' }).last().click({ button: 'right' });
+    },
+  },
+  welcome: { seed: 'first', go: async () => {} },
+};
+
+async function shoot(name, theme) {
+  const s = S[name],
+    server = await serve(),
+    profile = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-web-shots-'));
+  const app = await electron.launch({
+    args: [
+      path.join(__dirname, 'window.cjs'),
+      `--user-data-dir=${profile}`,
+      '--force-device-scale-factor=2',
+    ],
+    cwd: root,
+    env: { ...process.env, TZ },
+    timeout: 30000,
+  });
+  try {
+    const page = await app.firstWindow();
+    page.setDefaultTimeout(8000);
+    page.on('pageerror', (error) => console.log(`  ${name} pageerror ${error.message}`));
+    await app.evaluate(
+      ({ BrowserWindow }, z) => {
+        BrowserWindow.getAllWindows()[0].setContentSize(z[0], z[1]);
+      },
+      [W, H],
+    );
+    await page.emulateMedia({ colorScheme: theme });
+    const url = `http://127.0.0.1:${server.address().port}/`;
+    await page.goto(s.seed === 'first' ? url : `${url}?seed=demo`);
+    await page.waitForFunction(() => document.documentElement.dataset.storage);
+    if (s.seed !== 'first')
+      await page.getByText('RLC 회로 과제').first().waitFor({ state: 'attached' });
+    await page.waitForTimeout(700);
+    await s.go(page);
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(out, `${name}-${theme}.png`) });
+    console.log('ok', `${name}-${theme}`);
+    return true;
+  } catch (error) {
+    console.log(
+      'FAILED',
+      `${name}-${theme}`,
+      String(error.message).split('\n').slice(0, 2).join(' | '),
+    );
+    await app
+      .firstWindow()
+      .then((page) => page.screenshot({ path: path.join(out, `${name}-${theme}-FAILED.png`) }))
+      .catch(() => {});
+    return false;
+  } finally {
+    await app.close().catch(() => {});
+    server.close();
+    fs.rmSync(profile, { recursive: true, force: true });
+  }
+}
+
+(async () => {
+  if (process.env.LIST) return void console.log(Object.keys(S).join('\n'));
+  if (!fs.existsSync(path.join(site, 'index.html'))) {
+    console.error('Run "npm run build:web" first.');
+    process.exit(2);
+  }
+  fs.mkdirSync(out, { recursive: true });
+  const names =
+    want[0] === 'all'
+      ? Object.keys(S)
+      : want.filter((n) => S[n] || console.log('no such picture:', n));
+  const failed = [];
+  for (const name of names)
+    for (const theme of themes) if (!(await shoot(name, theme))) failed.push(name);
+  console.log(failed.length ? `failed: ${failed.join(', ')}` : `all ${names.length} taken`);
+  process.exitCode = failed.length ? 1 : 0;
+})();

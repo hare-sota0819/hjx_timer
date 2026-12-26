@@ -4,6 +4,7 @@ import { isMac } from './platform';
 import { errors } from './utils';
 import { playSound } from './sound';
 import './features.css';
+import { isWeb } from './phone';
 
 const api = window.focusdesk;
 type Patch = Partial<StudyPreferences>;
@@ -418,14 +419,16 @@ export default function StudySettings({
             />
           </label>
         )}
-        {number(
-          'idleMinutes',
-          '자리 비움 자동 일시정지 (0은 끔)',
-          0,
-          60,
-          '분',
-          '키보드와 마우스 입력이 없을 때 멈추고 그 시간을 기록에서 빼요. 책으로 공부할 때는 꺼 두세요.',
-        )}
+        {/* A phone has no keyboard or mouse to watch. */}
+        {!isWeb &&
+          number(
+            'idleMinutes',
+            '자리 비움 자동 일시정지 (0은 끔)',
+            0,
+            60,
+            '분',
+            '키보드와 마우스 입력이 없을 때 멈추고 그 시간을 기록에서 빼요. 책으로 공부할 때는 꺼 두세요.',
+          )}
         <Choice
           label="하루 시작 시각"
           hint="하루 시작 시각 전의 기록은 전날로 집계돼요."

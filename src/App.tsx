@@ -1,6 +1,8 @@
 import MiniTimer from './MiniTimer';
 import DayView from './DayView';
 import TimerBar from './TimerBar';
+import PhoneNav, { type PhoneTab } from './PhoneNav';
+import { isWeb, usePhone } from './phone';
 import { TaskPanel, Unscheduled } from './DaySide';
 import SessionForm from './SessionForm';
 import PlanForm from './PlanForm';
@@ -161,6 +163,8 @@ export default function App() {
   const narrow = useMedia(NARROW),
     // One column: the workspace and the timer take turns.
     single = useMedia(SINGLE),
+    // In a phone's browser: tabs along the bottom instead of the two-way switch.
+    phone = usePhone(),
     drawer = narrow || sidebarHidden;
   const toggleRef = useRef<HTMLButtonElement>(null),
     searchRef = useRef<HTMLInputElement>(null),
@@ -758,9 +762,16 @@ export default function App() {
       : []),
   ];
   const sideShown = showList || !!(showTimer && selected);
+  const phoneTab: PhoneTab | null = sideShown
+    ? 'tasks'
+    : view === 'timeline'
+      ? 'today'
+      : view === 'calendar' || view === 'stats'
+        ? view
+        : null;
   return (
     <div
-      className={`desktop-app${sideShown ? '' : ' panel-closed'}${sidebar ? ' sidebar-open' : ''}${sidebar === 'pinned' ? ' sidebar-pinned' : ''}${sidebarHidden ? ' sidebar-hidden' : ''}`}
+      className={`desktop-app${phone ? ' phone' : ''}${sideShown ? '' : ' panel-closed'}${sidebar ? ' sidebar-open' : ''}${sidebar === 'pinned' ? ' sidebar-pinned' : ''}${sidebarHidden ? ' sidebar-hidden' : ''}`}
     >
       <header className="titlebar">
         {/* The project list's button, only while the list is a drawer or put away. */}
@@ -1170,26 +1181,48 @@ export default function App() {
         onClick={() => setSidebar(false)}
       />
       {/* In a single-column window the workspace and the tasks take turns; this is the switch. */}
-      <nav className="fold-switch" aria-label="화면 전환">
-        <button
-          aria-pressed={!sideShown}
-          onClick={() => {
-            setShowTimer(false);
-            setShowList(false);
+      {phone ? (
+        <PhoneNav
+          tab={phoneTab}
+          onTab={(tab) => {
+            if (tab === 'today' && phoneTab === 'today') setDay(recordDay(Date.now()));
+            setShowTimer(tab === 'tasks');
+            setShowList(tab === 'tasks');
+            if (tab !== 'tasks') setView(tab === 'today' ? 'timeline' : tab);
           }}
-        >
-          작업공간
-        </button>
-        <button
-          aria-pressed={sideShown}
-          onClick={() => {
-            setShowTimer(true);
-            setShowList(true);
-          }}
-        >
-          업무
-        </button>
-      </nav>
+          onMore={() => toggleSidebar()}
+          onAdd={(event) =>
+            ctx.menu(event, '추가', [
+              { label: '새 업무', onSelect: newTask },
+              { label: '시간 계획', onSelect: () => setDialog({ type: 'plan' }) },
+              { label: '집중 기록 추가', onSelect: () => setDialog({ type: 'addSession' }) },
+              null,
+              { label: '새 프로젝트', onSelect: () => setDialog({ type: 'project' }) },
+            ])
+          }
+        />
+      ) : (
+        <nav className="fold-switch" aria-label="화면 전환">
+          <button
+            aria-pressed={!sideShown}
+            onClick={() => {
+              setShowTimer(false);
+              setShowList(false);
+            }}
+          >
+            작업공간
+          </button>
+          <button
+            aria-pressed={sideShown}
+            onClick={() => {
+              setShowTimer(true);
+              setShowList(true);
+            }}
+          >
+            업무
+          </button>
+        </nav>
+      )}
       <TimerBar
         ctx={ctx}
         selected={selected}
@@ -2686,14 +2719,20 @@ function SettingsDialog({
           <div className="setting-row">
             <span>
               이 {deviceName}에 안전하게 보관
-              <small>프로젝트와 집중 기록은 로컬 SQLite에 저장돼요.</small>
+              <small>
+                {isWeb
+                  ? '프로젝트와 집중 기록은 이 브라우저 안에만 저장돼요.'
+                  : '프로젝트와 집중 기록은 로컬 SQLite에 저장돼요.'}
+              </small>
             </span>
-            <button
-              className="secondary"
-              onClick={() => void api.command('data:show').catch((e) => onError(errors(e)))}
-            >
-              저장 폴더
-            </button>
+            {!isWeb && (
+              <button
+                className="secondary"
+                onClick={() => void api.command('data:show').catch((e) => onError(errors(e)))}
+              >
+                저장 폴더
+              </button>
+            )}
           </div>
           <div className="setting-row">
             <span>버전</span>

@@ -1,0 +1,367 @@
+/* A phone's browser: the same app with its screens along the bottom, one round button for adding
+   and the timer as a bar that opens into a sheet. Loaded only by the web build; every rule sits
+   under the web platform or under .phone, so the desktop window never sees it. */
+html[data-platform='web'] {
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+html[data-platform='web'] body {
+  overscroll-behavior: none;
+}
+html[data-platform='web'] .desktop-app {
+  height: 100dvh;
+}
+.desktop-app.phone {
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --strip: var(--safe-t);
+  --tabs-h: calc(54px + var(--safe-b));
+  --mini-h: 56px;
+  --bar-h: calc(var(--mini-h) + 12px + var(--tabs-h));
+  --sheet: 16px;
+}
+.phone * {
+  scrollbar-width: none;
+}
+.phone *::-webkit-scrollbar {
+  display: none;
+}
+/* Rows are pressed and held for their menus; the system's own text bubble would get in the way. */
+.phone :is(button, .day-item, .task-card, .project-row, .un-row) {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+/* Below 16px Safari zooms the page in when a field is entered. */
+.phone :is(input, select, textarea) {
+  font-size: 16px;
+}
+.phone .titlebar {
+  display: none;
+}
+/* What only a computer has: its theme switch, shortcuts, the floating timer, Google sign-in by
+   a local page, self-updating and the folder to write statistics into. */
+html[data-platform='web']
+  :is(
+    [data-settings='screen'],
+    [data-settings='desktop'],
+    [data-settings='google'],
+    [data-settings='update'],
+    .settings-nav
+      button:is(
+        [data-page='screen'],
+        [data-page='desktop'],
+        [data-page='google'],
+        [data-page='update']
+      ),
+    .stats-auto
+  ) {
+  display: none;
+}
+
+/* ---- The screens, along the bottom ---- */
+.phone-tabs {
+  position: relative;
+  z-index: 21;
+  order: 2;
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  height: var(--tabs-h);
+  padding-bottom: var(--safe-b);
+  border-top: 1px solid var(--rule);
+  background: var(--main);
+}
+.phone-tabs button,
+.phone-tabs button:hover:not(:disabled) {
+  background: none;
+}
+.phone-tabs button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+.phone-tabs svg,
+.phone-add svg,
+.bar-close svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.phone-tabs [aria-current='page'] {
+  font-weight: 650;
+  color: var(--text);
+}
+.phone-tabs [aria-current='page'] svg {
+  stroke-width: 2.1;
+}
+
+/* ---- Adding ---- */
+.phone-add,
+.phone-add:hover:not(:disabled) {
+  /* Beside the timer, in its row: nothing that scrolls ever lies under it. */
+  position: fixed;
+  z-index: 21;
+  right: 12px;
+  bottom: calc(var(--tabs-h) + 8px);
+  display: grid;
+  place-items: center;
+  width: var(--mini-h);
+  height: var(--mini-h);
+  border-radius: 50%;
+  background: var(--text);
+  color: var(--main);
+}
+.phone-add svg {
+  stroke-width: 2;
+}
+/* The round button adds; the same three as words would say it twice. */
+.phone .day-tools > button,
+.phone .page-tools > button {
+  display: none;
+}
+.phone .day-week {
+  margin-top: 8px;
+}
+
+/* ---- The timer: one line above the tabs ---- */
+.phone .timer-bar {
+  order: 1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  height: var(--mini-h);
+  margin: 4px calc(var(--mini-h) + 20px) 8px 12px;
+  padding: 0 8px 0 14px;
+  border: 1px solid var(--bar-top);
+  border-radius: 12px;
+}
+.phone .timer-bar:not(.open) :is(.bar-options, .bar-line) {
+  display: none;
+}
+/* Nothing chosen yet: the invitation gets the room the clock would take. */
+.phone .timer-bar:not(.open):has(.bar-none) .timer-digits {
+  display: none;
+}
+.phone .timer-bar:not(.open) .bar-clock {
+  gap: 12px;
+}
+.phone .timer-bar:not(.open) .timer-digits {
+  font-size: 20px;
+  line-height: 28px;
+}
+.phone .timer-bar:not(.open) :is(.bar-play, .bar-play:hover:not(:disabled)) {
+  width: 40px;
+  height: 40px;
+}
+.phone .bar-open {
+  gap: 12px;
+  width: 100%;
+  min-height: var(--mini-h);
+}
+.phone .bar-open.bar-none {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--bar-2);
+}
+.bar-gap {
+  order: 1;
+  flex: none;
+  height: calc(var(--mini-h) + 12px);
+}
+
+/* ---- The timer, opened: a sheet with the clock large and everything in reach of a thumb ---- */
+.bar-scrim {
+  position: fixed;
+  z-index: 59;
+  inset: 0;
+  background: var(--scrim);
+}
+.phone .timer-bar.open {
+  position: fixed;
+  z-index: 60;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  height: auto;
+  margin: 0;
+  padding: 4px 24px calc(24px + var(--safe-b));
+  border-radius: var(--sheet) var(--sheet) 0 0;
+}
+.bar-close {
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 36px;
+  color: var(--bar-2);
+}
+.phone .timer-bar.open .bar-open {
+  min-height: 0;
+  padding: 8px 0;
+}
+.phone .timer-bar.open .bar-open b {
+  font-size: 18px;
+  line-height: 24px;
+}
+.phone .timer-bar.open .bar-open small {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 18px;
+  white-space: normal;
+}
+.phone .timer-bar.open .bar-clock {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  margin-top: 20px;
+}
+.phone .timer-bar.open .timer-digits {
+  order: 1;
+  text-align: center;
+  font-size: 72px;
+  line-height: 80px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.phone .timer-bar.open .bar-line {
+  order: 2;
+  display: block;
+  width: auto;
+  margin-top: 16px;
+}
+.phone .timer-bar.open .bar-line p {
+  font-size: 13px;
+  line-height: 18px;
+}
+.phone .timer-bar.open :is(.bar-play, .bar-play:hover:not(:disabled)) {
+  order: 3;
+  align-self: center;
+  width: 72px;
+  height: 72px;
+  margin-top: 28px;
+}
+.phone .timer-bar.open .bar-play svg {
+  width: 24px;
+  height: 24px;
+}
+.phone .timer-bar.open .bar-options {
+  justify-self: auto;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 28px;
+  font-size: 15px;
+}
+.phone .timer-bar.open .bar-options > button {
+  flex: 1 1 0;
+  height: 48px;
+  border: 1px solid var(--bar-line);
+  border-radius: 10px;
+  color: var(--bar-text);
+}
+.phone .timer-bar.open .bar-mode {
+  flex: 1 0 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+}
+.phone .timer-bar.open .bar-mode > button {
+  height: 48px;
+  border: 1px solid var(--bar-line);
+  color: var(--bar-2);
+}
+.phone .timer-bar.open .bar-mode > button:first-of-type {
+  border-radius: 10px 0 0 10px;
+}
+.phone .timer-bar.open .bar-mode > button:last-of-type {
+  border-radius: 0 10px 10px 0;
+}
+.phone .timer-bar.open .bar-mode > [aria-pressed='true'] {
+  border-color: var(--bar-text);
+  background: var(--bar-text);
+  color: var(--bar);
+}
+/* How long, on its own line under the two ways of timing. */
+.phone .timer-bar.open .bar-mode label {
+  order: 3;
+  grid-column: 1 / -1;
+  justify-content: center;
+  gap: 6px;
+  height: 44px;
+  margin: 8px 0 0;
+  color: var(--bar-2);
+}
+.phone .timer-bar.open .bar-mode label::before {
+  content: '집중 시간';
+  margin-right: 6px;
+}
+.phone .timer-bar.open .bar-mode input {
+  width: 52px;
+  height: 36px;
+  text-align: center;
+  color: var(--bar-text);
+}
+/* A session under way has its mode fixed: the line above already says which and how long. */
+.phone .timer-bar.open .bar-mode:has(> button:disabled) {
+  display: none;
+}
+
+/* ---- The project list, from "더보기" ---- */
+.phone .sidebar,
+.phone.sidebar-open .sidebar {
+  z-index: 70;
+  top: 0;
+  bottom: 0;
+  width: min(86vw, 340px);
+  padding: calc(20px + var(--safe-t)) 16px calc(14px + var(--safe-b));
+  border-top: 0;
+}
+.phone .sidebar-backdrop,
+.phone.sidebar-pinned .sidebar-backdrop {
+  z-index: 65;
+  inset: 0;
+}
+
+/* ---- Menus come up from the bottom, as a phone's do ---- */
+.phone .context-menu {
+  inset: auto 8px calc(8px + var(--safe-b)) !important;
+  width: auto;
+  max-width: none;
+  padding: 6px;
+  border-radius: 14px;
+}
+.phone .context-menu::backdrop {
+  background: var(--scrim);
+}
+.phone .context-menu button {
+  height: 48px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 16px;
+}
+
+/* ---- Windows are sheets ---- */
+.phone .modal-backdrop {
+  align-items: flex-end;
+  padding: calc(var(--safe-t) + 16px) 0 0;
+}
+.phone .modal {
+  width: 100%;
+  max-height: 100%;
+  border-radius: var(--sheet) var(--sheet) 0 0;
+}
+.phone .modal > footer,
+.phone .modal > .modal-actions {
+  padding-bottom: calc(16px + var(--safe-b));
+}

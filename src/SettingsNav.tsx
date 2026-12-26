@@ -55,6 +55,7 @@ export default function SettingsNav({
           <button
             key={page}
             type="button"
+            data-page={page}
             aria-current={page === current || undefined}
             onClick={() => show(page)}
           >
