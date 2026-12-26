@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, MoreHorizontal } from 'lucide-react';
 import type { DialogState, Snapshot, Space } from './types';
-import ContextMenu, { menuPoint, type MenuEntry, type MenuState } from './ContextMenu';
+import ContextMenu, { type MenuEntry, type MenuState } from './ContextMenu';
 import { Section } from './StudySettings';
 import { Modal } from './ui';
 import { OVERLAY, placeInWindow } from './overlay';
@@ -11,6 +11,8 @@ import { errors, span } from './utils';
 // One is open at a time; the settings are the app's and go along from one to the next.
 
 const api = window.focusdesk;
+// The narrowest a menu is drawn (.context-menu); the row menus here are no wider.
+const MENU_WIDTH = 184;
 
 /** "프로젝트 3개 · 업무 12개 · 집중 41시간 20분" */
 export function spaceFacts(space: Space) {
@@ -323,9 +325,16 @@ export function SpaceSettings({
                   aria-label={`${space.name} 공간 메뉴`}
                   aria-haspopup="menu"
                   title="더 보기"
-                  onClick={(event) =>
-                    setMenu({ ...menuPoint(event), label: space.name, items: items(space) })
-                  }
+                  onClick={(event) => {
+                    // Under the button, ending where it ends.
+                    const at = event.currentTarget.getBoundingClientRect();
+                    setMenu({
+                      x: at.right - MENU_WIDTH,
+                      y: at.bottom + 4,
+                      label: space.name,
+                      items: items(space),
+                    });
+                  }}
                 >
                   <MoreHorizontal />
                 </button>
@@ -487,7 +496,14 @@ export function SpacePicker({
 }
 
 /** The button at the top of the project list that names the open space. */
-export function SpaceButton({ space, onOpen }: { space?: Space; onOpen: (at: DOMRect) => void }) {
+export function SpaceButton({
+  space,
+  onOpen,
+}: {
+  space?: Space;
+  /** Where the menu goes: under the goal line, so that it covers no half of it. */
+  onOpen: (at: { left: number; bottom: number }) => void;
+}) {
   // Pressing the button while its menu is open only closes the menu, as the press outside it does.
   const wasOpen = useRef(false);
   return (
@@ -500,7 +516,13 @@ export function SpaceButton({ space, onOpen }: { space?: Space; onOpen: (at: DOM
         wasOpen.current = !!document.querySelector('.context-menu[aria-label="공간"]');
       }}
       onClick={(event) => {
-        if (!wasOpen.current) onOpen(event.currentTarget.getBoundingClientRect());
+        if (!wasOpen.current)
+          onOpen({
+            left: event.currentTarget.getBoundingClientRect().left,
+            bottom: (
+              event.currentTarget.parentElement || event.currentTarget
+            ).getBoundingClientRect().bottom,
+          });
         wasOpen.current = false;
       }}
     >
