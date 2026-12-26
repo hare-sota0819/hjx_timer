@@ -2,6 +2,9 @@ const { DatabaseSync } = require('node:sqlite');
 const { randomUUID } = require('node:crypto');
 const { pickPreferences } = require('./prefs.cjs');
 const MARKS = ['square', 'circle', 'triangle', 'diamond', 'squareOutline', 'circleOutline'];
+// The make-up of the database file, as its user_version says. A file from a later make-up is not
+// one this version can be trusted to read.
+const SCHEMA_VERSION = 6;
 
 class Store {
   constructor(path) {
@@ -100,7 +103,7 @@ class Store {
         place.run(counts.get(row.projectId), row.id);
       }
     }
-    this.db.exec('PRAGMA user_version=6');
+    this.db.exec(`PRAGMA user_version=${SCHEMA_VERSION}`);
     if (!this.getSetting('sampleNotesCleared:v1')) {
       this.db
         .prepare("UPDATE tasks SET notes='' WHERE notes IN (?,?)")
@@ -1036,4 +1039,4 @@ class Store {
     };
   }
 }
-module.exports = { Store };
+module.exports = { Store, SCHEMA_VERSION };
