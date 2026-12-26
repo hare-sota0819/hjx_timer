@@ -1,23 +1,75 @@
+@font-face {
+  font-family: 'Pretendard Variable';
+  font-weight: 45 920;
+  font-display: block;
+  src: url('./assets/fonts/PretendardVariable.woff2') format('woff2');
+}
 :root {
   font-family:
-    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Segoe UI',
-    'Malgun Gothic', sans-serif;
-  color: #eae9ee;
-  background: #18181d;
+    'Pretendard Variable',
+    -apple-system,
+    BlinkMacSystemFont,
+    'SF Pro Text',
+    'Apple SD Gothic Neo',
+    'Segoe UI',
+    'Malgun Gothic',
+    sans-serif;
+  color: var(--text);
+  background: var(--main);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
-  --bg: #18181d;
-  --panel: #202026;
-  --raised: #29292f;
-  --line: #303038;
-  --muted: #92929f;
-  --soft: #b4b3c0;
-  --text: #eae9ee;
+  --side: #f6f6f5;
+  --main: #ffffff;
+  --rule: #ebebea;
+  --rule-2: #cfcfcd;
+  --sel: #f1f1f0;
+  --navsel: #e6e6e4;
+  --text: #161616;
+  --text-2: #666664;
+  --text-3: #767674;
+  --red: #d7372b;
+  --spine: #d9d9d7;
+  --spine-past: #a9a9a7;
+  --bar: #141414;
+  --bar-text: #ffffff;
+  --bar-2: #a6a6a4;
+  --bar-line: #3a3a3a;
+  --bar-top: #141414;
+  --tint: 20%;
+  --check: #ffffff;
+  /* The names the other views and the dialogs use. */
+  --bg: var(--main);
+  --panel: var(--side);
+  --raised: var(--sel);
+  --line: var(--rule);
+  --muted: var(--text-3);
+  --soft: var(--text-2);
   --mint: #aec9b6;
-  --purple: #ac9ae6;
-  color-scheme: dark;
-  font-size: 13px;
+  --purple: #a6a6a4;
+  color-scheme: light;
+  font-size: 14px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --side: #171717;
+    --main: #1d1d1d;
+    --rule: #2c2c2c;
+    --rule-2: #4a4a4a;
+    --sel: #2a2a2a;
+    --navsel: #2b2b2b;
+    --text: #f1f1f0;
+    --text-2: #adadab;
+    --text-3: #8d8d8b;
+    --red: #f0604f;
+    --spine: #3b3b3b;
+    --spine-past: #6a6a68;
+    --bar: #101010;
+    --bar-top: #2c2c2c;
+    --tint: 26%;
+    --check: #1d1d1d;
+    color-scheme: dark;
+  }
 }
 * {
   box-sizing: border-box;
@@ -45,8 +97,8 @@ button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  outline: 2px solid var(--mint);
-  outline-offset: 3px;
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
 }
 button,
 a {

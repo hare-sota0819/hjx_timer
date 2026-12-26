@@ -136,7 +136,7 @@ export default function TaskPicker({
     const place = () => {
       const edge = 8,
         shown = anchor?.isConnected && anchor.offsetParent ? anchor : null,
-        frame = shown?.closest<HTMLElement>('.timer-panel, .timer-placeholder');
+        frame = shown?.closest<HTMLElement>('.task-panel, .task-fold');
       const rect = shown?.getBoundingClientRect(),
         outer = frame?.getBoundingClientRect(),
         pad = frame ? parseFloat(getComputedStyle(frame).paddingLeft) || 0 : 0;
@@ -147,7 +147,10 @@ export default function TaskPicker({
         top = rect ? rect.bottom + 4 : 60;
       panel.style.width = `${width}px`;
       // The list scrolls inside whatever room there is below, so it never jumps above its control.
-      panel.style.maxHeight = `${Math.max(168, Math.min(440, innerHeight - edge - top))}px`;
+      // Only the timer along the bottom has none there: its list opens upwards.
+      const below = innerHeight - edge - top,
+        room = rect && below < 168 ? Math.max(below, rect.top - 60) : below;
+      panel.style.maxHeight = `${Math.max(168, Math.min(440, room))}px`;
       const at = placeInWindow(
         { width, height: panel.offsetHeight },
         rect && outer

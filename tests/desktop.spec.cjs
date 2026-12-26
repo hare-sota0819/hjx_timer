@@ -60,7 +60,7 @@ test('create project/task, time a session, sync widget, persist after restart', 
       reminderListId: 'test-daily-todo',
     }),
   );
-  await expect(page.getByRole('heading', { name: /^@\d{6}$/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^\d+월 \d+일/ })).toBeVisible();
   await page.getByRole('button', { name: '새 프로젝트', exact: true }).click();
   await page.getByLabel('프로젝트 이름').fill('Desktop test');
   await page.getByRole('button', { name: '저장', exact: true }).click();
@@ -68,7 +68,7 @@ test('create project/task, time a session, sync widget, persist after restart', 
   await page.getByLabel('업무 이름').fill('Timed task');
   await page.getByLabel('태그').fill('코딩, 테스트');
   await page.getByRole('button', { name: '저장', exact: true }).click();
-  await expect(page.getByRole('region', { name: '집중 타이머' })).toBeVisible();
+  await expect(page.getByRole('region', { name: '선택한 업무' })).toBeVisible();
   const created = await page.evaluate(async () => {
     const s = await window.focusdesk.command('snapshot');
     return s.tasks.find((t) => t.title === 'Timed task');
@@ -99,7 +99,7 @@ test('create project/task, time a session, sync widget, persist after restart', 
   await page.screenshot({ path: 'test-results/focusdesk-desktop.png' });
   await widget.screenshot({ path: 'test-results/focusdesk-widget.png' });
   await widget.getByRole('button', { name: '세션 종료', exact: true }).click();
-  await expect(page.locator('.session-row')).toHaveCount(1);
+  await expect(page.locator('.day-record')).toHaveCount(1);
   await expect(widget.locator('.mini-session-time')).toHaveText('00:00');
 
   await widget.screenshot({ path: 'test-results/focusdesk-widget-idle.png' });
@@ -120,7 +120,7 @@ test('create project/task, time a session, sync widget, persist after restart', 
   page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');
   await expect(page.locator('.task-tree-row', { hasText: 'Timed task' })).toBeVisible();
-  await expect(page.locator('.session-row').first()).toContainText('Timed task');
+  await expect(page.locator('.day-record').first()).toContainText('Timed task');
   await expect(page.locator('.error-banner')).toHaveCount(0);
 });
 test('compact layout keeps timer controls reachable and task edits work', async () => {
@@ -143,14 +143,13 @@ test('compact layout keeps timer controls reachable and task edits work', async 
   await page.getByLabel('업무 이름').fill('Sample task revised');
   await page.getByLabel('태그').fill('과제, 집중');
   await page.getByRole('button', { name: '저장', exact: true }).click();
-  await expect(page.locator('.timer-task-name')).toContainText('Sample task revised');
+  await expect(page.locator('.task-name')).toContainText('Sample task revised');
   await page.screenshot({ path: 'test-results/focusdesk-compact.png' });
 });
 
-test('right timer uses a second-stepped solid circle/manual minutes; projects archive, restore and delete', async () => {
-  await expect(page.locator('.sidebar .timer-panel')).toHaveCount(0);
-  await expect(page.locator('.insights .timer-panel')).toBeVisible();
-  await expect(page.locator('.focus-circle')).toBeVisible();
+test('the timer bar uses a second-stepped line/manual minutes; projects archive, restore and delete', async () => {
+  await expect(page.locator('.insights .task-panel')).toBeVisible();
+  await expect(page.locator('.timer-bar .timer-progress')).toBeVisible();
   await expect(page.locator('.focus-ticks')).toHaveCount(0);
   const input = page.getByLabel('집중 시간 (분)');
   await expect(input).toHaveAttribute('type', 'text');
@@ -160,15 +159,15 @@ test('right timer uses a second-stepped solid circle/manual minutes; projects ar
   await page.getByRole('button', { name: '시작', exact: true }).click();
   await expect
     .poll(async () =>
-      Number(await page.locator('.focus-circle').getAttribute('data-remaining-seconds')),
+      Number(await page.locator('.timer-progress').getAttribute('data-remaining-seconds')),
     )
     .toBeLessThan(60);
   await page.getByRole('button', { name: '일시정지', exact: true }).click();
-  const frozen = await page.locator('.focus-circle').getAttribute('style');
-  await page.screenshot({ path: 'test-results/focusdesk-solid-circle.png' });
-  expect(await page.locator('.focus-circle').getAttribute('style')).toBe(frozen);
+  const frozen = await page.locator('.timer-progress b').getAttribute('style');
+  await page.screenshot({ path: 'test-results/focusdesk-timer-line.png' });
+  expect(await page.locator('.timer-progress b').getAttribute('style')).toBe(frozen);
   await page.getByRole('button', { name: '세션 종료', exact: true }).click();
-  await expect(page.locator('.timer-panel .task-notes')).toHaveCount(0);
+  await expect(page.locator('.task-panel .task-memo')).toHaveCount(0);
   await page.getByRole('button', { name: 'Desktop test 수정', exact: true }).click();
   await page.getByRole('button', { name: '프로젝트 보관', exact: true }).click();
   await expect(page.locator('.project-tree')).not.toContainText('Desktop test');
@@ -199,25 +198,31 @@ test('right timer uses a second-stepped solid circle/manual minutes; projects ar
 });
 
 test('delete a saved focus session updates history without stopping the active timer', async () => {
-  await page.getByRole('button', { name: /^@\d{6}$/ }).click();
+  await page.locator('.main-nav').getByRole('button', { name: '오늘', exact: true }).click();
   const before = await page.evaluate(() => window.focusdesk.command('snapshot'));
   expect(before.sessions.length).toBeGreaterThan(0);
   const removed = before.sessions[0];
   await page.getByRole('button', { name: '자율 측정', exact: true }).click();
   await page.getByRole('button', { name: '시작', exact: true }).click();
-  await page.locator('.session-delete').first().click();
+  await page
+    .getByRole('button', { name: /집중 세션 삭제$/ })
+    .first()
+    .click();
   await page.getByRole('button', { name: '취소', exact: true }).click();
   expect((await page.evaluate(() => window.focusdesk.command('snapshot'))).sessions.length).toBe(
     before.sessions.length,
   );
-  await page.locator('.session-delete').first().click();
+  await page
+    .getByRole('button', { name: /집중 세션 삭제$/ })
+    .first()
+    .click();
   await page.getByRole('button', { name: '삭제 확인', exact: true }).click();
-  await expect(page.locator('.session-row')).toHaveCount(before.sessions.length - 1);
+  await expect(page.locator('.day-record')).toHaveCount(before.sessions.length - 1);
   const after = await page.evaluate(() => window.focusdesk.command('snapshot'));
   expect(after.sessions.some((s) => s.id === removed.id)).toBe(false);
   expect(after.tasks).toEqual(before.tasks);
   expect(after.timer.status).toBe('running');
-  await expect(page.locator('.timeline-block.actual:not(.running)')).toHaveCount(
+  await expect(page.locator('.day-act:not(.running)')).toHaveCount(
     after.sessions.reduce((sum, s) => sum + s.segments.length, 0),
   );
   await page.getByRole('button', { name: '세션 종료', exact: true }).click();
@@ -279,20 +284,20 @@ test('completed work is hidden by default and returns through the date picker; i
     await expect(win.locator('.project-tree')).not.toContainText('미리알림');
     await expect(win.locator('.project-tree')).not.toContainText('Past completed');
     await expect(win.locator('.project-tree')).toContainText('Overdue pending');
-    await expect(win.locator('.day-task-history')).toContainText('Today completed');
+    await expect(win.locator('.day-finished')).toContainText('Today completed');
     await win.getByRole('button', { name: '모든 업무', exact: false }).click();
     await expect(win.locator('.task-board')).not.toContainText('Past completed');
     await expect(win.locator('.task-board')).toContainText('Imported pending');
     await win.getByLabel('지난 완료 업무 포함').check();
     await expect(win.locator('.task-board')).toContainText('Past completed');
-    await win.getByRole('button', { name: /^@\d{6}$/ }).click();
+    await win.locator('.main-nav').getByRole('button', { name: '오늘', exact: true }).click();
     await win.getByLabel('기록 날짜').fill(date);
-    await expect(win.locator('.day-task-history')).toContainText('Past completed');
-    await expect(win.locator('.day-task-history')).toContainText('Past focus only');
+    await expect(win.locator('.day-finished')).toContainText('Past completed');
+    await expect(win.locator('.day-line')).toContainText('Past focus only');
     await expect(win.locator('.project-tree')).not.toContainText('Overdue pending');
     await win.screenshot({ path: 'test-results/focusdesk-history.png' });
-    await win.getByRole('button', { name: '오늘', exact: true }).click();
-    await expect(win.locator('.day-task-history')).not.toContainText('Past completed');
+    await win.locator('.day-head').getByRole('button', { name: '오늘', exact: true }).click();
+    await expect(win.locator('.day-main')).not.toContainText('Past completed');
     await expect(win.locator('.project-tree')).toContainText('Overdue pending');
   } finally {
     await history.close();
@@ -306,7 +311,7 @@ test('header goal can be edited in place and persists independently of the viewe
   await page.getByRole('button', { name: '저장', exact: true }).click();
   await expect(page.locator('.goal-button')).toContainText('Reading goal');
   const countdown = await page.locator('.goal-button b').innerText();
-  await page.getByRole('button', { name: /^@\d{6}$/ }).click();
+  await page.locator('.main-nav').getByRole('button', { name: '오늘', exact: true }).click();
   await page.getByLabel('기록 날짜').fill('2025-01-01');
   await expect(page.locator('.goal-button b')).toHaveText(countdown);
   await expect(page.getByText('LOCAL WORKSPACE', { exact: true })).toHaveCount(0);
@@ -527,9 +532,9 @@ test('manual focus records update daily totals, validate overlaps, cross midnigh
       },
       { task: task.id, other: other.id },
     );
-    await expect(win.locator('.timer-task-name')).toContainText('Another task');
+    await expect(win.locator('.task-name')).toContainText('Another task');
     await win.locator('.task-tree-row', { hasText: 'Sample task' }).click();
-    await expect(win.locator('.timer-task-name')).toContainText('Sample task');
+    await expect(win.locator('.task-name')).toContainText('Sample task');
     const before = await win.evaluate(() => window.focusdesk.command('snapshot'));
     expect(before.timer.taskId).toBe(other.id);
     const past = new Date();
@@ -552,14 +557,12 @@ test('manual focus records update daily totals, validate overlaps, cross midnigh
     await win.screenshot({ path: 'test-results/focusdesk-manual-session-form.png' });
     await form.getByRole('button', { name: '기록 저장' }).click();
     await expect(form).toHaveCount(0);
-    await expect(win.locator('.header-focus-time')).toHaveText('1시간 30분');
-    await expect(win.locator('.session-row')).toHaveCount(1);
-    await expect(win.locator('.session-row')).toContainText('직접 추가');
-    await expect(win.locator('.day-task-history')).toContainText('Sample task');
-    await expect(win.locator('.timeline-block.actual:not(.running)')).toHaveCount(1);
-    await expect(win.locator('.project-stat').filter({ hasText: 'Project Alpha' })).toContainText(
-      '1h 30m',
-    );
+    await expect(win.locator('.day-focus')).toHaveText('1시간 30분');
+    await expect(win.locator('.day-record')).toHaveCount(1);
+    await expect(win.locator('.day-record')).toContainText('직접 추가');
+    await expect(win.locator('.day-line')).toContainText('Sample task');
+    await expect(win.locator('.day-act:not(.running)')).toHaveCount(1);
+    await expect(win.locator('.day-week button[aria-pressed="true"] u')).toHaveCount(1);
     const saved = await win.evaluate(() => window.focusdesk.command('snapshot'));
     expect(saved.sessions[0].seconds).toBe(5400);
     expect(saved.tasks).toEqual(before.tasks);
@@ -577,10 +580,10 @@ test('manual focus records update daily totals, validate overlaps, cross midnigh
     await form.getByLabel('시작 일시').fill(`${date}T23:50`);
     await form.getByLabel('종료 일시').fill(`${next}T00:20`);
     await form.getByRole('button', { name: '기록 저장' }).click();
-    await expect(win.locator('.header-focus-time')).toHaveText('1시간 40분');
+    await expect(win.locator('.day-focus')).toHaveText('1시간 40분');
     await win.getByLabel('기록 날짜', { exact: true }).fill(next);
-    await expect(win.locator('.header-focus-time')).toHaveText('0시간 20분');
-    await expect(win.locator('.session-row')).toHaveCount(1);
+    await expect(win.locator('.day-focus')).toHaveText('20분');
+    await expect(win.locator('.day-record')).toHaveCount(1);
     await win.getByRole('button', { name: '기록 추가', exact: true }).click();
     form = win.getByRole('dialog', { name: '집중 세션 추가' });
     await form.getByLabel('종료 일시').fill('2099-01-01T12:00');
@@ -591,16 +594,16 @@ test('manual focus records update daily totals, validate overlaps, cross midnigh
     win = await manual.firstWindow();
     await win.waitForLoadState('domcontentloaded');
     await win.getByLabel('기록 날짜', { exact: true }).fill(next);
-    await expect(win.locator('.header-focus-time')).toHaveText('0시간 20분');
+    await expect(win.locator('.day-focus')).toHaveText('20분');
     expect((await win.evaluate(() => window.focusdesk.command('snapshot'))).sessions).toHaveLength(
       2,
     );
-    await win.locator('.session-delete').click();
+    await win.getByRole('button', { name: /집중 세션 삭제$/ }).click();
     await win.getByRole('button', { name: '삭제 확인', exact: true }).click();
-    await expect(win.locator('.header-focus-time')).toHaveText('0시간 0분');
+    await expect(win.locator('.day-focus')).toHaveText('0분');
     await win.getByLabel('기록 날짜', { exact: true }).fill(date);
-    await expect(win.locator('.header-focus-time')).toHaveText('1시간 30분');
-    await win.locator('.session-history').scrollIntoViewIfNeeded();
+    await expect(win.locator('.day-focus')).toHaveText('1시간 30분');
+    await win.locator('.day-records').scrollIntoViewIfNeeded();
     await win.screenshot({ path: 'test-results/focusdesk-manual-session-history.png' });
   } finally {
     await manual.close();
@@ -847,7 +850,7 @@ test('study options, timer extras, the day queue, session edits, statistics and 
     await win.waitForLoadState('domcontentloaded');
     const errors = [];
     win.on('pageerror', (error) => errors.push(error.message));
-    await expect(win.getByRole('heading', { name: /^@\d{6}$/ })).toBeVisible();
+    await expect(win.getByRole('heading', { name: /^\d+월 \d+일/ })).toBeVisible();
     const snapshot = () => win.evaluate(() => window.focusdesk.command('snapshot'));
     let state = await snapshot();
     expect(state.settings).toMatchObject({
@@ -900,14 +903,15 @@ test('study options, timer extras, the day queue, session edits, statistics and 
 
     // The start form follows the default length, the clock counts up, and a running pomodoro can grow.
     await win.locator('.task-tree-row', { hasText: 'Sample task' }).click();
-    const panel = win.getByRole('region', { name: '집중 타이머' });
-    await expect(panel.getByLabel('집중 시간 (분)')).toHaveValue('25');
-    await expect(panel.locator('.timer-digits')).toHaveText('00:00');
-    await expect(panel.getByRole('button', { name: '5분 연장' })).toHaveCount(0);
-    await panel.getByRole('button', { name: '시작', exact: true }).click();
-    await expect.poll(() => panel.locator('.timer-digits').innerText()).not.toBe('00:00');
-    await panel.getByRole('button', { name: '5분 연장' }).click();
-    await expect(panel.getByLabel('집중 시간 (분)')).toHaveValue('30');
+    const panel = win.getByRole('region', { name: '선택한 업무' }),
+      bar = win.getByRole('region', { name: '집중 타이머' });
+    await expect(bar.getByLabel('집중 시간 (분)')).toHaveValue('25');
+    await expect(bar.locator('.timer-digits')).toHaveText('00:00');
+    await expect(bar.getByRole('button', { name: '5분 연장' })).toHaveCount(0);
+    await bar.getByRole('button', { name: '시작', exact: true }).click();
+    await expect.poll(() => bar.locator('.timer-digits').innerText()).not.toBe('00:00');
+    await bar.getByRole('button', { name: '5분 연장' }).click();
+    await expect(bar.getByLabel('집중 시간 (분)')).toHaveValue('30');
     expect((await snapshot()).timer.targetSeconds).toBe(1800);
 
     // Progress, review count, the stuck flag and the day's queue belong to the task.
@@ -929,7 +933,7 @@ test('study options, timer extras, the day queue, session edits, statistics and 
     await expect(plan.locator('.queue-row')).toContainText('Sample task');
     await expect(plan.locator('.queue-row')).toContainText('2/40 · 1회독 · 막힘');
     await expect(plan.getByRole('button', { name: '다음 업무 시작' })).toHaveCount(0);
-    await panel.getByRole('button', { name: '세션 종료' }).click();
+    await bar.getByRole('button', { name: '세션 종료' }).click();
     await expect(plan.getByRole('button', { name: '다음 업무 시작' })).toBeVisible();
     state = await snapshot();
     expect(state.timer).toBeNull();
@@ -945,7 +949,7 @@ test('study options, timer extras, the day queue, session edits, statistics and 
     if (new Date(seededEnd).getDate() !== new Date().getDate())
       await win.getByRole('button', { name: '이전 날' }).click();
     await win
-      .locator('.session-row', { hasText: '직접 추가' })
+      .locator('.day-record', { hasText: '직접 추가' })
       .getByRole('button', { name: /집중 세션 수정$/ })
       .click();
     const edit = win.getByRole('dialog', { name: '집중 세션 수정' });
@@ -1023,7 +1027,7 @@ test('study options, timer extras, the day queue, session edits, statistics and 
 
     // Not everything gets done: importance, steps and postponing say what matters and what moves.
     await win.locator('.main-nav button').first().click();
-    await win.getByRole('button', { name: '오늘', exact: true }).click();
+    await win.locator('.day-head').getByRole('button', { name: '오늘', exact: true }).click();
     await panel
       .getByRole('group', { name: '중요도' })
       .getByRole('button', { name: '꼭', exact: true })
@@ -1094,9 +1098,9 @@ test('study options, timer extras, the day queue, session edits, statistics and 
     // A time plan reserves a slot on the timeline without counting as focus time.
     if (!isMac) {
       await win.locator('.main-nav button').first().click();
-      await win.getByRole('button', { name: '오늘', exact: true }).click();
-      await expect(win.locator('.timeline-shell')).toHaveClass(/single-lane/);
-      await panel.getByRole('button', { name: '시간 계획' }).click();
+      await win.locator('.day-head').getByRole('button', { name: '오늘', exact: true }).click();
+      await expect(win.locator('.day-item.plan')).toHaveCount(0);
+      await panel.getByRole('button', { name: '시간 계획 추가' }).click();
       const planning = win.getByRole('dialog', { name: '시간 계획 추가' });
       await expect(planning.getByLabel('계획할 업무').locator('option:checked')).toHaveText(
         'Urgent report',
@@ -1104,20 +1108,20 @@ test('study options, timer extras, the day queue, session edits, statistics and 
       await planning.getByLabel('계획 길이').selectOption('90');
       await planning.getByRole('button', { name: '계획 저장' }).click();
       await expect(win.locator('.toast')).toContainText('시간 계획을 추가했어요.');
-      await expect(win.locator('.timeline-shell')).not.toHaveClass(/single-lane/);
-      const slot = win.locator('.timeline-block.planned');
+      const slot = win.locator('.day-item.plan');
       await expect(slot).toHaveCount(1);
       await expect(slot).toContainText('Urgent report');
       state = await snapshot();
       expect(state.plans).toHaveLength(1);
       expect(state.plans[0].endAt - state.plans[0].startAt).toBe(90 * 60000);
       expect(state.sessions).toHaveLength(2);
-      await slot.click();
+      // Choosing the plan on the timeline opens its task, and the plan is opened from there.
+      await slot.locator('.day-open').click();
+      await panel.getByRole('button', { name: /계획 열기$/ }).click();
       const detail = win.getByRole('dialog', { name: '시간 계획', exact: true });
       await expect(detail).toContainText('Urgent report');
       await detail.getByRole('button', { name: '계획 삭제' }).click();
-      await expect(win.locator('.timeline-block.planned')).toHaveCount(0);
-      await expect(win.locator('.timeline-shell')).toHaveClass(/single-lane/);
+      await expect(win.locator('.day-item.plan')).toHaveCount(0);
       expect((await snapshot()).plans).toEqual([]);
     }
     expect(errors).toEqual([]);
@@ -1147,11 +1151,13 @@ test('a narrow window folds up: the project list becomes a drawer, then workspac
       win.evaluate(() =>
         [
           document.documentElement,
-          ...document.querySelectorAll('.titlebar, .main-content, .insights'),
+          ...document.querySelectorAll(
+            '.titlebar, .main-content, .insights, .day-scroll, .timer-bar',
+          ),
         ].every((element) => element.scrollWidth <= element.clientWidth + 1),
       );
     const drawer = win.getByRole('button', { name: '프로젝트 목록', exact: true }),
-      dayHeading = win.getByRole('heading', { name: /^@\d{6}$/ });
+      dayHeading = win.getByRole('heading', { name: /^\d+월 \d+일/ });
     // At the original's smallest size nothing changes: three columns and no drawer button.
     await resize(1000, 720);
     await expect.poll(async () => (await size()).width).toBe(1000);
@@ -1165,7 +1171,8 @@ test('a narrow window folds up: the project list becomes a drawer, then workspac
     await expect(win.locator('.sidebar')).toBeVisible();
     await win.locator('.task-tree-row', { hasText: 'Sample task' }).click();
     await expect(win.locator('.sidebar')).toBeHidden();
-    const panel = win.getByRole('region', { name: '집중 타이머' });
+    const panel = win.getByRole('region', { name: '선택한 업무' }),
+      bar = win.getByRole('region', { name: '집중 타이머' });
     await expect(panel).toBeVisible();
     await expect(dayHeading).toBeVisible();
     expect(await fits()).toBe(true);
@@ -1175,21 +1182,26 @@ test('a narrow window folds up: the project list becomes a drawer, then workspac
     const small = await size();
     await expect(panel).toBeVisible();
     await expect(win.locator('.main-content')).toBeHidden();
-    const start = await panel.getByRole('button', { name: '시작', exact: true }).boundingBox();
+    const start = await bar.getByRole('button', { name: '시작', exact: true }).boundingBox();
     expect(start.x).toBeGreaterThanOrEqual(0);
     expect(start.x + start.width).toBeLessThanOrEqual(small.width);
-    // The header's buttons all stay, clear of the window controls.
-    for (const name of ['프로젝트 목록', '목표 수정', '미니 타이머']) {
-      const button = await win
-        .locator('.titlebar')
-        .getByRole('button', { name, exact: true })
-        .boundingBox();
-      expect(button.x).toBeGreaterThanOrEqual(0);
-      expect(button.x + button.width).toBeLessThanOrEqual(small.width - (isMac ? 0 : 138));
-    }
+    // The strip keeps the list's button, clear of the window controls; the timer's own stay in the bar.
+    const strip = await win
+      .locator('.titlebar')
+      .getByRole('button', { name: '프로젝트 목록', exact: true })
+      .boundingBox();
+    expect(strip.x).toBeGreaterThanOrEqual(0);
+    expect(strip.x + strip.width).toBeLessThanOrEqual(small.width - (isMac ? 0 : 138));
+    const mini = await bar.getByRole('button', { name: '미니 타이머', exact: true }).boundingBox();
+    expect(mini.x).toBeGreaterThanOrEqual(0);
+    expect(mini.x + mini.width).toBeLessThanOrEqual(small.width);
+    // The goal is in the drawer, under the user's name.
+    await drawer.click();
+    await expect(win.getByRole('button', { name: '목표 수정', exact: true })).toBeInViewport();
+    await win.keyboard.press('Escape');
     expect(await fits()).toBe(true);
     const turns = win.getByRole('navigation', { name: '화면 전환' });
-    await expect(turns.getByRole('button', { name: '집중 타이머' })).toHaveAttribute(
+    await expect(turns.getByRole('button', { name: '업무', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
@@ -1197,24 +1209,21 @@ test('a narrow window folds up: the project list becomes a drawer, then workspac
     await expect(dayHeading).toBeVisible();
     await expect(panel).toBeHidden();
     // The screens are chosen in the drawer, which goes away once one is picked.
-    for (const name of [/^모든 업무/, '달력', '통계', '아카이브', /^@\d{6}$/]) {
+    for (const name of [/^모든 업무/, '달력', '통계', '아카이브', '오늘']) {
       await drawer.click();
       await win.locator('.main-nav').getByRole('button', { name, exact: true }).click();
       await expect(win.locator('.sidebar')).toBeHidden();
       expect(await fits()).toBe(true);
     }
     // From the timer's turn, choosing a screen brings the workspace back.
-    await turns.getByRole('button', { name: '집중 타이머' }).click();
+    await turns.getByRole('button', { name: '업무', exact: true }).click();
     await expect(panel).toBeVisible();
     await drawer.click();
     await win.locator('.main-nav').getByRole('button', { name: '달력', exact: true }).click();
     await expect(win.getByRole('region', { name: '달력' })).toBeVisible();
     await expect(panel).toBeHidden();
     await drawer.click();
-    await win
-      .locator('.main-nav')
-      .getByRole('button', { name: /^@\d{6}$/ })
-      .click();
+    await win.locator('.main-nav').getByRole('button', { name: '오늘', exact: true }).click();
     // Dialogs stay inside the window too.
     await drawer.click();
     await win.getByRole('button', { name: settingsName, exact: true }).click();
@@ -1224,7 +1233,7 @@ test('a narrow window folds up: the project list becomes a drawer, then workspac
     expect(box.x + box.width).toBeLessThanOrEqual(small.width);
     expect(box.y + box.height).toBeLessThanOrEqual(small.height);
     await win.getByRole('dialog').getByRole('button', { name: '닫기' }).click();
-    await turns.getByRole('button', { name: '집중 타이머' }).click();
+    await turns.getByRole('button', { name: '업무', exact: true }).click();
     await expect(panel).toBeVisible();
     await expect(win.locator('.main-content')).toBeHidden();
     await win.screenshot({ path: 'test-results/archive-narrow.png' });
@@ -1328,8 +1337,9 @@ test('lists and forms: periods, steps written like a document, drafts, menus, sh
     ]);
     // A task whose first day is still ahead says so in the list. The saved draft is gone.
     await expect(row).toContainText('06.03부터');
-    const panel = win.getByRole('region', { name: '집중 타이머' });
-    await expect(panel.locator('.timer-period')).toContainText('06.03–06.05');
+    const panel = win.getByRole('region', { name: '선택한 업무' }),
+      bar = win.getByRole('region', { name: '집중 타이머' });
+    await expect(panel.locator('.task-period')).toContainText('06.03–06.05');
     await panel.getByRole('button', { name: '선택한 업무 수정' }).click();
     await expect(editing.getByRole('status')).toHaveCount(0);
     await editing.getByRole('button', { name: '취소' }).click();
@@ -1362,14 +1372,14 @@ test('lists and forms: periods, steps written like a document, drafts, menus, sh
     const choice = panel.getByLabel('지금 할 단계');
     await expect(choice).toHaveValue('');
     await choice.selectOption({ label: '2단계 문제' });
-    await panel.getByRole('button', { name: '자율 측정' }).click();
-    await panel.getByRole('button', { name: '시작', exact: true }).click();
+    await bar.getByRole('button', { name: '자율 측정' }).click();
+    await bar.getByRole('button', { name: '시작', exact: true }).click();
     await expect(panel.locator('.step-row.current')).toContainText('지금');
     await win.waitForTimeout(1300);
     // Ticking that step off lines up the next one; the running session was still spent on this one.
     await panel.getByRole('checkbox', { name: /^2단계 문제/ }).click();
-    await panel.getByRole('button', { name: '세션 종료' }).click();
-    await expect(win.locator('.session-row').first()).toContainText('자율 측정 · 2단계 문제');
+    await bar.getByRole('button', { name: '세션 종료' }).click();
+    await expect(win.locator('.day-record').first()).toContainText('자율 측정 · 2단계 문제');
     state = await snapshot();
     sample = state.tasks.find((task) => task.title === 'Sample task');
     expect(state.sessions[0].stepTitle).toBe('2단계 문제\n홀수 번만');
@@ -1389,7 +1399,7 @@ test('lists and forms: periods, steps written like a document, drafts, menus, sh
     await win.keyboard.press(`${mod}+3`);
     await expect(win.getByRole('heading', { name: '모든 업무' })).toBeVisible();
     await win.keyboard.press(`${mod}+1`);
-    await expect(win.getByRole('heading', { name: /^@\d{6}$/ })).toBeVisible();
+    await expect(win.getByRole('heading', { name: /^\d+월 \d+일/ })).toBeVisible();
 
     // A new task goes to the end of its project, and nothing moves unless it is moved.
     const alpha = sidebar.locator('.project-group', { hasText: 'Project Alpha' });
@@ -1483,7 +1493,7 @@ test('amounts count in a unit and give way to steps; a project make-up is saved 
     );
     await expect.poll(() => win.evaluate(() => innerWidth)).toBeGreaterThan(1100);
     const sidebar = win.locator('.sidebar'),
-      panel = win.getByRole('region', { name: '집중 타이머' }),
+      panel = win.getByRole('region', { name: '선택한 업무' }),
       editing = win.getByRole('dialog', { name: '업무 수정' });
     const tasksIn = async (name) => {
       const state = await snapshot(),
@@ -1676,7 +1686,8 @@ test('the timer heading moves on to another task: same project, another project,
       );
     const size = () => win.evaluate(() => ({ width: innerWidth, height: innerHeight }));
     const snapshot = () => win.evaluate(() => window.focusdesk.command('snapshot'));
-    const panel = win.getByRole('region', { name: '집중 타이머' });
+    const panel = win.getByRole('region', { name: '선택한 업무' }),
+      bar = win.getByRole('region', { name: '집중 타이머' });
     const picker = win.getByRole('dialog', { name: '업무 바꾸기' });
     const rows = picker.getByRole('option');
     const titles = () => picker.locator('.picker-row .row-title').allInnerTexts();
@@ -1692,7 +1703,7 @@ test('the timer heading moves on to another task: same project, another project,
       expect(box.y + box.height).toBeLessThanOrEqual(area.height);
     };
     await resize(1280, 800);
-    await expect(win.getByRole('heading', { name: /^@\d{6}$/ })).toBeVisible();
+    await expect(win.getByRole('heading', { name: /^\d+월 \d+일/ })).toBeVisible();
 
     // With no task chosen the shortcut brings the list: the projects first, then one's tasks.
     await win.keyboard.press(`${mod}+p`);
@@ -1728,7 +1739,7 @@ test('the timer heading moves on to another task: same project, another project,
     await win.keyboard.press('Enter');
     await expect(picker).toBeHidden();
     await expect(panel).toBeVisible();
-    await expect(win.locator('.timer-task-name')).toContainText('Beta reading');
+    await expect(win.locator('.task-name')).toContainText('Beta reading');
     // Opened from the task's name it is as wide as the panel and stays inside the window.
     await byTask.click();
     await inWindow();
@@ -1747,12 +1758,12 @@ test('the timer heading moves on to another task: same project, another project,
         .allInnerTexts(),
     );
     await rows.filter({ hasText: 'Another task' }).click();
-    await expect(win.locator('.timer-task-name')).toContainText('Another task');
+    await expect(win.locator('.task-name')).toContainText('Another task');
     await expect(win.locator('.task-tree-row.selected')).toContainText('Another task');
 
     // The task being timed carries the clock in the list, and so does its project.
-    await panel.getByRole('button', { name: '자율 측정', exact: true }).click();
-    await panel.getByRole('button', { name: '시작', exact: true }).click();
+    await bar.getByRole('button', { name: '자율 측정', exact: true }).click();
+    await bar.getByRole('button', { name: '시작', exact: true }).click();
     await expect.poll(async () => (await snapshot()).timer?.status).toBe('running');
     await byTask.click();
     await expect(rows.filter({ hasText: 'Another task' }).locator('.picker-clock')).toBeVisible();
@@ -1768,7 +1779,7 @@ test('the timer heading moves on to another task: same project, another project,
     // Moving on to another task works as it does from the project list: the session being timed
     // is saved first.
     await rows.filter({ hasText: 'Alpha notes' }).click();
-    await expect(win.locator('.timer-task-name')).toContainText('Alpha notes');
+    await expect(win.locator('.task-name')).toContainText('Alpha notes');
     await expect(win.locator('.toast')).toContainText('이전 업무의 집중 기록을 저장했어요.');
     let state = await snapshot();
     expect(state.timer).toBeNull();
@@ -1781,13 +1792,13 @@ test('the timer heading moves on to another task: same project, another project,
     await rows.filter({ hasText: '다른 프로젝트' }).click();
     await expect(rows.filter({ hasText: 'Project Beta' })).toHaveAttribute('aria-selected', 'true');
     // A click anywhere else closes it and changes nothing.
-    await win.locator('.timeline-columns-heading').click();
+    await win.locator('.day-legend').click();
     await expect(picker).toBeHidden();
-    await expect(win.locator('.timer-task-name')).toContainText('Alpha notes');
+    await expect(win.locator('.task-name')).toContainText('Alpha notes');
 
     // The shortcut opens it on the task's own project; typing searches every project by task,
     // tag and project name, and it also unfolds a timer that was put away.
-    await panel.getByRole('button', { name: '타이머 접기' }).click();
+    await panel.getByRole('button', { name: '업무 접기' }).click();
     await expect(panel).toBeHidden();
     await win.keyboard.press(`${mod}+p`);
     await expect(panel).toBeVisible();
@@ -1808,8 +1819,8 @@ test('the timer heading moves on to another task: same project, another project,
     await win.keyboard.press('ArrowDown');
     await win.keyboard.press('Enter');
     await expect(picker).toBeHidden();
-    await expect(win.locator('.timer-task-name')).toContainText('Another task');
-    await expect(panel.getByRole('button', { name: '시작', exact: true })).toBeVisible();
+    await expect(win.locator('.task-name')).toContainText('Another task');
+    await expect(bar.getByRole('button', { name: '시작', exact: true })).toBeVisible();
     // The same shortcut puts the list away.
     await win.keyboard.press(`${mod}+p`);
     await expect(picker).toBeVisible();
@@ -1825,7 +1836,7 @@ test('the timer heading moves on to another task: same project, another project,
     await creating.getByLabel('업무 이름').fill('Gamma first');
     await creating.getByRole('button', { name: '저장', exact: true }).click();
     await expect(creating).toBeHidden();
-    await expect(win.locator('.timer-task-name')).toContainText('Gamma first');
+    await expect(win.locator('.task-name')).toContainText('Gamma first');
     state = await snapshot();
     expect(state.tasks.find((t) => t.title === 'Gamma first').projectId).toBe(
       state.projects.find((p) => p.name === 'Project Gamma').id,
@@ -2042,7 +2053,7 @@ test('the mini timer keeps its bar at any size, may hang off the screen, names t
     await expect(mini.locator('.mini-task-name')).toHaveText('Sample task');
     await expect(mini.locator('.mini-project-name')).toHaveText('Project Alpha');
     // The main window brings the task being timed into view.
-    await expect(win.locator('.timer-task-name')).toContainText('Sample task');
+    await expect(win.locator('.task-name')).toContainText('Sample task');
 
     // A right-click on the name lists the same project's tasks; switching saves the session and
     // starts the next.
@@ -2058,7 +2069,7 @@ test('the mini timer keeps its bar at any size, may hang off the screen, names t
     await expect.poll(async () => (await snapshot()).timer?.taskId).toBe(notes.id);
     state = await snapshot();
     expect(state.sessions.some((session) => session.taskId === sample.id)).toBe(true);
-    await expect(win.locator('.timer-task-name')).toContainText('Alpha & notes');
+    await expect(win.locator('.task-name')).toContainText('Alpha & notes');
     // The menu lists every project, the current one marked, each opening onto its tasks.
     await mini.getByRole('button', { name: '위젯 메뉴' }).click();
     list = (await menu()).find((item) => item.label === '업무 바꾸기').items;
@@ -2081,7 +2092,7 @@ test('the mini timer keeps its bar at any size, may hang off the screen, names t
     await launched.close();
   }
 });
-test('timeline blocks are laid out as in the original: by their times, sharing the width only when times overlap', async () => {
+test('the timeline places focus by its times, side by side only when times overlap', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-lane-'));
   testWorkspace(dir);
   const past = new Date();
@@ -2114,8 +2125,7 @@ test('timeline blocks are laid out as in the original: by their times, sharing t
     await win
       .getByLabel('기록 날짜', { exact: true })
       .fill(`${past.getFullYear()}-${pad(past.getMonth() + 1)}-${pad(past.getDate())}`);
-    const lane = win.locator('.timeline-lane').last(),
-      blocks = lane.locator('.timeline-block.actual');
+    const blocks = win.locator('.day-act');
     await expect(blocks).toHaveCount(5);
     const boxes = await blocks.evaluateAll((elements) =>
       elements.map((element) => {
@@ -2123,16 +2133,81 @@ test('timeline blocks are laid out as in the original: by their times, sharing t
         return { title: element.title, x: box.x, y: box.y, right: box.right, bottom: box.bottom };
       }),
     );
-    const width = (await lane.boundingBox()).width;
     const find = (time) => boxes.find((box) => box.title.includes(time));
-    // None of these sessions share a minute, so each has the whole width of the lane.
-    for (const box of boxes) expect(Math.round(box.right - box.x)).toBe(Math.round(width - 8));
-    // Each starts where its time says: an hour is 66px, so two minutes are just over 2px.
-    expect(find('20:32').y - find('20:30').y).toBeCloseTo((2 / 60) * 66, 0);
-    expect(find('19:58').y - find('18:03').y).toBeCloseTo((115 / 60) * 66, 0);
+    // None of these sessions share a minute, so all of them stay in the first lane, 40px wide.
+    for (const box of boxes) {
+      expect(Math.round(box.x)).toBe(Math.round(boxes[0].x));
+      expect(Math.round(box.right - box.x)).toBe(40);
+    }
+    // Each starts where its time says: an hour is 62px, so two minutes are just over 2px.
+    expect(find('20:32').y - find('20:30').y).toBeCloseTo((2 / 60) * 62, 0);
+    expect(find('19:58').y - find('18:03').y).toBeCloseTo((115 / 60) * 62, 0);
     // A block is at least 4px tall, whatever its length.
     expect(find('20:30').bottom - find('20:30').y).toBeCloseTo(4, 0);
     await win.screenshot({ path: 'test-results/archive-timeline-short.png' });
+  } finally {
+    await launched.close();
+  }
+});
+test('the day shows plans with the focus spent on them: start, finish and give a time from there', async () => {
+  test.skip(isMac, 'Time plans are made in Apple’s calendar on a Mac');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-day-'));
+  testWorkspace(dir);
+  const at = (hour, minute = 0) => new Date().setHours(hour, minute, 0, 0);
+  const store = new Store(path.join(dir, 'focusdesk.sqlite'));
+  const sample = store.tasks().find((t) => t.title === 'Sample task'),
+    another = store.tasks().find((t) => t.title === 'Another task');
+  store.addPlan({ taskId: sample.id, startAt: at(9), endAt: at(10) });
+  store.addPlan({ taskId: another.id, startAt: at(9, 30), endAt: at(10, 30) });
+  const yesterday = at(9) - 86400000;
+  store.addManualSession({
+    taskId: another.id,
+    startedAt: yesterday,
+    endedAt: yesterday + 1800000,
+  });
+  store.close();
+  const launched = await electron.launch({
+    args: [path.resolve('.')],
+    env: { ...process.env, FOCUSDESK_TEST: '1', FOCUSDESK_DATA_DIR: dir },
+  });
+  try {
+    const win = await launched.firstWindow();
+    await win.waitForLoadState('domcontentloaded');
+    const snapshot = () => win.evaluate(() => window.focusdesk.command('snapshot'));
+    const item = win.locator('.day-item.plan', { hasText: 'Sample task' }),
+      other = win.locator('.day-item.plan', { hasText: 'Another task' });
+    await expect(win.locator('.day-meter')).toContainText('계획 2시간 중 0분 집중');
+    // Two plans at once stand side by side.
+    const x = async (locator) => (await locator.locator('.day-cap').boundingBox()).x;
+    expect((await x(other)) - (await x(item))).toBeCloseTo(48, 0);
+    // Both have a time, so the list beside the day is empty; it fills on a day without plans.
+    const list = win.getByRole('region', { name: '시간을 안 정한 업무' });
+    await expect(list.locator('li')).toHaveCount(0);
+    await win.getByRole('button', { name: '이전 날', exact: true }).click();
+    await expect(win.locator('.day-week button[aria-pressed="true"] u')).toHaveCount(1);
+    await expect(win.locator('.day-item.loose')).toContainText('30분 집중');
+    await expect(list.locator('li')).toHaveCount(2);
+    // Its + opens the form for that task on the day being looked at.
+    await list.getByRole('button', { name: 'Another task 시간 정하기' }).click();
+    const form = win.getByRole('dialog', { name: '시간 계획 추가' });
+    await expect(form.getByLabel('계획할 업무').locator('option:checked')).toHaveText(
+      'Another task',
+    );
+    await form.getByRole('button', { name: '계획 저장' }).click();
+    await expect(list.locator('li')).toHaveCount(1);
+    await expect(other).toContainText('30분 집중');
+    // Choosing a plan brings its start button; the round check finishes and reopens the task.
+    await win.locator('.day-head').getByRole('button', { name: '오늘', exact: true }).click();
+    await item.locator('.day-open').click();
+    await item.getByRole('button', { name: 'Sample task 시작' }).click();
+    await expect.poll(async () => (await snapshot()).timer?.taskId).toBe(sample.id);
+    await win.getByRole('button', { name: '세션 종료', exact: true }).click();
+    const check = item.getByRole('checkbox', { name: 'Sample task 완료' });
+    await check.click();
+    await expect(check).toBeChecked();
+    expect((await snapshot()).tasks.find((t) => t.id === sample.id).completed).toBe(true);
+    await check.click();
+    await expect(check).not.toBeChecked();
   } finally {
     await launched.close();
   }
@@ -2273,13 +2348,13 @@ test('the calendar shows the month for planning and the settings window scrolls 
     await launched.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].setContentSize(1280, 860),
     );
-    await expect(win.getByRole('heading', { name: /^@\d{6}$/ })).toBeVisible();
+    await expect(win.getByRole('heading', { name: /^\d+월 \d+일/ })).toBeVisible();
     // Ctrl/Cmd+2 opens it, between the timeline and all tasks.
     await win.keyboard.press(`${isMac ? 'Meta' : 'Control'}+2`);
     const calendar = win.getByRole('region', { name: '달력' });
     await expect(calendar).toBeVisible();
     await expect(win.locator('.main-nav button')).toHaveText([
-      /^@\d{6}$/,
+      '오늘',
       '달력',
       /^모든 업무/,
       '통계',
@@ -2301,10 +2376,12 @@ test('the calendar shows the month for planning and the settings window scrolls 
     if (other > today) await expect(start).toContainText('Long project');
     // A deadline opens its task in the timer panel; the date opens that day's timeline.
     await cell.locator('.month-item.due').first().click();
-    await expect(win.locator('.timer-task-name')).toBeVisible();
+    await expect(win.locator('.task-name')).toBeVisible();
     await cell.locator('.month-date').click();
     await expect(
-      win.getByRole('heading', { name: `@${other.replaceAll('-', '').slice(2)}`, exact: true }),
+      win.getByRole('heading', {
+        name: new RegExp(`^${Number(other.slice(5, 7))}월 ${Number(other.slice(8))}일 `),
+      }),
     ).toBeVisible();
     await win.getByRole('button', { name: '달력', exact: true }).click();
     // Months move with ‹ › and come back with 이번 달.
@@ -2358,7 +2435,7 @@ test('the calendar shows the month for planning and the settings window scrolls 
   }
 });
 
-test('Google Calendar: first run offers it, events join the plan lane, plans are copied and removed, and signing out revokes access', async () => {
+test('Google Calendar: first run offers it, events join the timeline, plans are copied and removed, and signing out revokes access', async () => {
   test.skip(isMac, 'A Mac offers Apple’s calendar on the first run instead.');
   const day = new Date();
   const at = (hour, minute = 0) =>
@@ -2456,15 +2533,14 @@ test('Google Calendar: first run offers it, events join the plan lane, plans are
 
     // The events of the calendars ticked in Google Calendar join the plan lane; cancelled events,
     // declined invitations and unticked calendars stay out.
-    const planned = (window) => window.locator('.timeline-lanes .timeline-lane').first();
+    const planned = (window) => window.locator('.day-line');
     let lane = planned(win);
-    await expect(win.locator('.timeline-lanes .timeline-lane')).toHaveCount(2);
     await expect(lane).toContainText('화학 실험');
     await expect(lane).toContainText('스터디 모임');
-    await expect(win.locator('.all-day-row')).toContainText('기말 주간');
+    await expect(win.locator('.all-day')).toContainText('기말 주간');
     for (const hidden of ['취소된 약속', '거절한 회의', '숨은 휴일'])
       await expect(lane).not.toContainText(hidden);
-    await expect(win.locator('.timeline-columns-heading')).toContainText('계획한 시간');
+    await expect(lane.locator('.day-item.event')).toHaveCount(2);
     const status = (window) => window.locator('.connection-status', { hasText: 'Google 캘린더' });
     await expect(status(win)).toContainText(/캘린더 연결됨 · 동기화 \d\d:\d\d/);
     // The sign-in is kept on disk, never in the clear inside the database.
@@ -2487,8 +2563,8 @@ test('Google Calendar: first run offers it, events join the plan lane, plans are
     );
     // A project saved without a colour is still drawn in one, the first of the palette here.
     await expect(
-      win.locator('.project-row', { hasText: '화학' }).locator('.project-toggle svg').nth(1),
-    ).toHaveCSS('color', 'rgb(172, 154, 230)');
+      win.locator('.project-row', { hasText: '화학' }).locator('.project-toggle i'),
+    ).toHaveAttribute('style', /#ac9ae6/);
     await win.getByRole('button', { name: '시간 계획', exact: true }).click();
     let planning = win.getByRole('dialog', { name: '시간 계획 추가' });
     await expect(planning.getByLabel('Google 캘린더에도 넣기')).toBeChecked();
@@ -2511,15 +2587,16 @@ test('Google Calendar: first run offers it, events join the plan lane, plans are
         (await snapshot()).google.events.some((e) => e.planId === state.plans[0].id),
       )
       .toBe(true);
-    await expect(lane.locator('.timeline-block', { hasText: '19장 문제' })).toHaveCount(1);
-    await lane.locator('.timeline-block', { hasText: '19장 문제' }).click();
+    await expect(lane.locator('.day-item.plan', { hasText: '19장 문제' })).toHaveCount(1);
+    await lane.locator('.day-item.plan', { hasText: '19장 문제' }).locator('.day-open').click();
+    await win.getByRole('button', { name: /계획 열기$/ }).click();
     const detail = win.getByRole('dialog', { name: '시간 계획', exact: true });
     await expect(detail).toContainText('Google 캘린더에도 넣은 계획이에요.');
     await detail.getByRole('button', { name: '계획 삭제' }).click();
     await expect(win.locator('.toast')).toContainText('시간 계획을 삭제했어요.');
     expect(google.state.deleted.map((event) => event.id)).toEqual([copy.event.id]);
     expect((await snapshot()).plans).toEqual([]);
-    await expect(lane.locator('.timeline-block', { hasText: '19장 문제' })).toHaveCount(0);
+    await expect(lane.locator('.day-item.plan', { hasText: '19장 문제' })).toHaveCount(0);
     // Unticked, the plan stays in the app only.
     await win.getByRole('button', { name: '시간 계획', exact: true }).click();
     planning = win.getByRole('dialog', { name: '시간 계획 추가' });
@@ -2575,12 +2652,8 @@ test('Google Calendar: first run offers it, events join the plan lane, plans are
     await win.getByRole('dialog').getByRole('button', { name: '닫기' }).click();
     await expect(lane).not.toContainText('스터디 모임');
     await expect(status(win)).toContainText('Google 캘린더 연결하기');
-    // With the lane empty again it says how to bring the calendar back.
-    for (const plan of (await snapshot()).plans)
-      await win.evaluate((id) => window.focusdesk.command('plan:delete', { id }), plan.id);
-    await expect(lane).toContainText('Google 캘린더를 연결하면');
-    const prompt = lane.getByRole('button', { name: '캘린더 연결' });
-    await expect(prompt).toBeVisible();
+    // Beside the day it says how to bring the calendar back.
+    const prompt = status(win);
 
     // Google lets the user untick a permission; the app says what it needs instead of half-working.
     google.state.granted = SCOPES[1];
@@ -2647,34 +2720,31 @@ test('Windows build hides Apple features, keeps header actions clear of the capt
   try {
     const win = await desktop.firstWindow();
     await win.waitForLoadState('domcontentloaded');
-    await expect(win.getByRole('heading', { name: /^@\d{6}$/ })).toBeVisible();
+    await expect(win.getByRole('heading', { name: /^\d+월 \d+일/ })).toBeVisible();
     expect(
       await win.evaluate(() => [
         window.focusdesk.platform,
         document.documentElement.dataset.platform,
       ]),
     ).toEqual([process.platform, process.platform]);
-    // The native caption buttons own the top-right corner; the header buttons must end before them.
+    // The native caption buttons own the top-right corner; nothing to press may lie under them.
     const header = await win.evaluate(() => {
-      const area = navigator.windowControlsOverlay.getTitlebarAreaRect(),
-        actions = document.querySelector('.titlebar-right').getBoundingClientRect(),
-        title = document.querySelector('.workspace-name').getBoundingClientRect();
+      const area = navigator.windowControlsOverlay.getTitlebarAreaRect();
       return {
         overlay: navigator.windowControlsOverlay.visible,
         areaRight: area.x + area.width,
-        actionsRight: actions.right,
-        actionsLeft: actions.left,
-        titleRight: title.right,
         width: innerWidth,
+        under: [...document.querySelectorAll('button, input')].filter((element) => {
+          const box = element.getBoundingClientRect();
+          return box.width > 0 && box.right > area.x + area.width && box.top < area.height;
+        }).length,
       };
     });
     expect(header.overlay).toBe(true);
     expect(header.areaRight).toBeLessThan(header.width);
-    expect(header.actionsRight).toBeLessThanOrEqual(header.areaRight);
-    expect(header.titleRight).toBeLessThan(header.actionsLeft);
+    expect(header.under).toBe(0);
     await expect(win.locator('.connection-status')).toHaveCount(0);
-    await expect(win.locator('.timeline-shell.single-lane .timeline-lane')).toHaveCount(1);
-    await expect(win.locator('.timeline-shell')).not.toContainText('계획한 시간');
+    await expect(win.locator('.day-item')).toHaveCount(0);
     await win.locator('.task-tree-row', { hasText: 'Sample task' }).click();
     await expect(win.getByRole('region', { name: '집중 타이머' })).toBeVisible();
     await expect(win.getByRole('button', { name: '작업 시간 예약' })).toHaveCount(0);

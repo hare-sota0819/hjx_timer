@@ -1,11 +1,14 @@
 import MiniTimer from './MiniTimer';
+import DayView from './DayView';
+import TimerBar from './TimerBar';
+import { TaskPanel, Unscheduled } from './DaySide';
 import SessionForm from './SessionForm';
 import PlanForm from './PlanForm';
 import Onboarding from './Onboarding';
 import UsageGuide from './UsageGuide';
 import Stats, { useAutoExport } from './Stats';
 import StudySettings, { modeDefaults } from './StudySettings';
-import { TimerExtras, DayPlan, PriorityBadge, PRIORITIES } from './StudyPanels';
+import { DayPlan, PriorityBadge, PRIORITIES } from './StudyPanels';
 import TemplateDialog, { DatesDialog } from './TemplateDialog';
 import TaskPicker, { SWITCH, type PickerState } from './TaskPicker';
 import GoogleSettings from './GoogleSettings';
@@ -21,7 +24,6 @@ import { DraftNote, IconButton, Modal, UNITS } from './ui';
 import { playSound } from './sound';
 import {
   useEffect,
-  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -30,57 +32,34 @@ import {
   type MouseEvent,
 } from 'react';
 import {
-  BookOpen,
   ArrowDownToLine,
   ArrowUpFromLine,
-  ArrowUpRight,
-  ArrowUpDown,
   Archive,
   CalendarDays,
-  CalendarRange,
   Check,
   CheckCheck,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Circle,
-  Clock3,
-  Download,
   Folder,
-  FolderPlus,
-  LayoutDashboard,
   Link2,
   LoaderCircle,
   MoreHorizontal,
   PanelLeft,
-  Pause,
-  Play,
   Plus,
   RefreshCw,
   Search,
-  Settings2,
-  Square,
   Timer,
   Trash2,
   X,
-  ExternalLink,
   Pencil,
-  PanelTop,
-  Sun,
-  Moon,
   Bell,
   CheckCircle2,
-  ChartColumn,
-  Coffee,
 } from 'lucide-react';
 import type {
   Project,
   Task,
-  Session,
   Snapshot,
   Plan,
   Preferences,
-  TimerState,
   CalendarEvent,
   DialogState,
   SettingsPage,
@@ -91,30 +70,24 @@ import { isMac, deviceName, keyLabel, settingsLabel } from './platform';
 import {
   clock,
   dayKey,
-  fromDay,
-  dayRange,
   duration,
-  shortDuration,
   elapsed,
   segments,
   secondsInDay,
   timeOf,
   dueLabel,
   errors,
-  countdownStep,
   completionDay,
   taskVisibleOnDay,
   goalCountdown,
   goalPeriod,
   recordDay,
   setDayStartHour,
-  getDayStartHour,
   sortTasks,
   notStarted,
   periodText,
   amountText,
   shortDay,
-  stepLabel,
 } from './utils';
 const api = window.focusdesk;
 const isWidget = new URLSearchParams(location.search).has('widget');
@@ -154,58 +127,6 @@ function withColours(snapshot: Snapshot): Snapshot {
     ),
   };
 }
-function FocusReadout({
-  mode,
-  target,
-  seconds,
-  display = 'default',
-  note,
-}: {
-  mode: 'pomo' | 'free';
-  target: number;
-  seconds: number;
-  display?: Preferences['clockDisplay'];
-  note?: string;
-}) {
-  const step = countdownStep(seconds, target),
-    angle = step.fraction * 360;
-  // 'elapsed' counts a pomodoro up; 'hidden' keeps only the circle so the clock is not a distraction.
-  const digits =
-    display === 'hidden'
-      ? '· · ·'
-      : clock(
-          mode === 'pomo'
-            ? display === 'elapsed'
-              ? target - step.remaining
-              : step.remaining
-            : seconds,
-        );
-  const label =
-    display === 'hidden'
-      ? '숫자 숨김'
-      : note || (mode === 'pomo' && display !== 'elapsed' ? '남은 시간' : '경과 시간');
-  return (
-    <div className={`focus-readout ${mode === 'free' ? 'focus-readout-free' : ''}`}>
-      {mode === 'pomo' && (
-        <div
-          className="focus-circle"
-          role="img"
-          aria-label={`남은 시간 ${step.remaining}초`}
-          data-remaining-seconds={step.remaining}
-          style={{
-            background: `conic-gradient(var(--mint) 0deg ${angle}deg, transparent ${angle}deg 360deg)`,
-          }}
-        />
-      )}
-      <div className="focus-readout-center">
-        <div className={`timer-digits${display === 'hidden' ? ' timer-digits-hidden' : ''}`}>
-          {digits}
-        </div>
-        <span>{label}</span>
-      </div>
-    </div>
-  );
-}
 export default function App() {
   const [data, setData] = useState<Snapshot | null>(null),
     [error, setError] = useState(''),
@@ -214,6 +135,8 @@ export default function App() {
     [selectedId, setSelectedId] = useState<string | null>(null),
     [openFolders, setOpenFolders] = useState<Set<string>>(new Set()),
     [showTimer, setShowTimer] = useState(true),
+    // In a one-column window: the task list in the workspace's place, with no task chosen.
+    [showList, setShowList] = useState(false),
     [mode, setMode] = useState<'pomo' | 'free'>('pomo'),
     [minutes, setMinutes] = useState('30'),
     [day, setDay] = useState(dayKey(new Date())),
@@ -380,6 +303,7 @@ export default function App() {
     if (shownView.current === view) return;
     shownView.current = view;
     setSidebar(false);
+    setShowList(false);
     if (single) setShowTimer(false);
   }, [view]);
   useEffect(() => {
@@ -449,18 +373,9 @@ export default function App() {
     sessionsToday = data.sessions.filter((s) => secondsInDay(s, day) > 0),
     liveToday = secondsInDay({ segments: activeSegments }, day),
     totalToday = sessionsToday.reduce((sum, s) => sum + secondsInDay(s, day), 0) + liveToday;
-  const viewedRange = dayRange(day),
-    dayPlans = data.plans.filter(
-      (plan) => plan.endAt > viewedRange.start && plan.startAt < viewedRange.end,
-    );
-  const focusMinutes = Math.floor(totalToday / 60),
-    focusTimeLabel = `${Math.floor(focusMinutes / 60)}시간 ${focusMinutes % 60}분`;
   const workedIds = new Set(sessionsToday.map((s) => s.taskId));
   if (current && liveToday > 0) workedIds.add(current.taskId);
   const visibleOnDay = (t: Task) => taskVisibleOnDay(t, day, recordDay(now), workedIds.has(t.id));
-  const performedTasks = data.tasks.filter(
-    (t) => (workedIds.has(t.id) || completionDay(t) === day) && matching(t),
-  );
   const dayTaskSeconds = (id: string) =>
     sessionsToday.filter((s) => s.taskId === id).reduce((sum, s) => sum + secondsInDay(s, day), 0) +
     (current?.taskId === id ? liveToday : 0);
@@ -474,19 +389,6 @@ export default function App() {
         (data.tasks.find((t) => t.id === s.taskId)?.projectId === id ? secondsInDay(s, day) : 0),
       0,
     ) + (activeProject?.id === id ? liveToday : 0);
-  const timerMode = current?.taskId === selectedId ? current.mode : mode;
-  const timerSeconds =
-    current?.taskId === selectedId
-      ? timerMode === 'pomo'
-        ? Math.max(0, current.targetSeconds - currentElapsed)
-        : currentElapsed
-      : timerMode === 'pomo'
-        ? Math.max(0, Number(minutes) || 0) * 60
-        : 0;
-  const target =
-    current?.taskId === selectedId
-      ? current.targetSeconds
-      : Math.max(1, Number(minutes) || 30) * 60;
   const validMinutes =
     Number.isInteger(Number(minutes)) && Number(minutes) >= 1 && Number(minutes) <= 240;
   async function selectTask(t: Task) {
@@ -550,11 +452,6 @@ export default function App() {
       }
     });
   }
-  function shiftDay(amount: number) {
-    const date = fromDay(day);
-    date.setDate(date.getDate() + amount);
-    setDay(dayKey(date));
-  }
   const openSettings = () => setDialog({ type: 'settings' });
   const newTask = () =>
     setDialog(
@@ -589,7 +486,10 @@ export default function App() {
     else if (event.code === 'KeyN') newTask();
     else if (event.code === 'KeyK' || event.code === 'KeyF') {
       // In a one-column window the search box is behind the timer.
-      if (!searchRef.current?.offsetParent) setShowTimer(false);
+      if (!searchRef.current?.offsetParent) {
+        setShowTimer(false);
+        setShowList(false);
+      }
       requestAnimationFrame(() => {
         searchRef.current?.focus();
         searchRef.current?.select();
@@ -794,11 +694,12 @@ export default function App() {
       },
     ]);
   };
-  const taskMenu = (event: MouseEvent, p: Project, task: Task) => {
+  const taskMenu = (event: MouseEvent, p: Project, task: Task, first: MenuEntry[] = []) => {
     const open = listed(p).filter((t) => !t.completed),
       at = open.findIndex((t) => t.id === task.id),
       queued = queue.some((t) => t.id === task.id);
     const entries: MenuEntry[] = [
+      ...first,
       { label: '수정', onSelect: () => ctx.open({ type: 'task', task }) },
     ];
     if (!task.completed) {
@@ -839,10 +740,21 @@ export default function App() {
     });
     ctx.menu(event, task.title, entries);
   };
+  // Apple's calendar on a Mac and Google's anywhere. A Google event made from one of the app's
+  // plans is the plan itself, drawn once.
   const googleOn = !!settings.googleEnabled && data.google.connected;
+  const calendarEvents: CalendarEvent[] = [
+    ...(isMac ? data.apple.events : []),
+    ...(googleOn
+      ? data.google.events.filter(
+          (event) => !event.planId || !data.plans.some((plan) => plan.id === event.planId),
+        )
+      : []),
+  ];
+  const sideShown = showList || !!(showTimer && selected);
   return (
     <div
-      className={`desktop-app${showTimer && selected ? '' : ' panel-closed'}${sidebar ? ' sidebar-open' : ''}${sidebar === 'pinned' ? ' sidebar-pinned' : ''}${sidebarHidden ? ' sidebar-hidden' : ''}`}
+      className={`desktop-app${sideShown ? '' : ' panel-closed'}${sidebar ? ' sidebar-open' : ''}${sidebar === 'pinned' ? ' sidebar-pinned' : ''}${sidebarHidden ? ' sidebar-hidden' : ''}`}
     >
       <header className="titlebar">
         {/* The project list's button, only while the list is a drawer or put away. */}
@@ -863,94 +775,70 @@ export default function App() {
         >
           <PanelLeft />
         </button>
-        <button
-          className="window-title workspace-name"
-          aria-label="사용자 명 수정"
-          title="사용자 명 수정"
-          onClick={() => setDialog({ type: 'profile' })}
-        >
-          @{data.settings.username || 'archive'}
-        </button>
-        <div className="titlebar-right">
-          <button
-            className="goal-button"
-            aria-label="목표 수정"
-            title={
-              data.settings.goalDate
-                ? `${data.settings.goalName} · ${goalPeriod(data.settings.goalDate, data.settings.goalEndDate)} · 클릭하여 수정`
-                : '목표명과 목표 날짜 설정'
-            }
-            onClick={() => setDialog({ type: 'goal' })}
-          >
-            {data.settings.goalName && data.settings.goalDate ? (
-              <>
-                <strong>{data.settings.goalName}</strong>
-                <b>
-                  {goalCountdown(
-                    data.settings.goalDate,
-                    dayKey(new Date(now)),
-                    data.settings.goalEndDate,
-                  )}
-                </b>
-              </>
-            ) : (
-              <span>목표 설정</span>
-            )}
-          </button>
-          {/* A new version: ready to put in place, or (on a Mac) out on GitHub. */}
-          {(data.update.status === 'ready' || data.update.status === 'available') && (
-            <button
-              className="update-button"
-              title={updateLine(data.update)}
-              onClick={() =>
-                void run(
-                  data.update.status === 'ready' && data.update.mode === 'auto'
-                    ? 'update:apply'
-                    : 'update:open',
-                )
-              }
-            >
-              <Download size={14} />{' '}
-              {data.update.status === 'ready' && data.update.mode === 'auto'
-                ? `새 버전 ${data.update.latest} 적용`
-                : `새 버전 ${data.update.latest}`}
-            </button>
-          )}
-          <button onClick={() => void run('widget:show')} title="플로팅 위젯 열기">
-            <PanelTop size={14} /> 미니 타이머
-          </button>
-        </div>
       </header>
       <div className="app-layout">
         <aside className="sidebar">
+          <div className="side-me">
+            <button
+              className="workspace-name"
+              aria-label="사용자 명 수정"
+              title="사용자 명 수정"
+              onClick={() => setDialog({ type: 'profile' })}
+            >
+              @{data.settings.username || 'archive'}
+            </button>
+            <button
+              className="goal-button"
+              aria-label="목표 수정"
+              title={
+                data.settings.goalDate
+                  ? `${data.settings.goalName} · ${goalPeriod(data.settings.goalDate, data.settings.goalEndDate)} · 클릭하여 수정`
+                  : '목표명과 목표 날짜 설정'
+              }
+              onClick={() => setDialog({ type: 'goal' })}
+            >
+              {data.settings.goalName && data.settings.goalDate ? (
+                <>
+                  <strong>{data.settings.goalName}</strong>
+                  <b>
+                    {goalCountdown(
+                      data.settings.goalDate,
+                      dayKey(new Date(now)),
+                      data.settings.goalEndDate,
+                    )}
+                  </b>
+                </>
+              ) : (
+                <span>목표 설정</span>
+              )}
+            </button>
+          </div>
           <nav className="main-nav">
             <button
               className={view === 'timeline' ? 'active' : ''}
-              onClick={() => setView('timeline')}
+              onClick={() => {
+                setView('timeline');
+                setDay(recordDay(Date.now()));
+              }}
             >
-              <LayoutDashboard />
-              {'@' + day.replaceAll('-', '').slice(2)}
+              오늘
             </button>
             <button
               className={view === 'calendar' ? 'active' : ''}
               onClick={() => setView('calendar')}
             >
-              <CalendarRange />
               달력
             </button>
             <button className={view === 'tasks' ? 'active' : ''} onClick={() => setView('tasks')}>
-              <CheckCheck />
               모든 업무<span>{pendingTasks.length}</span>
             </button>
             <button className={view === 'stats' ? 'active' : ''} onClick={() => setView('stats')}>
-              <ChartColumn />
               통계
             </button>
             <button
               className={view === 'archive' ? 'active' : ''}
               onClick={() => setView('archive')}
             >
-              <Archive />
               아카이브
             </button>
           </nav>
@@ -963,7 +851,7 @@ export default function App() {
               title="목록 순서"
               onClick={sortMenu}
             >
-              <ArrowUpDown />
+              순서
             </button>
             <IconButton label="새 프로젝트" onClick={() => setDialog({ type: 'project' })}>
               <Plus />
@@ -1008,6 +896,7 @@ export default function App() {
                 >
                   <button
                     className="project-toggle"
+                    aria-expanded={openFolders.has(p.id)}
                     onClick={() =>
                       setOpenFolders((old) => {
                         const next = new Set(old);
@@ -1016,9 +905,9 @@ export default function App() {
                       })
                     }
                   >
-                    <ChevronRight className={openFolders.has(p.id) ? 'rotated' : ''} size={12} />
-                    <Folder size={15} style={{ color: p.color }} />
+                    <i className="pc" style={{ '--pc': p.color } as CSSProperties} />
                     <span title={p.name}>{p.name}</span>
+                    <em>{pendingTasks.filter((t) => t.projectId === p.id).length || ''}</em>
                   </button>
                   <IconButton
                     label={`${p.name} 수정`}
@@ -1071,29 +960,17 @@ export default function App() {
                             endDrag();
                           }}
                         >
-                          <span
-                            className="task-tree-dot"
-                            style={{ background: current?.taskId === t.id ? p.color : undefined }}
-                          >
-                            {t.completed ? <Check size={10} /> : null}
-                          </span>
                           <span title={t.title}>{t.title}</span>
                           <small>
                             {current?.taskId === t.id ? (
-                              <span className="equalizer">
-                                <i />
-                                <i />
-                                <i />
-                              </span>
+                              <b>{current.status === 'running' ? '집중 중' : '멈춤'}</b>
                             ) : waiting ? (
                               `${shortDay(t.startDate)}부터`
                             ) : t.dueDate ? (
                               t.dueDate.slice(5).replace('-', '.')
                             ) : t.needsDate ? (
                               '날짜 미정'
-                            ) : (
-                              '·'
-                            )}
+                            ) : null}
                           </small>
                         </button>
                       );
@@ -1111,24 +988,33 @@ export default function App() {
               </div>
             ))}
           </div>
-          <button className="sidebar-help" onClick={() => setDialog({ type: 'guide' })}>
-            <BookOpen />
-            사용 안내
-          </button>
-          <div className="sidebar-bottom">
-            <button onClick={openSettings}>
-              <Settings2 />
-              {settingsLabel}
-            </button>
-            <IconButton label="보관한 업무" onClick={() => setView('archive')}>
-              <Archive />
-            </IconButton>
+          <div className="side-foot">
+            {/* A new version: ready to put in place, or (on a Mac) out on GitHub. */}
+            {(data.update.status === 'ready' || data.update.status === 'available') && (
+              <button
+                className="update-button"
+                title={updateLine(data.update)}
+                onClick={() =>
+                  void run(
+                    data.update.status === 'ready' && data.update.mode === 'auto'
+                      ? 'update:apply'
+                      : 'update:open',
+                  )
+                }
+              >
+                {data.update.status === 'ready' && data.update.mode === 'auto'
+                  ? `새 버전 ${data.update.latest} 적용`
+                  : `새 버전 ${data.update.latest}`}
+              </button>
+            )}
+            <button onClick={() => setDialog({ type: 'guide' })}>사용 안내</button>
+            <button onClick={openSettings}>{settingsLabel}</button>
           </div>
         </aside>
-        <main className="main-content">
-          <div className="page-header">
-            <div className={`page-heading ${view === 'timeline' ? 'date-heading' : ''}`}>
-              {view !== 'timeline' && (
+        <main className={`main-content${view === 'timeline' ? ' day-main' : ''}`}>
+          {view !== 'timeline' && (
+            <div className="page-header">
+              <div className="page-heading">
                 <p>
                   {view === 'tasks'
                     ? 'ONE THING AT A TIME'
@@ -1138,278 +1024,54 @@ export default function App() {
                         ? 'YOUR MONTH, AT A GLANCE'
                         : 'YOUR WORK, KEPT SAFE'}
                 </p>
-              )}
-              <h1>
-                {view === 'timeline'
-                  ? '@' + day.replaceAll('-', '').slice(2)
-                  : view === 'tasks'
+                <h1>
+                  {view === 'tasks'
                     ? '모든 업무'
                     : view === 'stats'
                       ? '통계'
                       : view === 'calendar'
                         ? '달력'
                         : '아카이브'}
-              </h1>
-              {view === 'timeline' && (
-                <span
-                  className="header-focus-time"
-                  aria-label={`선택한 날짜의 집중 시간 ${focusTimeLabel}`}
-                  title="선택한 날짜의 집중 시간"
-                >
-                  {focusTimeLabel}
-                </span>
-              )}
-            </div>
-            <div className="page-actions">
-              <div className="search-box">
-                <Search size={15} />
-                <input
-                  ref={searchRef}
-                  aria-label="업무 검색"
-                  placeholder="업무, 태그 검색"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-                {search && (
-                  <IconButton label="검색 지우기" onClick={() => setSearch('')}>
-                    <X />
-                  </IconButton>
-                )}
+                </h1>
               </div>
-              <button
-                className="button-light"
-                onClick={() =>
-                  setDialog(
-                    activeProjects.length
-                      ? {
-                          type: 'task',
-                          projectId:
-                            (!project?.isInbox ? project?.id : undefined) || activeProjects[0]?.id,
-                        }
-                      : { type: 'project' },
-                  )
-                }
-              >
-                <Plus size={15} />새 업무
-              </button>
+              <div className="page-actions">
+                <div className="search-box">
+                  <Search size={15} />
+                  <input
+                    ref={searchRef}
+                    aria-label="업무 검색"
+                    placeholder="업무, 태그 검색"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                  {search && (
+                    <IconButton label="검색 지우기" onClick={() => setSearch('')}>
+                      <X />
+                    </IconButton>
+                  )}
+                </div>
+                <button className="button-light" onClick={newTask}>
+                  <Plus size={15} />새 업무
+                </button>
+              </div>
             </div>
-          </div>
-          {current && (
-            <button
-              className="live-strip"
-              onClick={() => {
-                setSelectedId(current.taskId);
-                setShowTimer(true);
-              }}
-            >
-              <span className={`live-dot ${current.status === 'paused' ? 'paused' : ''}`} />
-              <span>
-                {activeTask?.title}
-                <small>
-                  {current.status === 'running' ? '집중 중' : '일시정지'} ·{' '}
-                  {current.mode === 'pomo' ? '뽀모도로' : '자율 측정'}
-                </small>
-              </span>
-              <strong>
-                {data.settings.clockDisplay === 'hidden'
-                  ? '· · ·'
-                  : clock(
-                      current.mode === 'pomo' && data.settings.clockDisplay !== 'elapsed'
-                        ? Math.ceil(current.targetSeconds - currentElapsed)
-                        : currentElapsed,
-                    )}
-              </strong>
-              <ArrowUpRight size={15} />
-            </button>
-          )}
-          {!current && data.rest && (
-            <button
-              className="live-strip rest-strip"
-              onClick={() => {
-                setSelectedId(data.rest!.taskId);
-                setShowTimer(true);
-              }}
-            >
-              <Coffee size={15} />
-              <span>
-                {data.rest.long ? '긴 휴식' : '휴식'}
-                <small>끝나면 알려 드려요</small>
-              </span>
-              <strong>
-                {clock(
-                  Math.max(0, data.rest.remainingSeconds - (now - data.rest.serverNow) / 1000),
-                )}
-              </strong>
-              <ArrowUpRight size={15} />
-            </button>
           )}
           {view === 'timeline' ? (
-            <>
-              <div className="timeline-toolbar">
-                <div className="date-navigation">
-                  <IconButton label="이전 날" onClick={() => shiftDay(-1)}>
-                    <ChevronLeft />
-                  </IconButton>
-                  <label className="date-picker">
-                    <CalendarDays size={15} />
-                    <span>
-                      {fromDay(day).toLocaleDateString('ko-KR', {
-                        month: 'long',
-                        day: 'numeric',
-                        weekday: 'long',
-                      })}
-                    </span>
-                    <input
-                      type="date"
-                      aria-label="기록 날짜"
-                      value={day}
-                      onChange={(e) => {
-                        if (e.target.value) setDay(e.target.value);
-                      }}
-                    />
-                  </label>
-                  <IconButton label="다음 날" onClick={() => shiftDay(1)}>
-                    <ChevronRight />
-                  </IconButton>
-                  <button className="today-button" onClick={() => setDay(recordDay(Date.now()))}>
-                    오늘
-                  </button>
-                </div>
-                <div className="timeline-legend">
-                  {!isMac && (
-                    <button
-                      className="session-add-button"
-                      onClick={() => setDialog({ type: 'plan' })}
-                    >
-                      <Plus size={13} />
-                      시간 계획
-                    </button>
-                  )}
-                  {(isMac || dayPlans.length > 0 || googleOn) && (
-                    <span>
-                      <i className="planned-dot" />
-                      계획
-                    </span>
-                  )}
-                  <span>
-                    <i className="actual-dot" />
-                    집중 기록
-                  </span>
-                </div>
-              </div>
-              <DayPlan
-                data={data}
-                day={day}
-                today={recordDay(now)}
-                seconds={totalToday}
-                sessions={sessionsToday.filter((s) => recordDay(s.startedAt) === day).length}
-                onOpen={(t) => void selectTask(t)}
-                run={run}
-              />
-              <section className="day-task-history" aria-label="이날의 업무">
-                <div className="section-header">
-                  <h2>{day === recordDay(now) ? '오늘 수행한 업무' : '이날 수행한 업무'}</h2>
-                  <span>{performedTasks.length}개</span>
-                </div>
-                {performedTasks.length ? (
-                  performedTasks.map((t) => (
-                    <button className="day-task-row" key={t.id} onClick={() => void selectTask(t)}>
-                      {completionDay(t) === day ? <CheckCircle2 size={15} /> : <Clock3 size={15} />}
-                      <span>
-                        <strong>{t.title}</strong>
-                        <small>
-                          {data.projects.find((p) => p.id === t.projectId)?.isInbox
-                            ? '미분류'
-                            : data.projects.find((p) => p.id === t.projectId)?.name}
-                          {completionDay(t) === day
-                            ? ` · ${t.completedAt ? '완료' : '완료 · 마감일 기준'}`
-                            : ''}
-                        </small>
-                      </span>
-                      {dayTaskSeconds(t.id) > 0 && <b>{duration(dayTaskSeconds(t.id))}</b>}
-                    </button>
-                  ))
-                ) : (
-                  <p className="quiet-empty">이날 집중하거나 완료한 업무가 없어요.</p>
-                )}
-              </section>
-              <Timeline
-                data={data}
-                day={day}
-                now={now}
-                onTask={(t) => void selectTask(t)}
-                onPlan={(plan) => setDialog({ type: 'planDetail', plan })}
-                onConnect={openSettings}
-                onGoogle={() => setDialog({ type: 'settings', page: 'google' })}
-                search={search}
-              />
-              <section className="session-history">
-                <div className="section-header">
-                  <h2>집중 세션</h2>
-                  <div className="session-history-actions">
-                    <span>{sessionsToday.length}개 완료</span>
-                    <button
-                      className="session-add-button"
-                      onClick={() => setDialog({ type: 'addSession' })}
-                    >
-                      <Plus size={13} />
-                      기록 추가
-                    </button>
-                  </div>
-                </div>
-                {sessionsToday.length === 0 ? (
-                  <p className="quiet-empty">세션을 마치거나 기록을 직접 추가하면 여기에 쌓여요.</p>
-                ) : (
-                  sessionsToday.map((s) => {
-                    const task = data.tasks.find((t) => t.id === s.taskId),
-                      p = data.projects.find((p) => p.id === task?.projectId);
-                    return (
-                      <div key={s.id} className="session-row">
-                        <button
-                          className="session-open"
-                          onClick={() => task && void selectTask(task)}
-                        >
-                          <span className="session-color" style={{ background: p?.color }} />
-                          <span>
-                            <strong>{task?.title || '보관한 업무'}</strong>
-                            <small>
-                              {p?.name} ·{' '}
-                              {s.mode === 'manual'
-                                ? '직접 추가'
-                                : s.mode === 'pomo'
-                                  ? '뽀모도로'
-                                  : '자율 측정'}
-                              {/* The step the session was spent on, when one was chosen. */}
-                              {stepLabel(task, s.stepId, s.stepTitle) &&
-                                ` · ${stepLabel(task, s.stepId, s.stepTitle)}`}
-                            </small>
-                          </span>
-                          <time>
-                            {timeOf(s.startedAt)}–{timeOf(s.endedAt)}
-                          </time>
-                          <b>{duration(secondsInDay(s, day))}</b>
-                          <ChevronRight size={14} />
-                        </button>
-                        <IconButton
-                          label={`${task?.title || '업무'} ${timeOf(s.startedAt)} 집중 세션 수정`}
-                          className="session-edit"
-                          onClick={() => setDialog({ type: 'editSession', session: s })}
-                        >
-                          <Pencil />
-                        </IconButton>
-                        <IconButton
-                          label={`${task?.title || '업무'} ${timeOf(s.startedAt)} 집중 세션 삭제`}
-                          className="session-delete"
-                          onClick={() => setDialog({ type: 'deleteSession', session: s })}
-                        >
-                          <Trash2 />
-                        </IconButton>
-                      </div>
-                    );
-                  })
-                )}
-              </section>
-            </>
+            <DayView
+              ctx={ctx}
+              setDay={setDay}
+              search={search}
+              setSearch={setSearch}
+              searchRef={searchRef}
+              matches={matching}
+              events={calendarEvents}
+              taskMenu={(event, task, first) => {
+                const p = projectOf(task);
+                if (p) taskMenu(event, p, task, first);
+              }}
+              startSelected={() => void toggleTimer()}
+              newTask={newTask}
+            />
           ) : view === 'calendar' ? (
             <CalendarView
               ctx={ctx}
@@ -1466,284 +1128,38 @@ export default function App() {
         </main>
         <aside className="insights">
           {selected && showTimer ? (
-            <section className="timer-panel" aria-label="집중 타이머">
-              <div className="timer-panel-top">
-                {/* The project and the task are also where to move on from: each opens the list to pick another. */}
-                <button
-                  type="button"
-                  className="switch"
-                  aria-haspopup="dialog"
-                  aria-label={`프로젝트 바꾸기: ${ctx.projectName(selected)}`}
-                  title="다른 프로젝트의 업무 고르기"
-                  {...{ [SWITCH]: 'project' }}
-                  onClick={(event) => ctx.pick(event.currentTarget)}
-                >
-                  <b style={{ background: project?.color }} />
-                  {project?.name.replace('[Coursework] ', '')}
-                </button>
-                <IconButton label="타이머 접기" onClick={() => setShowTimer(false)}>
-                  <ChevronDown />
-                </IconButton>
-              </div>
-              <div className="timer-task-name">
-                <h2>
-                  <button
-                    type="button"
-                    className="switch"
-                    aria-haspopup="dialog"
-                    aria-label={`업무 바꾸기: ${selected.title}`}
-                    title={`${selected.title} · 이 프로젝트의 다른 업무 고르기 (${keyLabel('P')})`}
-                    {...{ [SWITCH]: 'task' }}
-                    onClick={(event) => ctx.pick(event.currentTarget, selected.projectId)}
-                  >
-                    {selected.title}
-                  </button>
-                </h2>
-                <IconButton
-                  label="선택한 업무 수정"
-                  onClick={() => setDialog({ type: 'task', task: selected })}
-                >
-                  <Pencil />
-                </IconButton>
-              </div>
-              {/* A task with a first day, or one still waiting for its dates, says when it is to be done. */}
-              {!selected.completed && (selected.startDate || selected.needsDate) && (
-                <p className="timer-period">
-                  {[periodText(selected, calendarDay), selected.needsDate ? '날짜 미정' : '']
-                    .filter(Boolean)
-                    .join(' · ')}
-                </p>
-              )}
-              <div className="mode-toggle" role="group" aria-label="측정 모드">
-                <button
-                  aria-pressed={timerMode === 'pomo'}
-                  disabled={!!current && current.taskId === selectedId}
-                  onClick={() => setMode('pomo')}
-                >
-                  <Timer size={13} />
-                  뽀모도로
-                </button>
-                <button
-                  aria-pressed={timerMode === 'free'}
-                  disabled={!!current && current.taskId === selectedId}
-                  onClick={() => setMode('free')}
-                >
-                  <Clock3 size={13} />
-                  자율 측정
-                </button>
-              </div>
-              {timerMode === 'pomo' && (
-                <div className="duration-control">
-                  <label htmlFor="session-minutes">이번 세션</label>
-                  <div>
-                    <input
-                      id="session-minutes"
-                      aria-label="집중 시간 (분)"
-                      type="text"
-                      inputMode="numeric"
-                      pattern="[0-9]*"
-                      maxLength={3}
-                      value={current?.taskId === selectedId ? current.targetSeconds / 60 : minutes}
-                      disabled={!!current && current.taskId === selectedId}
-                      onChange={(e) => {
-                        if (/^\d{0,3}$/.test(e.target.value)) setMinutes(e.target.value);
-                      }}
-                    />
-                    <span>분</span>
-                  </div>
-                  {!validMinutes && (
-                    <small className="field-error">1–240분으로 입력해 주세요.</small>
-                  )}
-                </div>
-              )}
-              <FocusReadout
-                mode={timerMode}
-                target={target}
-                seconds={timerSeconds}
-                display={data.settings.clockDisplay}
-                note={
-                  current?.taskId === selectedId && current.overtimeFrom
-                    ? `목표 ${Math.round(current.overtimeFrom / 60)}분 넘김`
-                    : undefined
-                }
-              />
-              <div className="timer-buttons">
-                <button
-                  className="primary"
-                  disabled={
-                    busy ||
-                    selected.completed ||
-                    selected.archived ||
-                    (timerMode === 'pomo' && !validMinutes)
-                  }
-                  onClick={() => void toggleTimer()}
-                >
-                  {current?.taskId === selectedId && current.status === 'running' ? (
-                    <Pause size={15} />
-                  ) : (
-                    <Play size={15} />
-                  )}{' '}
-                  {current?.taskId === selectedId
-                    ? current.status === 'running'
-                      ? '일시정지'
-                      : '시작'
-                    : '시작'}
-                </button>
-                <button
-                  className="timer-stop"
-                  aria-label="세션 종료"
-                  disabled={!current || current.taskId !== selectedId || busy}
-                  onClick={() => void run('timer:stop')}
-                >
-                  <Square size={13} />
-                  종료
-                </button>
-              </div>
-              <TimerExtras
-                data={data}
-                task={selected}
-                now={now}
-                day={recordDay(now)}
-                run={run}
-                seconds={taskSeconds}
-                onNext={() => void startNext()}
-                onToast={setToast}
-              />
-              <div className="task-total">
-                <span>이 업무 누적</span>
-                <strong>{duration(taskSeconds(selected.id))}</strong>
-              </div>
-              <div className="timer-task-actions">
-                {isMac && (
-                  <button
-                    className="wide-secondary"
-                    onClick={() => setDialog({ type: 'schedule', task: selected })}
-                  >
-                    <CalendarDays size={13} />
-                    작업 시간 예약
-                  </button>
-                )}
-                {!isMac && !selected.completed && (
-                  <button
-                    className="wide-secondary"
-                    onClick={() => setDialog({ type: 'plan', taskId: selected.id })}
-                  >
-                    <CalendarDays size={13} />
-                    시간 계획
-                  </button>
-                )}
-                <button
-                  className="wide-secondary"
-                  onClick={() =>
-                    void run('task:complete', { id: selected.id, completed: !selected.completed })
-                  }
-                >
-                  <Check size={13} />
-                  {selected.completed ? '완료 취소' : '업무 완료'}
-                </button>
-              </div>
-              {(selected.tags.length > 0 || selected.notes) && (
-                <div className="timer-task-details">
-                  {selected.tags.length > 0 && (
-                    <div className="tags">
-                      {selected.tags.map((t) => (
-                        <button key={t} onClick={() => setSearch(t)}>
-                          #{t}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {selected.notes && <p className="task-notes">{selected.notes}</p>}
-                </div>
-              )}
-              {selected.reminderId && (
-                <span className="linked-label">
-                  <Link2 size={11} />
-                  미리알림 연결됨{selected.dirty ? ' · 변경 대기' : ''}
-                </span>
-              )}
-            </section>
+            <TaskPanel
+              ctx={ctx}
+              task={selected}
+              onNext={() => void startNext()}
+              onFold={() => setShowTimer(false)}
+              onTag={setSearch}
+            />
           ) : (
-            <button
-              className="timer-placeholder"
-              {...{ [SWITCH]: 'any' }}
-              onClick={() => {
-                if (selected) setShowTimer(true);
-                else if (pendingTasks[0]) void selectTask(pendingTasks[0]);
-              }}
-            >
-              <Timer />
-              <span>
-                {selected ? '집중 타이머 다시 열기' : '업무를 선택하고 집중을 시작하세요'}
-              </span>
-            </button>
+            selected && (
+              <button
+                className="task-fold"
+                {...{ [SWITCH]: 'any' }}
+                onClick={() => setShowTimer(true)}
+              >
+                {selected.title} 펼치기
+              </button>
+            )
           )}
-          <div className="insights-heading">
-            <span>하루의 흐름</span>
-            <Sun size={15} />
-          </div>
-          <section className="summary-card due-card">
-            <div className="card-heading">
-              <h2>다가오는 마감</h2>
-              <Clock3 size={14} />
-            </div>
-            {pendingTasks
-              .filter((t) => t.dueDate)
-              .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
-              .slice(0, 5)
-              .map((t) => (
-                <button className="due-row" key={t.id} onClick={() => void selectTask(t)}>
-                  <span>
-                    <strong>{t.title}</strong>
-                    <small>
-                      {data.projects
-                        .find((p) => p.id === t.projectId)
-                        ?.name.replace('[Coursework] ', '')}
-                    </small>
-                  </span>
-                  <span className={`due-badge ${t.dueDate <= dayKey(new Date()) ? 'urgent' : ''}`}>
-                    {dueLabel(t.dueDate)}
-                  </span>
-                </button>
-              ))}
-            {!pendingTasks.some((t) => t.dueDate) && (
-              <p className="card-hint">정해진 마감이 없어요.</p>
-            )}
-          </section>
-          <section className="summary-card">
-            <div className="card-heading">
-              <h2>프로젝트별 집중</h2>
-              <Folder size={14} />
-            </div>
-            {data.projects
-              .filter((p) => !p.isInbox || projectSeconds(p.id) > 0)
-              .map((p) => {
-                const sec = projectSeconds(p.id);
-                return (
-                  <div className="project-stat" key={p.id}>
-                    <div>
-                      <span>
-                        <i style={{ background: p.color }} />
-                        {p.isInbox ? '미분류' : p.name.replace('[Coursework] ', '')}
-                      </span>
-                      <b>{shortDuration(sec)}</b>
-                    </div>
-                    <div className="stat-track">
-                      <span
-                        style={{
-                          width: totalToday ? `${(sec / totalToday) * 100}%` : '0%',
-                          background: p.color,
-                        }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            {totalToday === 0 && <p className="card-hint">첫 세션부터 채워질 거예요.</p>}
-          </section>
+          {view === 'timeline' && (
+            <DayPlan
+              data={data}
+              day={day}
+              today={today}
+              seconds={totalToday}
+              sessions={sessionsToday.filter((s) => recordDay(s.startedAt) === day).length}
+              onOpen={(t) => void selectTask(t)}
+              run={run}
+            />
+          )}
+          <Unscheduled ctx={ctx} tasks={pendingTasks.filter(matching)} newTask={newTask} />
           {isMac && (
             <button className="connection-status" onClick={openSettings}>
-              <Link2 size={15} />
               <span>
                 Apple 연동
                 <small>
@@ -1754,7 +1170,6 @@ export default function App() {
                       : '미리알림과 캘린더 연결하기'}
                 </small>
               </span>
-              <ChevronRight size={14} />
             </button>
           )}
           {/* Google Calendar, wherever it can be connected: on Windows it stands in for Apple's. */}
@@ -1763,7 +1178,6 @@ export default function App() {
               className="connection-status"
               onClick={() => setDialog({ type: 'settings', page: 'google' })}
             >
-              <Link2 size={15} />
               <span>
                 Google 캘린더
                 <small>
@@ -1778,7 +1192,6 @@ export default function App() {
                           : '캘린더 연결됨'}
                 </small>
               </span>
-              <ChevronRight size={14} />
             </button>
           )}
         </aside>
@@ -1788,23 +1201,49 @@ export default function App() {
         aria-label="프로젝트 목록 닫기"
         onClick={() => setSidebar(false)}
       />
-      {/* In a single-column window the workspace and the timer take turns; this is the switch. */}
+      {/* In a single-column window the workspace and the tasks take turns; this is the switch. */}
       <nav className="fold-switch" aria-label="화면 전환">
-        <button aria-pressed={!(showTimer && selected)} onClick={() => setShowTimer(false)}>
-          <LayoutDashboard size={13} />
+        <button
+          aria-pressed={!sideShown}
+          onClick={() => {
+            setShowTimer(false);
+            setShowList(false);
+          }}
+        >
           작업공간
         </button>
         <button
-          aria-pressed={!!(showTimer && selected)}
-          disabled={!selected}
-          title={selected ? undefined : '업무를 선택하면 열려요'}
-          onClick={() => setShowTimer(true)}
+          aria-pressed={sideShown}
+          onClick={() => {
+            setShowTimer(true);
+            setShowList(true);
+          }}
         >
-          <Timer size={13} />
-          집중 타이머
-          {current && <b>{chip}</b>}
+          업무
         </button>
       </nav>
+      <TimerBar
+        ctx={ctx}
+        selected={selected}
+        mode={mode}
+        setMode={setMode}
+        minutes={minutes}
+        setMinutes={setMinutes}
+        validMinutes={validMinutes}
+        busy={busy}
+        onToggle={() =>
+          // An open session comes first, even while another (finished) task is being looked at.
+          current
+            ? void act(async () => {
+                await api.command(current.status === 'running' ? 'timer:pause' : 'timer:resume');
+              })
+            : void toggleTimer()
+        }
+        onOpen={(task) => {
+          setSelectedId(task.id);
+          setShowTimer(true);
+        }}
+      />
       {error && (
         <div className="error-banner" role="alert">
           <span>{error}</span>
@@ -2178,295 +1617,6 @@ export default function App() {
           close={() => setPicker(null)}
         />
       )}
-    </div>
-  );
-}
-function Timeline({
-  data,
-  day,
-  now,
-  onTask,
-  onPlan,
-  onConnect,
-  onGoogle,
-  search,
-}: {
-  data: Snapshot;
-  day: string;
-  now: number;
-  onTask: (t: Task) => void;
-  onPlan: (plan: Plan) => void;
-  onConnect: () => void;
-  onGoogle: () => void;
-  search: string;
-}) {
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const range = dayRange(day),
-    toMinute = (n: number) => (n - range.start) / 60000;
-  type Block = {
-    id: string;
-    start: number;
-    end: number;
-    title: string;
-    subtitle: string;
-    color: string;
-    task?: Task;
-    plan?: Plan;
-    running?: boolean;
-  };
-  const actual: Block[] = [];
-  for (const s of data.sessions) {
-    const t = data.tasks.find((t) => t.id === s.taskId),
-      p = data.projects.find((p) => p.id === t?.projectId);
-    if (
-      search &&
-      t &&
-      !`${t.title} ${t.tags.join(' ')}`.toLowerCase().includes(search.toLowerCase())
-    )
-      continue;
-    for (const [index, seg] of s.segments.entries())
-      if (seg.end > range.start && seg.start < range.end)
-        actual.push({
-          id: `${s.id}:${index}`,
-          start: Math.max(range.start, seg.start),
-          end: Math.min(range.end, seg.end),
-          title: t?.title || '보관한 업무',
-          subtitle: p?.name.replace('[Coursework] ', '') || '',
-          color: p?.color || '#ac9ae6',
-          task: t,
-        });
-  }
-  if (data.timer) {
-    const t = data.tasks.find((t) => t.id === data.timer?.taskId),
-      p = data.projects.find((p) => p.id === t?.projectId);
-    for (const [i, s] of segments(data.timer, now).entries())
-      if (s.end > range.start && s.start < range.end)
-        actual.push({
-          id: `live:${i}`,
-          start: Math.max(range.start, s.start),
-          end: Math.min(range.end, s.end),
-          title: t?.title || '집중 중',
-          subtitle: data.timer.status === 'running' ? '집중 중' : '일시정지',
-          color: p?.color || '#a0c0ac',
-          task: t,
-          running: true,
-        });
-  }
-  // Apple's calendar on a Mac and Google's anywhere. A Google event made from one of the app's
-  // plans is the plan itself, drawn once below.
-  const googleOn = !!data.settings.googleEnabled && data.google.connected;
-  const events: CalendarEvent[] = [
-    ...(isMac ? data.apple.events : []),
-    ...(googleOn
-      ? data.google.events.filter(
-          (event) => !event.planId || !data.plans.some((plan) => plan.id === event.planId),
-        )
-      : []),
-  ];
-  const planned: Block[] = events
-    .filter((e) => !e.allDay && e.end > range.start && e.start < range.end)
-    .map((e) => ({
-      id: e.id,
-      start: Math.max(e.start, range.start),
-      end: Math.min(e.end, range.end),
-      title: e.title,
-      subtitle: e.calendar,
-      color: '#9aaaac',
-    }));
-  // Plans made in the app share the lane with calendar events.
-  const localPlans = data.plans.filter(
-    (plan) => plan.endAt > range.start && plan.startAt < range.end,
-  );
-  for (const plan of localPlans) {
-    const t = data.tasks.find((t) => t.id === plan.taskId),
-      p = data.projects.find((p) => p.id === t?.projectId);
-    if (!t || t.archived) continue;
-    if (search && !`${t.title} ${t.tags.join(' ')}`.toLowerCase().includes(search.toLowerCase()))
-      continue;
-    planned.push({
-      id: `plan:${plan.id}`,
-      start: Math.max(plan.startAt, range.start),
-      end: Math.min(plan.endAt, range.end),
-      title: t.title,
-      subtitle: p?.name.replace('[Coursework] ', '') || '',
-      color: p?.color || '#9aaaac',
-      task: t,
-      plan,
-    });
-  }
-  // Where a calendar could be connected the lane is always there, to say so when it is empty.
-  const calendarHere = isMac || data.google.available;
-  const showPlanned = calendarHere || localPlans.length > 0 || events.length > 0;
-  const allDay = events.filter((e) => e.allDay && e.end > range.start && e.start < range.end);
-  // Rows are hours since the day's start, so a day that begins at 4 a.m. still fills one column.
-  const offset = getDayStartHour(),
-    nowHour = Math.floor(toMinute(now) / 60);
-  const all = [...actual, ...planned];
-  const isToday = day === recordDay(now);
-  const currentMinute = toMinute(now);
-  const earliest = all.length
-    ? Math.floor(Math.min(...all.map((b) => toMinute(b.start))) / 60)
-    : 9 - offset;
-  const latest = all.length
-    ? Math.ceil(Math.max(...all.map((b) => toMinute(b.end))) / 60)
-    : 18 - offset;
-  const startHour = Math.max(0, Math.min(9 - offset, earliest, isToday ? nowHour : 9 - offset));
-  const endHour = Math.min(24, Math.max(18 - offset, latest, isToday ? nowHour + 2 : 18 - offset));
-  const hourHeight = 66,
-    height = (endHour - startHour) * hourHeight;
-  useEffect(() => {
-    if (scrollRef.current) {
-      const target = isToday && (data.timer || actual.length) ? currentMinute : startHour * 60;
-      scrollRef.current.scrollTop = Math.max(
-        0,
-        ((target - startHour * 60 - 120) / 60) * hourHeight,
-      );
-    }
-  }, [day, data.timer?.id]);
-  const renderBlocks = (blocks: Block[], isPlan: boolean) => {
-    const sorted = [...blocks].sort((a, b) => a.start - b.start),
-      ends: number[] = [];
-    const positioned = sorted.map((b) => {
-      let lane = ends.findIndex((end) => end <= b.start);
-      if (lane < 0) lane = ends.length;
-      ends[lane] = b.end;
-      return { ...b, lane };
-    });
-    const lanes = Math.max(1, ends.length);
-    return positioned.map((b) => {
-      const h = Math.max(4, ((b.end - b.start) / 3600000) * hourHeight),
-        small = h < 42;
-      return (
-        <button
-          key={b.id}
-          className={`timeline-block ${isPlan ? 'planned' : 'actual'} ${b.running ? 'running' : ''} ${small ? 'short' : ''}`}
-          style={
-            {
-              top: ((toMinute(b.start) - startHour * 60) / 60) * hourHeight,
-              height: h,
-              left: `calc(${(b.lane / lanes) * 100}% + 4px)`,
-              width: `calc(${100 / lanes}% - 8px)`,
-              '--event-color': b.color,
-            } as CSSProperties
-          }
-          title={`${b.title}\n${timeOf(b.start)}–${timeOf(b.end)} · ${duration((b.end - b.start) / 1000)}`}
-          onClick={() => {
-            if (b.plan) onPlan(b.plan);
-            else if (b.task) onTask(b.task);
-          }}
-        >
-          <strong>{b.title}</strong>
-          {!small && (
-            <>
-              <span>
-                {timeOf(b.start)} – {timeOf(b.end)}
-              </span>
-              <small>
-                {b.subtitle}
-                <b>{shortDuration((b.end - b.start) / 1000)}</b>
-              </small>
-            </>
-          )}
-        </button>
-      );
-    });
-  };
-  return (
-    <div className={`timeline-shell${showPlanned ? '' : ' single-lane'}`}>
-      <div className="timeline-columns-heading">
-        <span />
-        {showPlanned && (
-          <span>
-            <CalendarDays size={13} />
-            계획한 시간
-          </span>
-        )}
-        <span>
-          <Timer size={13} />
-          실제 집중
-        </span>
-      </div>
-      {allDay.length > 0 && (
-        <div className="all-day-row">
-          <span>종일</span>
-          {allDay.map((e) => (
-            <span key={e.id}>{e.title}</span>
-          ))}
-        </div>
-      )}
-      <div className="timeline-scroll" ref={scrollRef}>
-        <div className="time-grid" style={{ height }}>
-          {Array.from({ length: endHour - startHour + 1 }, (_, i) => (
-            <div className="hour-line" style={{ top: i * hourHeight }} key={i}>
-              <time>{String((startHour + i + offset) % 24).padStart(2, '0')}:00</time>
-            </div>
-          ))}
-          <div className="timeline-lanes">
-            {showPlanned && (
-              <div className="timeline-lane">
-                {renderBlocks(planned, true)}
-                {isMac && !googleOn && planned.length === 0 && (
-                  <div className="lane-empty planned-empty">
-                    <CalendarDays size={24} />
-                    <strong>
-                      {data.settings.appleEnabled ? '여유로운 일정이에요' : '계획을 위한 자리'}
-                    </strong>
-                    <span>
-                      {data.settings.appleEnabled
-                        ? '이날 등록된 일정이 없어요.'
-                        : '애플 캘린더를 연결하면\n예정된 일정이 여기에 보여요.'}
-                    </span>
-                    {!data.settings.appleEnabled && (
-                      <button onClick={onConnect}>
-                        캘린더 연결 <ArrowUpRight size={12} />
-                      </button>
-                    )}
-                  </div>
-                )}
-                {/* Without Apple's calendar the same place speaks for Google's. */}
-                {(!isMac || googleOn) && calendarHere && planned.length === 0 && (
-                  <div className="lane-empty planned-empty">
-                    <CalendarDays size={24} />
-                    <strong>{googleOn ? '여유로운 일정이에요' : '계획을 위한 자리'}</strong>
-                    <span>
-                      {googleOn
-                        ? '이날 등록된 일정이 없어요.'
-                        : 'Google 캘린더를 연결하면\n예정된 일정이 여기에 보여요.'}
-                    </span>
-                    {!googleOn && (
-                      <button onClick={onGoogle}>
-                        캘린더 연결 <ArrowUpRight size={12} />
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-            <div className="timeline-lane">
-              {renderBlocks(actual, false)}
-              {actual.length === 0 && (
-                <div className="lane-empty">
-                  <div className="empty-orbit">
-                    <span />
-                    <Timer size={25} />
-                  </div>
-                  <strong>작은 시작이 쌓이는 곳</strong>
-                  <span>{'업무를 선택하고 집중을 시작하면\n나만의 타임라인이 만들어져요.'}</span>
-                </div>
-              )}
-            </div>
-          </div>
-          {isToday && currentMinute >= startHour * 60 && currentMinute < endHour * 60 && (
-            <div
-              className="now-line"
-              style={{ top: ((currentMinute - startHour * 60) / 60) * hourHeight }}
-            >
-              <span>{timeOf(now)}</span>
-              <i />
-            </div>
-          )}
-        </div>
-      </div>
     </div>
   );
 }

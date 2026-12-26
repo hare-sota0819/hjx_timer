@@ -152,8 +152,8 @@ export default function PlanForm({
         </strong>
       </div>
       <p className="form-hint">
-        계획은 타임라인의 ‘계획한 시간’ 칸에 표시되고, 시작 시각에 알려 드려요. 집중 기록에는
-        들어가지 않아요.
+        계획은 하루 시간표에 옅은 색으로 표시되고, 시작 시각에 알려 드려요. 집중 기록에는 들어가지
+        않아요.
       </p>
       {!open.length && <p className="field-error">진행 중인 업무를 먼저 추가해 주세요.</p>}
       {error && (

@@ -201,19 +201,22 @@ else {
 // The layout folds down to a single column, so the window may be made narrow enough to sit
 // beside another app.
 const MIN_SIZE = { width: 360, height: 420 };
-// The workspace is dark whatever the system is set to: ink for the caption buttons, paper behind
-// the page, and native menus and scroll bars to match.
-const ink = () => '#b8b5c6';
-const paper = () => '#18181d';
+// The workspace follows the system's light or dark setting: ink for the caption buttons, paper
+// behind the page. ARCHIVE_THEME=light or dark fixes it, e.g. for taking pictures of both.
+const ink = () => (nativeTheme.shouldUseDarkColors ? '#adadab' : '#666664');
+const paper = () => (nativeTheme.shouldUseDarkColors ? '#1d1d1d' : '#ffffff');
+// The strip along the top that moves the window; the caption buttons sit in it.
+const STRIP = 32;
 function applyAppearance() {
-  if (nativeTheme.themeSource !== 'dark') nativeTheme.themeSource = 'dark';
+  const forced = process.env.ARCHIVE_THEME;
+  nativeTheme.themeSource = ['light', 'dark'].includes(forced) ? forced : 'system';
   syncChrome();
 }
 function syncChrome() {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.setBackgroundColor(paper());
     if (!isMac)
-      mainWindow.setTitleBarOverlay({ color: '#00000000', symbolColor: ink(), height: 57 });
+      mainWindow.setTitleBarOverlay({ color: '#00000000', symbolColor: ink(), height: STRIP });
   }
 }
 function snapshot() {
@@ -317,7 +320,7 @@ function createMain() {
         minWidth: Math.min(MIN_SIZE.width, area.width),
         minHeight: Math.min(MIN_SIZE.height, area.height),
         titleBarStyle: 'hidden',
-        titleBarOverlay: { color: '#00000000', symbolColor: ink(), height: 57 },
+        titleBarOverlay: { color: '#00000000', symbolColor: ink(), height: STRIP },
         icon: iconFile,
       };
   // Reopen where the window was left, unless that monitor is gone.
