@@ -7,7 +7,8 @@ import PlanForm from './PlanForm';
 import Onboarding from './Onboarding';
 import UsageGuide from './UsageGuide';
 import Stats, { useAutoExport } from './Stats';
-import StudySettings, { modeDefaults } from './StudySettings';
+import StudySettings, { modeDefaults, Section } from './StudySettings';
+import SettingsNav from './SettingsNav';
 import { DayPlan, PriorityBadge, PRIORITIES } from './StudyPanels';
 import TemplateDialog, { DatesDialog } from './TemplateDialog';
 import TaskPicker, { SWITCH, type PickerState } from './TaskPicker';
@@ -32,25 +33,18 @@ import {
   type MouseEvent,
 } from 'react';
 import {
-  ArrowDownToLine,
-  ArrowUpFromLine,
   Archive,
-  CalendarDays,
   Check,
   CheckCheck,
   Circle,
   Folder,
-  Link2,
   LoaderCircle,
   MoreHorizontal,
   PanelLeft,
   Plus,
-  RefreshCw,
   Search,
-  Trash2,
   X,
   Pencil,
-  Bell,
   CheckCircle2,
 } from 'lucide-react';
 import type {
@@ -1770,20 +1764,9 @@ function TaskDialog({
             </span>
             <input type="date" value={form.due} onChange={(e) => set({ due: e.target.value })} />
           </label>
-          {/* A task that runs over several days also has a first day. */}
-          <label className="field start-date">
-            <span>
-              시작일 <small>선택</small>
-            </span>
-            <input
-              type="date"
-              value={form.start}
-              onChange={(e) => set({ start: e.target.value })}
-            />
-          </label>
-          <div className="field priority-field">
+          <div className="field">
             <span>중요도</span>
-            <div className="priority-toggle" role="group" aria-label="중요도">
+            <div className="segmented" role="group" aria-label="중요도">
               {PRIORITIES.map((item) => (
                 <button
                   type="button"
@@ -1796,6 +1779,17 @@ function TaskDialog({
               ))}
             </div>
           </div>
+          {/* A task that runs over several days also has a first day. */}
+          <label className="field">
+            <span>
+              시작일 <small>선택</small>
+            </span>
+            <input
+              type="date"
+              value={form.start}
+              onChange={(e) => set({ start: e.target.value })}
+            />
+          </label>
         </div>
         <label className="field">
           <span>
@@ -1892,7 +1886,7 @@ function TaskDialog({
         <label className="field">
           <span>메모</span>
           <textarea
-            rows={4}
+            rows={3}
             maxLength={20000}
             value={form.notes}
             onChange={(e) => set({ notes: e.target.value })}
@@ -1923,7 +1917,6 @@ function TaskDialog({
                 void onArchive().catch((e) => setError(errors(e)));
               }}
             >
-              <Archive size={14} />
               앱에서 보관
             </button>
           )}
@@ -2036,16 +2029,17 @@ function ProjectDialog({
           <div className="field">
             <span>프로젝트 색상</span>
             <div className="color-options">
-              {colors.map((c) => (
+              {[...new Set([...colors, ...(project?.color ? [project.color] : [])])].map((c) => (
                 <button
                   type="button"
+                  className="pc"
                   aria-label={`색상 ${c}`}
                   aria-pressed={c === color}
                   key={c}
-                  style={{ background: c }}
+                  style={{ '--pc': c } as CSSProperties}
                   onClick={() => setColor(c)}
                 >
-                  {c === color && <Check size={16} />}
+                  {c === color && <Check size={16} strokeWidth={3} />}
                 </button>
               ))}
             </div>
@@ -2070,52 +2064,60 @@ function ProjectDialog({
             </label>
           )}
           {project && !project.archived && (
-            <div className="project-lifecycle">
-              <button
-                type="button"
-                className="secondary"
-                disabled={!taskCount}
-                onClick={() => openTemplate('save')}
-              >
-                <ArrowDownToLine size={14} />
-                구성 저장
-              </button>
-              <button
-                type="button"
-                className="secondary"
-                disabled={!templates.length}
-                onClick={() => openTemplate('load')}
-              >
-                <ArrowUpFromLine size={14} />
-                구성 불러오기
-              </button>
-              <p>업무와 단계, 순서를 이름 붙여 저장해 두고 비슷한 프로젝트에 불러와요.</p>
+            <div className="setting-row">
+              <span>
+                구성
+                <small>업무와 단계, 순서를 이름 붙여 저장해 두고 비슷한 프로젝트에 불러와요.</small>
+              </span>
+              <div className="setting-controls">
+                <button
+                  type="button"
+                  className="text-button"
+                  disabled={!taskCount}
+                  onClick={() => openTemplate('save')}
+                >
+                  구성 저장
+                </button>
+                <button
+                  type="button"
+                  className="text-button"
+                  disabled={!templates.length}
+                  onClick={() => openTemplate('load')}
+                >
+                  구성 불러오기
+                </button>
+              </div>
             </div>
           )}
           {project && (
-            <div className="project-lifecycle">
-              <button
-                type="button"
-                className="secondary"
-                disabled={busy}
-                onClick={() => void onArchive()}
-              >
-                <Archive size={14} />
-                {project.archived ? '프로젝트 복원' : '프로젝트 보관'}
-              </button>
+            <div className="setting-row">
+              <span>
+                보관
+                <small>보관하면 업무와 집중 기록을 유지한 채 목록에서 숨겨요.</small>
+              </span>
+              <div className="setting-controls">
+                <button
+                  type="button"
+                  className="text-button"
+                  disabled={busy}
+                  onClick={() => void onArchive()}
+                >
+                  {project.archived ? '프로젝트 복원' : '프로젝트 보관'}
+                </button>
+              </div>
+            </div>
+          )}
+          <div className="modal-actions">
+            {project && (
               <button
                 type="button"
                 className="danger-link"
                 disabled={busy}
                 onClick={() => setConfirmDelete(true)}
               >
-                <Trash2 size={14} />
                 프로젝트 삭제
               </button>
-              <p>보관하면 업무와 집중 기록을 유지한 채 목록에서 숨겨요.</p>
-            </div>
-          )}
-          <div className="modal-actions">
+            )}
             <button type="button" className="secondary" onClick={leave}>
               취소
             </button>
@@ -2379,27 +2381,29 @@ function GoalDialog({
             onChange={(e) => setGoalName(e.target.value)}
           />
         </label>
-        <label className="field">
-          <span>목표 날짜</span>
-          <input
-            type="date"
-            required
-            value={goalDate}
-            onChange={(e) => draft.set({ date: e.target.value })}
-          />
-        </label>
-        {/* A goal that runs over several days also has a last day. */}
-        <label className="field">
-          <span>
-            끝나는 날 <small>선택 · 며칠에 걸친 목표일 때</small>
-          </span>
-          <input
-            type="date"
-            min={goalDate || undefined}
-            value={goalEnd}
-            onChange={(e) => draft.set({ end: e.target.value })}
-          />
-        </label>
+        <div className="form-grid">
+          <label className="field">
+            <span>목표 날짜</span>
+            <input
+              type="date"
+              required
+              value={goalDate}
+              onChange={(e) => draft.set({ date: e.target.value })}
+            />
+          </label>
+          {/* A goal that runs over several days also has a last day. */}
+          <label className="field">
+            <span>
+              끝나는 날 <small>선택 · 며칠에 걸친 목표일 때</small>
+            </span>
+            <input
+              type="date"
+              min={goalDate || undefined}
+              value={goalEnd}
+              onChange={(e) => draft.set({ end: e.target.value })}
+            />
+          </label>
+        </div>
         {goalName.trim() && goalDate && (
           <div className="goal-preview">
             <strong>{goalName.trim()}</strong>
@@ -2440,76 +2444,84 @@ function SettingsDialog({
   /** The part to bring into view when the window opens from a link to it. */
   initialPage?: SettingsPage;
 }) {
-  useEffect(() => {
-    if (initialPage)
-      document
-        .querySelector(`[data-settings="${initialPage}"]`)
-        ?.scrollIntoView({ block: 'start' });
-  }, []);
+  const work = data.settings.useMode === 'work';
+  const pages: [SettingsPage, string][] = [
+    ['screen', '화면'],
+    ['study', work ? '작업 방식' : '공부 방식'],
+    ['timer', '타이머'],
+    ['rest', '휴식'],
+    ['sound', '알림음 · 기록'],
+    ['goal', '하루 목표'],
+    ['desktop', '데스크톱'],
+    ['records', '집중 기록'],
+    ...(isMac ? [['apple', 'Apple 연동'] as [SettingsPage, string]] : []),
+    ['google', 'Google 캘린더'],
+    ['update', '업데이트'],
+    ['about', '정보'],
+  ];
   const [busy, setBusy] = useState(false),
     [list, setList] = useState(data.settings.reminderListId || ''),
     [links, setLinks] = useState<{ listId: string; projectId: string; newProjectName?: string }[]>(
       data.settings.reminderLinks || [],
     ),
     [calendar, setCalendar] = useState(data.settings.eventCalendarId || ''),
-    [message, setMessage] = useState('');
+    [message, setMessage] = useState(''),
+    [failure, setFailure] = useState('');
   async function perform(fn: () => Promise<void>) {
     setBusy(true);
     setMessage('');
+    setFailure('');
     try {
       await fn();
     } catch (e) {
-      setMessage(errors(e));
+      setFailure(errors(e));
     } finally {
       setBusy(false);
     }
   }
+  const problem = failure || (!message && data.apple.error) || '';
   return (
     <Modal title={settingsLabel} size="settings" onClose={close}>
+      <SettingsNav pages={pages} initial={initialPage} />
       <div className="settings-content">
         <StudySettings data={data} onError={onError} />
         <RecordTransfer data={data} />
         {isMac && (
-          <div className="settings-section" data-settings="apple">
-            <div className="settings-title">
-              <div className="settings-icon">
-                <Link2 />
-              </div>
-              <div>
-                <h3>Apple 미리알림 · 캘린더</h3>
-                <p>계획과 실행을 한곳에서 이어가세요.</p>
-              </div>
-              <span className={`status-pill ${data.settings.appleEnabled ? 'connected' : ''}`}>
-                {data.settings.appleEnabled ? '연결됨' : '미연결'}
-              </span>
-            </div>
+          <Section
+            page="apple"
+            title="Apple 미리알림 · 캘린더"
+            status={problem ? '연결 오류' : data.settings.appleEnabled ? '연결됨' : '미연결'}
+            tone={problem ? 'bad' : data.settings.appleEnabled ? 'ok' : undefined}
+          >
             <p className="settings-description">
-              새 업무는 기본 미리알림 목록에 저장돼요. 프로젝트별 연동을 지정하면 해당 프로젝트의 새
-              업무는 지정한 별도 목록에 저장돼요. 제목은 [생성일–마감일] [프로젝트명] 업무명
-              형식이며, 마감일이 없으면 생성일만 표시해요. 제목·메모·마감일·완료 상태를 양방향으로
-              동기화해요.
+              계획과 실행을 한곳에서 이어가세요. 새 업무는 기본 미리알림 목록에 저장돼요. 프로젝트별
+              연동을 지정하면 해당 프로젝트의 새 업무는 지정한 별도 목록에 저장돼요. 제목은
+              [생성일–마감일] [프로젝트명] 업무명 형식이며, 마감일이 없으면 생성일만 표시해요.
+              제목·메모·마감일·완료 상태를 양방향으로 동기화해요.
             </p>
             {!data.apple.available && (
               <p className="field-error">
                 애플 연동 모듈이 준비되지 않았어요. 앱 빌드 상태를 확인해 주세요.
               </p>
             )}
-            <button
-              className="secondary wide"
-              disabled={busy || !data.apple.available}
-              onClick={() =>
-                void perform(async () => {
-                  await api.command('apple:connect');
-                  setMessage('권한이 연결됐어요. 연동할 목록을 선택해 주세요.');
-                })
-              }
-            >
-              {busy ? <LoaderCircle className="spin" size={15} /> : <Link2 size={15} />}{' '}
-              {data.apple.connected ? '권한 및 목록 새로고침' : 'Apple 접근 권한 연결'}
-            </button>
+            <div className="setting-row">
+              <span>접근 권한</span>
+              <button
+                className="secondary"
+                disabled={busy || !data.apple.available}
+                onClick={() =>
+                  void perform(async () => {
+                    await api.command('apple:connect');
+                    setMessage('권한이 연결됐어요. 연동할 목록을 선택해 주세요.');
+                  })
+                }
+              >
+                {data.apple.connected ? '권한 및 목록 새로고침' : 'Apple 접근 권한 연결'}
+              </button>
+            </div>
             {data.apple.connected && (
               <>
-                <label className="field">
+                <label className="setting-row study-field">
                   <span>기본으로 연동할 미리알림 목록</span>
                   <select value={list} onChange={(e) => setList(e.target.value)}>
                     <option value="">미리알림 연동 안 함</option>
@@ -2521,21 +2533,23 @@ function SettingsDialog({
                   </select>
                 </label>
                 <div className="reminder-project-links">
-                  <div className="section-header">
-                    <h3>프로젝트별 미리알림 연동</h3>
+                  <div className="setting-row">
+                    <span>
+                      프로젝트별 미리알림 연동
+                      <small>
+                        예: 과제 목록 ↔ 과제 프로젝트. 가져온 업무의 수정·마감일·완료 상태를
+                        양방향으로 반영해요.
+                      </small>
+                    </span>
                     <button
                       type="button"
-                      className="text-button"
+                      className="secondary"
                       disabled={busy}
                       onClick={() => setLinks([...links, { listId: '', projectId: '' }])}
                     >
                       + 연동 추가
                     </button>
                   </div>
-                  <p className="form-hint">
-                    예: 과제 목록 ↔ 과제 프로젝트. 가져온 업무의 수정·마감일·완료 상태를 양방향으로
-                    반영해요.
-                  </p>
                   {links.map((link, index) => (
                     <div className="reminder-link-row" key={index}>
                       <label className="field">
@@ -2635,7 +2649,7 @@ function SettingsDialog({
                   ))}
                   <p className="form-hint">연동을 제거해도 가져온 업무와 Apple 원본은 유지돼요.</p>
                 </div>
-                <label className="field">
+                <label className="setting-row study-field">
                   <span>표시할 캘린더</span>
                   <select value={calendar} onChange={(e) => setCalendar(e.target.value)}>
                     <option value="">전체 보기 · 기본 캘린더에 예약</option>
@@ -2648,8 +2662,26 @@ function SettingsDialog({
                   </select>
                 </label>
                 <div className="settings-buttons">
+                  {data.apple.lastSync && (
+                    <span>
+                      마지막 동기화 {new Date(data.apple.lastSync).toLocaleString('ko-KR')}
+                    </span>
+                  )}
+                  {data.settings.appleEnabled && (
+                    <button
+                      className="muted-button"
+                      onClick={() =>
+                        void perform(async () => {
+                          await api.command('settings:update', { appleEnabled: false });
+                          setMessage('자동 연동을 중지했어요. 가져온 업무는 유지돼요.');
+                        })
+                      }
+                    >
+                      연동 중지
+                    </button>
+                  )}
                   <button
-                    className="primary"
+                    className="secondary"
                     disabled={busy}
                     onClick={() =>
                       void perform(async () => {
@@ -2665,82 +2697,44 @@ function SettingsDialog({
                       })
                     }
                   >
-                    <RefreshCw size={14} className={busy ? 'spin' : ''} />
                     저장하고 동기화
                   </button>
-                  {data.settings.appleEnabled && (
-                    <button
-                      className="muted-button"
-                      onClick={() =>
-                        void perform(async () => {
-                          await api.command('settings:update', { appleEnabled: false });
-                          setMessage('자동 연동을 중지했어요. 가져온 업무는 유지돼요.');
-                        })
-                      }
-                    >
-                      연동 중지
-                    </button>
-                  )}
                 </div>
               </>
             )}
-            {data.apple.lastSync && (
-              <p className="form-hint">
-                마지막 동기화 {new Date(data.apple.lastSync).toLocaleString('ko-KR')}
+            {(problem || message) && (
+              <p className={`settings-message ${problem ? 'bad' : ''}`} role="status">
+                {problem || message}
               </p>
             )}
-            {(message || data.apple.error) && (
-              <p className="settings-message" role="status">
-                {message || data.apple.error}
-              </p>
-            )}
-            <p className="form-hint">
+            <p className="settings-description">
               원본에서도 수정된 업무는 자동으로 덮어쓰지 않고 충돌을 알려줘요. 앱의 ‘보관’은 애플
               미리알림을 삭제하지 않아요.
             </p>
-          </div>
+          </Section>
         )}
         <GoogleSettings data={data} />
-        <div className="settings-section">
-          <label className="setting-toggle">
-            <span>
-              <Bell size={17} />
-              <span>
-                데스크톱 알림<small>집중 완료 · 오늘 마감 · 지난 마감</small>
-              </span>
-            </span>
-            <input
-              type="checkbox"
-              checked={data.settings.notifications}
-              onChange={(e) =>
-                void api
-                  .command('settings:update', { notifications: e.target.checked })
-                  .catch((e) => onError(errors(e)))
-              }
-            />
-          </label>
-          <p className="form-hint">
-            {isMac ? 'Mac이 잠들면' : 'PC가 절전 모드에 들어가면'} 측정은 자동 일시정지돼요. 앱
-            재시작 시 마지막 기록 지점에서 복구돼요.
-          </p>
-        </div>
         <UpdateSettings data={data} />
-        <div className="settings-section storage-section">
-          <div>
-            <h3>이 {deviceName}에 안전하게 보관</h3>
-            <p>프로젝트와 집중 기록은 로컬 SQLite에 저장돼요.</p>
+        <Section page="about" title="정보">
+          <div className="setting-row">
+            <span>
+              이 {deviceName}에 안전하게 보관
+              <small>프로젝트와 집중 기록은 로컬 SQLite에 저장돼요.</small>
+            </span>
+            <button
+              className="secondary"
+              onClick={() => void api.command('data:show').catch((e) => onError(errors(e)))}
+            >
+              저장 폴더
+            </button>
           </div>
-          <button
-            className="secondary"
-            onClick={() => void api.command('data:show').catch((e) => onError(errors(e)))}
-          >
-            <Folder size={14} />
-            저장 폴더
-          </button>
-        </div>
-        <p className="version">
-          archive v{__APP_VERSION__.split('.')[1]} · {__APP_VERSION__}
-        </p>
+          <div className="setting-row">
+            <span>버전</span>
+            <p className="version">
+              archive v{__APP_VERSION__.split('.')[1]} · {__APP_VERSION__}
+            </p>
+          </div>
+        </Section>
       </div>
     </Modal>
   );
@@ -2763,7 +2757,8 @@ function RecordTransfer({ data }: { data: Snapshot }) {
   const [busy, setBusy] = useState(false),
     [preview, setPreview] = useState<RecordPreview | null>(null),
     [targets, setTargets] = useState<Record<string, string>>({}),
-    [message, setMessage] = useState('');
+    [message, setMessage] = useState(''),
+    [failure, setFailure] = useState('');
   useEffect(
     () => () => {
       void api.command('records:cancel').catch(() => {});
@@ -2773,22 +2768,27 @@ function RecordTransfer({ data }: { data: Snapshot }) {
   async function perform(fn: () => Promise<void>) {
     setBusy(true);
     setMessage('');
+    setFailure('');
     try {
       await fn();
     } catch (error) {
-      setMessage(errors(error));
+      setFailure(errors(error));
     } finally {
       setBusy(false);
     }
   }
   return (
-    <section className="settings-section record-transfer" aria-label="집중 기록 옮기기">
-      <h3>집중 기록 옮기기</h3>
-      <p className="settings-description">
-        {isMac ? '다른 Mac에서' : '다른 PC나 Mac에서'} 내보낸 파일을 가져와 집중 기록을 합쳐요. 이미
-        가져온 기록과 이 {deviceName}에서 삭제한 기록은 건너뛰어요.
-      </p>
-      <div className="settings-buttons">
+    <Section
+      page="records"
+      title="집중 기록 옮기기"
+      label="집중 기록 옮기기"
+      className="record-transfer"
+    >
+      <div className="setting-row">
+        <span>
+          내보내기
+          <small>종료한 세션만 내보내요. 측정 중이라면 세션을 종료한 뒤 내보내 주세요.</small>
+        </span>
         <button
           className="secondary"
           disabled={busy || !!preview}
@@ -2799,9 +2799,17 @@ function RecordTransfer({ data }: { data: Snapshot }) {
             })
           }
         >
-          <ArrowUpFromLine size={14} />
           기록 내보내기
         </button>
+      </div>
+      <div className="setting-row">
+        <span>
+          가져오기
+          <small>
+            {isMac ? '다른 Mac에서' : '다른 PC나 Mac에서'} 내보낸 파일을 가져와 집중 기록을 합쳐요.
+            이미 가져온 기록과 이 {deviceName}에서 삭제한 기록은 건너뛰어요.
+          </small>
+        </span>
         <button
           className="secondary"
           disabled={busy}
@@ -2816,19 +2824,15 @@ function RecordTransfer({ data }: { data: Snapshot }) {
             })
           }
         >
-          <ArrowDownToLine size={14} />
           기록 가져오기
         </button>
       </div>
-      <p className="form-hint">
-        종료한 세션만 내보내요. 측정 중이라면 세션을 종료한 뒤 내보내 주세요.
-      </p>
       {preview && (
         <div className="record-import-preview">
           <strong>
             추가할 기록 {preview.count}개 · {duration(preview.seconds)}
           </strong>
-          <p className="form-hint">
+          <p>
             기존·삭제 기록 {preview.skipped}개 제외. 연결할 업무를 확인해 주세요.{' '}
             {isMac
               ? '새 업무는 원래 프로젝트에 추가되며 미리알림에는 자동 생성되지 않아요.'
@@ -2836,11 +2840,11 @@ function RecordTransfer({ data }: { data: Snapshot }) {
           </p>
           <div className="record-import-tasks">
             {preview.tasks.map((t) => (
-              <label className="field" key={t.id}>
+              <label className="setting-row study-field" key={t.id}>
                 <span>
-                  {t.projectName} · {t.title}
+                  {t.title}
                   <small>
-                    {t.count}개 · {duration(t.seconds)}
+                    {t.projectName} · {t.count}개 · {duration(t.seconds)}
                   </small>
                 </span>
                 <select
@@ -2908,12 +2912,12 @@ function RecordTransfer({ data }: { data: Snapshot }) {
           </div>
         </div>
       )}
-      {message && (
-        <p className="settings-message" role="status">
-          {message}
+      {(failure || message) && (
+        <p className={`settings-message ${failure ? 'bad' : ''}`} role="status">
+          {failure || message}
         </p>
       )}
-    </section>
+    </Section>
   );
 }
 function ScheduleDialog({
@@ -2951,7 +2955,6 @@ function ScheduleDialog({
           }}
         >
           <div className="schedule-task">
-            <CalendarDays />
             <strong>{task.title}</strong>
           </div>
           <label className="field">
@@ -2989,7 +2992,6 @@ function ScheduleDialog({
         </form>
       ) : (
         <div className="connect-prompt">
-          <CalendarDays size={34} />
           <h3>먼저 캘린더를 연결해 주세요.</h3>
           <p>시간을 예약하고, 실제 집중 기록과 나란히 볼 수 있어요.</p>
           <button className="primary" onClick={onSettings}>
