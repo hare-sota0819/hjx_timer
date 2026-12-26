@@ -2105,6 +2105,143 @@ test('the mini timer keeps its bar at any size, may hang off the screen, names t
     await launched.close();
   }
 });
+test('the mini timer folds to a mark while the pointer is away and opens when it rests there', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-fold-'));
+  testWorkspace(dir);
+  const store = new Store(path.join(dir, 'focusdesk.sqlite'));
+  store.setSetting('miniBounds', { x: 300, y: 300, width: 320, height: 40 });
+  store.close();
+  const launched = await electron.launch({
+    args: [path.resolve('.')],
+    env: { ...process.env, FOCUSDESK_TEST: '1', FOCUSDESK_DATA_DIR: dir },
+  });
+  try {
+    const win = await launched.firstWindow();
+    await win.waitForLoadState('domcontentloaded');
+    const errors = [];
+    win.on('pageerror', (error) => errors.push(error.message));
+    const opened = launched.waitForEvent('window');
+    await win.getByRole('button', { name: '미니 타이머', exact: true }).click();
+    const mini = await opened;
+    await mini.waitForLoadState('domcontentloaded');
+    mini.on('pageerror', (error) => errors.push(error.message));
+    const widgetWindow = ({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('widget'));
+    const bounds = () =>
+      launched.evaluate((electron, find) => eval(find)(electron).getBounds(), `(${widgetWindow})`);
+    // The pointer is placed by hand; the answer says how the mini timer stands.
+    const point = (at = {}) => win.evaluate((p) => window.focusdesk.command('test:pointer', p), at);
+    const shell = mini.locator('.mini-timer-window'),
+      bar = mini.locator('.mini-timer-bar'),
+      barBox = () => bar.boundingBox();
+    const stays = async (ms = 1200) => {
+      await mini.waitForTimeout(ms);
+      expect((await point()).folded).toBe(false);
+    };
+    // It appears as the whole bar. Until the pointer can be read, nothing folds.
+    await expect(shell).not.toHaveClass(/folded/);
+    expect(await point()).toEqual({ folded: false, clickThrough: false });
+    expect((await barBox()).width).toBe(312);
+
+    // The pointer away: after the moment it is given to be seen, only the bar's left end is left.
+    await point({ x: 20, y: 20 });
+    await expect(shell).toHaveClass(/folded/, { timeout: 10000 });
+    await expect.poll(async () => (await barBox()).width).toBe(34);
+    expect(await barBox()).toMatchObject({ x: 4, y: 3, height: 34 });
+    // No digits and no names in view: the mark alone, here the empty dot of nothing being timed.
+    await expect(mini.locator('.mini-mark .idle')).toBeVisible();
+    await expect(mini.locator('.mini-session-time')).toBeHidden();
+    await expect(mini.locator('.mini-controls')).toBeHidden();
+    await expect(mini.locator('.mini-edge')).toHaveCount(0);
+    // The window keeps its place and size, and lets clicks through its see-through part.
+    expect(await bounds()).toMatchObject({ x: 300, y: 300, width: 320, height: 40 });
+    await expect.poll(async () => (await point()).clickThrough).toBe(true);
+    // Where the rest of the bar would be opens nothing.
+    await point({ x: 560, y: 320 });
+    await mini.waitForTimeout(600);
+    expect(await point()).toEqual({ folded: true, clickThrough: true });
+    // Beside the mark the window takes clicks again, before the pointer is on it.
+    await point({ x: 300 + 42 + 8, y: 320 });
+    await expect.poll(async () => (await point()).clickThrough).toBe(false);
+    expect((await point()).folded).toBe(true);
+
+    // Resting on the mark opens the bar, in the same place.
+    await point({ x: 320, y: 320 });
+    await expect(shell).not.toHaveClass(/folded/);
+    await expect.poll(async () => (await barBox()).width).toBe(312);
+    await expect(mini.locator('.mini-session-time')).toBeVisible();
+    await expect(mini.locator('.mini-edge')).toHaveCount(8);
+    expect(await bounds()).toMatchObject({ x: 300, y: 300, width: 320, height: 40 });
+    // Slipping under the bar on the way along it to the stop button keeps it open.
+    await point({ x: 580, y: 300 + 40 + 20 });
+    await stays();
+    // An edge being dragged keeps it open wherever the pointer goes meanwhile.
+    const drag = (save) =>
+      mini.evaluate(
+        (save) =>
+          window.focusdesk.command('widget:resize', {
+            edge: 'e',
+            from: { x: screenX, y: screenY, width: 320, height: 40 },
+            dx: 40,
+            dy: 0,
+            save,
+          }),
+        save,
+      );
+    await drag(false);
+    await point({ x: 20, y: 20 });
+    await stays();
+    // Let go, the pointer still away: it folds, and the mark is drawn for the size it has now.
+    await drag(true);
+    await expect(shell).toHaveClass(/folded/, { timeout: 5000 });
+    expect(await bounds()).toMatchObject({ x: 300, y: 300, width: 360, height: 40 });
+
+    // A click on the mark opens it at once.
+    await mini.getByRole('button', { name: '미니 타이머 펼치기' }).click();
+    await expect(shell).not.toHaveClass(/folded/);
+    await point({ x: 320, y: 320 });
+    await mini.evaluate(() => window.focusdesk.command('widget:reset-size'));
+    await expect.poll(async () => (await bounds()).width).toBe(320);
+    // The keyboard keeps it open while it is in use, and opens it; Escape lets it go.
+    await point({ x: 20, y: 20 });
+    await expect(shell).toHaveClass(/folded/, { timeout: 5000 });
+    await mini.keyboard.press('Tab');
+    await expect(shell).not.toHaveClass(/folded/);
+    await stays();
+    await mini.keyboard.press('Escape');
+    await expect(shell).toHaveClass(/folded/, { timeout: 5000 });
+
+    // "항상 펼쳐 두기" in its menu, the same as the setting, keeps the bar open as before.
+    await win.evaluate(() => window.focusdesk.command('settings:update', { miniFold: false }));
+    await expect(shell).not.toHaveClass(/folded/);
+    await stays();
+    await mini.getByRole('button', { name: '위젯 메뉴' }).click();
+    const items = await mini.evaluate(() => window.focusdesk.command('test:widget-menu'));
+    expect(items).toContain('✓ 항상 펼쳐 두기');
+    expect(items.indexOf('✓ 항상 펼쳐 두기')).toBe(items.indexOf('기본 크기로 되돌리기') - 1);
+    await win.evaluate(() => window.focusdesk.command('settings:update', { miniFold: true }));
+    await expect(shell).toHaveClass(/folded/, { timeout: 5000 });
+
+    // A bar left hanging off the left of the screen shows its mark at the screen's edge.
+    const display = await launched.evaluate(({ screen }) => screen.getPrimaryDisplay().bounds);
+    await launched.evaluate(
+      (electron, { find, x }) => {
+        const found = eval(find)(electron);
+        found.setPosition(x, 300);
+        found.emit('moved');
+      },
+      { find: `(${widgetWindow})`, x: display.x - 200 },
+    );
+    await expect.poll(async () => (await bounds()).x).toBe(display.x - 200);
+    await expect.poll(async () => (await barBox()).x).toBe(204);
+    await point({ x: display.x + 20, y: 320 });
+    await expect(shell).not.toHaveClass(/folded/);
+    await expect.poll(async () => (await barBox()).x).toBe(4);
+    expect(errors).toEqual([]);
+  } finally {
+    await launched.close();
+  }
+});
 test('the timeline places focus by its times, side by side only when times overlap', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-lane-'));
   testWorkspace(dir);
