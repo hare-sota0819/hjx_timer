@@ -141,7 +141,10 @@ export type StudyPreferences = {
   theme: 'system' | 'light' | 'dark';
   /** The mini timer folds to its mark while the pointer is away. */
   miniFold: boolean;
+  /** The colour the app marks with in this workspace. */
+  pointColor: PointColour;
 };
+export type PointColour = 'lime' | 'yellow' | 'orange' | 'pink' | 'violet' | 'sky' | 'mint';
 export type Preferences = StudyPreferences & {
   username?: string;
   reminderLinks?: ReminderLink[];

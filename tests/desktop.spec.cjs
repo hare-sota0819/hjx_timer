@@ -2023,7 +2023,8 @@ test('the mini timer keeps its bar at any size, may hang off the screen, names t
     await expect.poll(zoom).toBe(1.25);
     await win.getByRole('button', { name: settingsName, exact: true }).click();
     const settings = win.getByRole('dialog', { name: settingsName });
-    await expect(settings).not.toContainText('강조색');
+    // The mini timer has no colour of its own to set: it takes the workspace's.
+    await expect(settings.locator('[data-settings="desktop"]')).not.toContainText('강조색');
     await settings.getByRole('button', { name: '기본 크기로 되돌리기' }).click();
     await expect.poll(async () => (await bounds()).width).toBe(320);
     expect((await bounds()).height).toBe(40);
@@ -2642,6 +2643,94 @@ test('the theme chosen in settings changes the whole window at once and is kept'
     win = await launched.firstWindow();
     await win.waitForLoadState('domcontentloaded');
     await expect.poll(() => look(win)).toEqual(dark);
+  } finally {
+    await launched.close();
+  }
+});
+
+test("the accent colour is chosen from a row of colours, changes the window at once and is each workspace's own", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-accent-'));
+  testWorkspace(dir);
+  const env = { ...process.env, FOCUSDESK_TEST: '1', FOCUSDESK_DATA_DIR: dir };
+  const launch = async () => {
+    const app = await electron.launch({ args: [path.resolve('.')], env });
+    const page = await app.firstWindow();
+    await page.waitForLoadState('domcontentloaded');
+    return [app, page];
+  };
+  // What the window is marked in: the attribute, and the colour the timer's block would be.
+  const look = (win) =>
+    win.evaluate(() => [
+      document.documentElement.dataset.point || 'lime',
+      getComputedStyle(document.documentElement).getPropertyValue('--point').trim(),
+    ]);
+  const state = (win) => win.evaluate(() => window.focusdesk.command('snapshot'));
+  let [launched, win] = await launch();
+  try {
+    // Lime until another is chosen.
+    expect((await look(win))[0]).toBe('lime');
+    expect((await state(win)).settings.pointColor).toBe('lime');
+    await win.getByRole('button', { name: settingsName, exact: true }).click();
+    const settings = win.getByRole('dialog', { name: settingsName });
+    const row = settings.getByRole('group', { name: '강조색', exact: true });
+    await expect(row.getByRole('button')).toHaveCount(7);
+    await expect(row.getByRole('button', { name: '라임', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    const lime = (await look(win))[1];
+    await row.getByRole('button', { name: '분홍', exact: true }).click();
+    await expect.poll(async () => (await look(win))[0]).toBe('pink');
+    await expect(row.getByRole('button', { name: '분홍', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect((await look(win))[1]).not.toBe(lime);
+    expect((await state(win)).settings.pointColor).toBe('pink');
+    // Only one of the app's own colours is taken.
+    await expect(
+      win.evaluate(() => window.focusdesk.command('settings:update', { pointColor: '#ff0000' })),
+    ).rejects.toThrow(/설정 값/);
+    await win.keyboard.press('Escape');
+    // A new workspace is given its own: pressing one shows it behind the dialog at once, and
+    // closing the dialog without making anything puts the open one's colour back.
+    const space = win.locator('.space-button');
+    const open = async () => {
+      await space.click();
+      await win.getByRole('menuitem', { name: '새 워크스페이스…', exact: true }).click();
+      return win.getByRole('dialog', { name: '새 워크스페이스' });
+    };
+    let made = await open();
+    await expect(
+      made.getByRole('group', { name: '강조색' }).getByRole('button', { name: '라임' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    expect((await look(win))[0]).toBe('pink');
+    await made.getByRole('button', { name: '하늘', exact: true }).click();
+    await expect.poll(async () => (await look(win))[0]).toBe('sky');
+    await made.getByRole('button', { name: '취소', exact: true }).click();
+    await expect.poll(async () => (await look(win))[0]).toBe('pink');
+    made = await open();
+    await made.getByLabel('워크스페이스 이름').fill('겨울방학');
+    await made.getByRole('button', { name: '하늘', exact: true }).click();
+    await made.getByRole('button', { name: '만들기', exact: true }).click();
+    await expect(space).toHaveText('겨울방학');
+    await expect.poll(async () => (await look(win))[0]).toBe('sky');
+    expect((await state(win)).settings.pointColor).toBe('sky');
+    // One made without choosing is lime, whatever the one it was made from is marked in.
+    made = await open();
+    await made.getByLabel('워크스페이스 이름').fill('토익');
+    await made.getByRole('button', { name: '만들기', exact: true }).click();
+    await expect(space).toHaveText('토익');
+    await expect.poll(async () => (await look(win))[0]).toBe('lime');
+    // Each keeps its own, and the app comes back in the colour of the one it was left in.
+    await space.click();
+    await win.getByRole('menuitemradio', { name: '내 워크스페이스', exact: true }).click();
+    await expect(space).toHaveText('내 워크스페이스');
+    await expect.poll(async () => (await look(win))[0]).toBe('pink');
+    await launched.close();
+    [launched, win] = await launch();
+    await expect(win.locator('.space-button')).toHaveText('내 워크스페이스');
+    await expect.poll(async () => (await look(win))[0]).toBe('pink');
   } finally {
     await launched.close();
   }

@@ -33,7 +33,7 @@ const {
   MAX_BYTES,
 } = require('./records.cjs');
 const { createExtras } = require('./extras.cjs');
-const { withDefaults } = require('./prefs.cjs');
+const { withDefaults, pickPreferences } = require('./prefs.cjs');
 const { createFold, inside } = require('./mini.cjs');
 app.setName('archive');
 // The public app uses a separate data directory from the personal build.
@@ -1321,6 +1321,7 @@ function setupIPC() {
               p.goalDate ?? '',
               p.goalEndDate ?? '',
             );
+            const colour = pickPreferences({ pointColor: p.pointColor });
             const made = spaces.add(p.name);
             const saved = openSpace(made.id);
             if (goal.name)
@@ -1330,6 +1331,8 @@ function setupIPC() {
                 goalDate: goal.date,
                 goalEndDate: goal.endDate,
               });
+            // The colour it is marked in, where one was chosen with its name.
+            if (colour.pointColor) store.updatePreferences(colour);
             result = { id: made.id, saved };
           } else if (command === 'space:rename') result = spaces.rename(text(p.id, 100), p.name);
           else if (command === 'space:export') {

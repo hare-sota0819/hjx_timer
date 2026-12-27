@@ -6,6 +6,7 @@ import { playSound } from './sound';
 import './features.css';
 import { isWeb } from './phone';
 import { Choice as ListChoice } from './PhoneField';
+import { PointPicker } from './Point';
 
 const api = window.focusdesk;
 type Patch = Partial<StudyPreferences>;
@@ -250,23 +251,40 @@ export default function StudySettings({
   return (
     <>
       <Section page="screen" title="화면" label="화면">
-        <div className="setting-row">
-          <span>
-            테마
-            <small>시스템 설정을 고르면 컴퓨터의 밝은 모드와 어두운 모드를 따라가요.</small>
-          </span>
-          <div className="segmented" role="group" aria-label="테마">
-            {THEMES.map(([value, name]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={settings.theme === value}
-                onClick={() => update({ theme: value })}
-              >
-                {name}
-              </button>
-            ))}
+        {/* A phone follows its own setting. */}
+        {!isWeb && (
+          <div className="setting-row">
+            <span>
+              테마
+              <small>시스템 설정을 고르면 컴퓨터의 밝은 모드와 어두운 모드를 따라가요.</small>
+            </span>
+            <div className="segmented" role="group" aria-label="테마">
+              {THEMES.map(([value, name]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={settings.theme === value}
+                  onClick={() => update({ theme: value })}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
           </div>
+        )}
+        <div className="setting-row point-row">
+          <span>
+            강조색
+            <small>
+              {isWeb
+                ? '타이머와 지금 표시에 쓰는 색이에요.'
+                : '워크스페이스마다 따로 정할 수 있어요.'}
+            </small>
+          </span>
+          <PointPicker
+            value={settings.pointColor}
+            onChange={(pointColor) => update({ pointColor })}
+          />
         </div>
       </Section>
 

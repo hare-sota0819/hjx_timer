@@ -72,6 +72,7 @@ import type {
 } from './types';
 import type { Ctx } from './ctx';
 import { isMac, deviceName, keyLabel, settingsLabel } from './platform';
+import { applyPoint } from './Point';
 import {
   clock,
   dayKey,
@@ -195,6 +196,7 @@ export default function App() {
     const update = (s: Snapshot) => {
       setDayStartHour(s.settings.dayStartHour);
       soundRef.current = { sound: s.settings.sound, volume: s.settings.soundVolume };
+      applyPoint(s.settings.pointColor);
       setData(withColours(s));
       setNow(Date.now());
     };

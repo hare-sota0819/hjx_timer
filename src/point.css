@@ -3,7 +3,16 @@
    on it, never a thin line, because so light a colour does not hold as a line on white; only on the timer's
    dark bar may it be one. Loaded last, so it may restate a rule. */
 :root {
-  --point: #cbfe42;
+  /* The inks a workspace can be marked in. Lime is the app's own; the others are for a workspace
+     that wants to be told apart. All of them carry ink on top. */
+  --point-lime: #cbfe42;
+  --point-yellow: #f7ec35;
+  --point-orange: #febb7a;
+  --point-pink: #ffa9d1;
+  --point-violet: #ccb1fe;
+  --point-sky: #82dcfe;
+  --point-mint: #86f8cf;
+  --point: var(--point-lime);
   --point-ink: #161616;
   /* What a bar of it fills along. */
   --point-rail: color-mix(in oklab, var(--text) 15%, var(--main));
@@ -17,10 +26,34 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --point: #c9fa45;
+    --point-lime: #c9fa45;
+    --point-yellow: #f3e93a;
+    --point-orange: #f7b475;
+    --point-pink: #f8a3cb;
+    --point-violet: #c5abf7;
+    --point-sky: #7dd4f6;
+    --point-mint: #80efc8;
     --point-rail: color-mix(in oklab, var(--text) 18%, var(--main));
     --point-body: #5a5a58;
   }
+}
+html[data-point='yellow'] {
+  --point: var(--point-yellow);
+}
+html[data-point='orange'] {
+  --point: var(--point-orange);
+}
+html[data-point='pink'] {
+  --point: var(--point-pink);
+}
+html[data-point='violet'] {
+  --point: var(--point-violet);
+}
+html[data-point='sky'] {
+  --point: var(--point-sky);
+}
+html[data-point='mint'] {
+  --point: var(--point-mint);
 }
 ::selection {
   background: var(--point);
@@ -304,4 +337,96 @@ html[data-platform='web'] .welcome-step .welcome-bar {
       18px no-repeat,
     var(--point);
   transform: none;
+}
+
+/* ---- Choosing the colour: the inks in a row, the chosen one ringed in ink ---- */
+.point-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 4px;
+}
+.point-pick button {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--text) 16%, transparent);
+  cursor: pointer;
+}
+.point-pick button:hover {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--text) 40%, transparent);
+}
+.point-pick button[aria-pressed='true'] {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+.point-pick button:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 4px;
+}
+.point-pick [data-colour='lime'] {
+  --swatch: var(--point-lime);
+}
+.point-pick [data-colour='yellow'] {
+  --swatch: var(--point-yellow);
+}
+.point-pick [data-colour='orange'] {
+  --swatch: var(--point-orange);
+}
+.point-pick [data-colour='pink'] {
+  --swatch: var(--point-pink);
+}
+.point-pick [data-colour='violet'] {
+  --swatch: var(--point-violet);
+}
+.point-pick [data-colour='sky'] {
+  --swatch: var(--point-sky);
+}
+.point-pick [data-colour='mint'] {
+  --swatch: var(--point-mint);
+}
+/* In a form the row sits under its name, like a field, and is the size of one. */
+.field > .point-pick {
+  gap: 14px;
+  margin-top: 8px;
+  padding: 5px;
+}
+.field > .point-pick button {
+  width: 30px;
+  height: 30px;
+}
+.field > .point-pick button[aria-pressed='true'] {
+  outline-offset: 3px;
+}
+/* On a phone the row goes under its name, across the card, and a thumb gets more to press than
+   is drawn. */
+.phone .modal .point-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding-bottom: 16px;
+}
+.phone .point-row .point-pick {
+  justify-content: space-between;
+  gap: 0;
+  padding: 5px;
+}
+.phone .point-pick button {
+  position: relative;
+  width: 32px;
+  height: 32px;
+}
+.phone .point-pick button::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+.phone .point-pick button[aria-pressed='true'] {
+  outline-offset: 3px;
 }

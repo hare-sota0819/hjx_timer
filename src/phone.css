@@ -45,11 +45,11 @@ html[data-platform='web'] .desktop-app {
 .phone .titlebar {
   display: none;
 }
-/* What only a computer has: its theme switch, shortcuts, the floating timer, Google sign-in by
-   a local page, self-updating and the folder to write statistics into. */
+/* What only a computer has: shortcuts, the floating timer, Google sign-in by a local page,
+   self-updating and the folder to write statistics into. (Its theme switch is left out where
+   the display section is drawn.) */
 html[data-platform='web']
   :is(
-    [data-settings='screen'],
     [data-settings='desktop'],
     [data-settings='google'],
     [data-settings='update'],
@@ -57,7 +57,6 @@ html[data-platform='web']
     .space-pick,
     .settings-nav
       button:is(
-        [data-page='screen'],
         [data-page='desktop'],
         [data-page='google'],
         [data-page='update'],

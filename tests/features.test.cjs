@@ -146,6 +146,11 @@ test('study preferences are validated, merged and filled with defaults', () => {
   assert.equal(defaults.idleMinutes, 0);
   assert.equal(defaults.theme, 'system');
   assert.deepEqual(pickPreferences({ theme: 'dark' }), { theme: 'dark' });
+  // The colour the app marks with: lime unless another of its inks is chosen.
+  assert.equal(defaults.pointColor, 'lime');
+  assert.deepEqual(pickPreferences({ pointColor: 'pink' }), { pointColor: 'pink' });
+  assert.throws(() => pickPreferences({ pointColor: '#ff0000' }), /설정 값/);
+  assert.equal(withDefaults({ pointColor: 'red' }).pointColor, 'lime');
   const f = fixture();
   f.store.updatePreferences({ breakMode: 'ratio', breakRatio: 4 });
   f.store.updatePreferences({ notifications: false });
