@@ -5,6 +5,7 @@ import { errors } from './utils';
 import { playSound } from './sound';
 import './features.css';
 import { isWeb } from './phone';
+import { Choice as ListChoice } from './PhoneField';
 
 const api = window.focusdesk;
 type Patch = Partial<StudyPreferences>;
@@ -155,20 +156,13 @@ export function Choice<T extends string | number>({
         {label}
         {hint && <small>{hint}</small>}
       </span>
-      <select
-        aria-label={label}
+      <ListChoice
+        title={label}
         value={String(value)}
         disabled={disabled}
-        onChange={(event) =>
-          onChange(options.find(([option]) => String(option) === event.target.value)![0])
-        }
-      >
-        {options.map(([option, text]) => (
-          <option key={String(option)} value={String(option)}>
-            {text}
-          </option>
-        ))}
-      </select>
+        onChange={(next) => onChange(options.find(([option]) => String(option) === next)![0])}
+        options={options.map(([option, text]) => ({ value: String(option), label: text }))}
+      />
     </label>
   );
 }

@@ -51,7 +51,7 @@
 }
 .phone .task-filters .completed-visibility {
   gap: 10px;
-  font-size: 14px;
+  font-size: 15px;
 }
 .phone .task-filters select {
   height: 36px;
@@ -155,6 +155,29 @@
   font-size: 13px;
   font-weight: 600;
 }
+/* A row held and carried to another place in the queue: it rides as a card, the rest step aside. */
+.phone .insights .queue-row[data-hold] {
+  position: relative;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.phone .insights .queue.sorting .queue-row:not(.lifted) {
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.phone .insights .queue-row.lifted {
+  z-index: 2;
+  border-color: transparent;
+}
+.phone .insights .queue-row.lifted::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 -12px;
+  border-radius: 18px;
+  background: var(--raised);
+  box-shadow: var(--raised-shadow);
+}
 /* One button opens what the four small ones did. */
 .phone .insights .queue-row > :is(.icon-button, .text-button) {
   display: none;
@@ -244,72 +267,171 @@
   margin-top: 24px;
 }
 
-/* ---- 더보기: the workspace, the pages without a tab, and the projects ---- */
+/* ---- 더보기: the workspace and its goal, the pages without a tab, the projects, the app ---- */
 .phone .sidebar,
 .phone.sidebar-open .sidebar {
-  padding: calc(16px + var(--safe-t)) 12px calc(12px + var(--safe-b));
   background: var(--main);
 }
-.phone .side-me {
-  padding: 0 8px 8px;
+.phone .sidebar > .phone-title {
+  margin: 0 4px 14px;
 }
-.phone .workspace-name {
-  font-size: 20px;
+/* A tile at the start of a row: what the row is, before its words are read. */
+.more-tile {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  font-style: normal;
+  color: var(--text);
+}
+b.more-tile {
+  background: var(--c);
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+}
+.more-go {
+  flex: none;
+  margin: 0 -4px 0 2px;
+  color: var(--text-3);
+}
+.phone .side-me {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 20px;
+  padding: 14px 8px 8px 16px;
+  border-radius: 16px;
+  background: var(--sel);
+}
+.phone .space-button {
+  justify-self: start;
+}
+.phone .goal-button,
+.phone .goal-button:hover:not(:disabled) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 8px 0 0;
+  background: none;
+  font-size: 16px;
+  text-align: left;
+}
+.phone .goal-button strong {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+.phone .goal-button b {
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 14px;
+  background: var(--text);
+  font-size: 14px;
   line-height: 28px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  color: var(--main);
 }
-.phone .goal-button {
-  min-height: 32px;
-  font-size: 14px;
+.phone .goal-button span {
+  color: var(--text-2);
 }
 /* The screens along the bottom are not listed a second time. */
 .phone .main-nav button:is([data-nav='timeline'], [data-nav='calendar'], [data-nav='stats']) {
   display: none;
 }
-.phone .main-nav {
-  margin: 8px 0 0;
+.phone .main-nav,
+.phone .project-tree,
+.phone .side-foot {
+  display: grid;
+  margin: 0;
+  padding: 0 12px 0 14px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--sel);
 }
-.phone .main-nav button {
-  height: 48px;
-  padding: 0 12px;
-  border-radius: 12px;
-  font-size: 16px;
+.phone .main-nav button,
+.phone .side-foot button,
+.phone .main-nav button:hover:not(:disabled),
+.phone .side-foot button:hover:not(:disabled) {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  height: 56px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 17px;
   font-weight: 500;
+  text-align: left;
+  color: var(--text);
+}
+.phone .main-nav button + button,
+.phone .side-foot button + button,
+.phone .project-group + .project-group {
+  border-top: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
 }
 .phone .main-nav button > span {
-  font-size: 14px;
+  margin-left: auto;
+  font-size: 16px;
+  font-weight: 400;
+  color: var(--text-2);
+}
+.phone :is(.main-nav, .side-foot) button {
+  justify-content: flex-start;
+}
+.phone :is(.main-nav, .side-foot) button > .more-go {
+  margin-left: auto;
+}
+.phone .main-nav button > span + .more-go {
+  margin-left: 2px;
 }
 .phone .sidebar-section-title {
   min-height: 44px;
-  margin-top: 16px;
-  padding: 0 4px 0 12px;
-  font-size: 13px;
+  margin: 18px 0 2px;
+  padding: 0 0 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-2);
 }
 .phone .sidebar-section-title .icon-button {
-  min-width: 40px;
-  height: 40px;
-  font-size: 14px;
+  min-width: 44px;
+  height: 44px;
+  font-size: 15px;
   opacity: 1;
+  color: var(--text-2);
 }
 .phone .sidebar-section-title .icon-button svg {
-  width: 18px;
-  height: 18px;
-}
-.phone .project-toggle {
-  gap: 12px;
-  min-height: 48px;
-  padding: 0 4px 0 12px;
-  font-size: 16px;
-  font-weight: 600;
-}
-.phone .project-toggle i {
-  width: 6px;
+  width: 20px;
   height: 20px;
-  border-radius: 3px;
+}
+.phone .project-tree {
+  flex: none;
+  overflow: visible;
+}
+.phone .project-toggle,
+.phone .project-toggle:hover:not(:disabled) {
+  gap: 14px;
+  min-height: 56px;
+  padding: 0;
+  background: none;
+  font-size: 17px;
+  font-weight: 500;
 }
 .phone .project-toggle em {
-  font-size: 14px;
+  font-size: 16px;
+  font-style: normal;
+  color: var(--text-2);
 }
 /* No pointer rests on a row here, so its two buttons are always there, after the count. */
 .phone .project-row {
@@ -320,7 +442,7 @@
 .phone .project-row:is(:hover, :focus-within) .project-toggle {
   flex: 1;
   min-width: 0;
-  padding-right: 4px;
+  padding-right: 6px;
 }
 .phone .project-row:is(:hover, :focus-within) em {
   display: inline;
@@ -335,40 +457,69 @@
   color: var(--text-3);
 }
 .phone .project-row > .icon-button svg {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
 }
 .phone .project-tasks {
-  margin: 0 0 6px;
-  padding-left: 18px;
+  margin: 0 0 10px;
+  padding-left: 44px;
 }
 .phone .task-tree-row {
   min-height: 44px;
-  padding: 0 12px;
-  border-radius: 10px;
-  font-size: 15px;
+  padding: 0 8px 0 0;
+  border-radius: 0;
+  font-size: 16px;
+}
+.phone .task-tree-row.selected {
+  background: none;
+  font-weight: 600;
 }
 .phone .task-tree-row small {
-  font-size: 13px;
+  font-size: 14px;
 }
 .phone .empty-project {
   min-height: 44px;
-  font-size: 14px;
+  font-size: 15px;
+}
+.phone .project-empty-start {
+  min-height: 72px;
+  font-size: 15px;
 }
 .phone .side-foot {
-  gap: 0;
-  padding-top: 8px;
-  border-top: 1px solid var(--rule);
+  flex: none;
+  margin-top: 24px;
 }
-.phone .side-foot button {
-  flex: 1;
-  height: 48px;
-  border-radius: 12px;
-  font-size: 15px;
-  color: var(--text-2);
+.phone .side-foot .update-button {
+  height: 56px;
+  font-size: 16px;
 }
 .phone .sidebar :is(.main-nav button, .project-toggle, .task-tree-row, .side-foot button):active {
-  background: var(--sel);
+  opacity: 0.55;
+}
+
+/* ---- The way back from a page opened from 더보기 ---- */
+.phone .page-back,
+.phone .page-back:hover:not(:disabled) {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 36px;
+  margin: 0 0 2px -8px;
+  padding: 0 10px 0 2px;
+  border-radius: 18px;
+  background: none;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.phone .page-back svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* ---- 모든 업무, 아카이브 ---- */
@@ -635,10 +786,10 @@
   height: auto;
 }
 .phone .space-button {
-  min-height: 32px;
-  font-size: 20px;
-  line-height: 28px;
-  font-weight: 700;
+  min-height: 36px;
+  font-size: 22px;
+  line-height: 30px;
+  font-weight: 750;
   letter-spacing: -0.02em;
 }
 .phone .space-button svg {
@@ -666,7 +817,7 @@
   inset: 0;
 }
 
-/* ---- Settings ---- */
+/* ---- Settings: each part a block of rows under its name ---- */
 .phone .settings-nav {
   top: 72px;
   padding: 2px 16px 10px;
@@ -675,34 +826,69 @@
   gap: 6px;
 }
 .phone .settings-nav button {
-  height: 34px;
-  padding: 0 14px;
-  border-radius: 17px;
-  font-size: 14px;
-  line-height: 34px;
+  height: 36px;
+  padding: 0 15px;
+  border-radius: 18px;
+  font-size: 15px;
+  line-height: 36px;
 }
 .phone .settings-nav :is([aria-current], [aria-current]:hover) {
   background: var(--text);
   color: var(--main);
 }
 .phone .settings-content {
-  padding: 4px 20px 0;
+  padding: 0 16px 8px;
 }
-.phone .settings-title h3,
+.phone .settings-section {
+  position: relative;
+  margin-top: 60px;
+  padding: 0 16px;
+  border-radius: 16px;
+  background: var(--sel);
+}
+/* The name stands above the block, not in it. */
 .phone .settings-title {
-  font-size: 18px;
-  line-height: 26px;
+  position: absolute;
+  right: 4px;
+  bottom: 100%;
+  left: 4px;
+  margin: 0 0 10px;
+  padding: 0;
+  border: 0;
+}
+.phone .settings-title h3 {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 700;
   letter-spacing: -0.02em;
+}
+.phone .settings-title .status-pill {
+  font-size: 14px;
+}
+.phone .settings-section > :nth-child(2) {
+  border-top: 0;
 }
 .phone .modal .setting-row {
   gap: 16px;
-  min-height: 56px;
+  min-height: 60px;
+  padding: 12px 0;
+  border-color: color-mix(in srgb, var(--text) 9%, transparent);
+  font-size: 17px;
+  line-height: 24px;
+}
+.phone .modal .setting-row small {
+  margin-top: 1px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.phone .modal .settings-description {
+  padding: 14px 0 12px;
+  border-color: color-mix(in srgb, var(--text) 9%, transparent);
   font-size: 15px;
   line-height: 22px;
 }
-.phone .modal .setting-row small {
-  font-size: 13px;
-  line-height: 18px;
+.phone .modal .settings-section .pick {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
 }
 .phone .modal .setting-row > :is(select, input:not([type='checkbox'], [type='range'])) {
   height: 40px;
@@ -713,22 +899,23 @@
 .phone .modal .setting-row .segmented {
   display: inline-flex;
   padding: 3px;
-  border-radius: 10px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
 }
 .phone .modal .setting-row .segmented > button {
   flex: 0 0 auto;
-  height: 34px;
-  padding: 0 14px;
-  border-radius: 7px;
-  font-size: 14px;
+  height: 36px;
+  padding: 0 15px;
+  border-radius: 8px;
+  font-size: 15px;
 }
 .phone .modal .study-number {
-  width: 92px;
+  width: 96px;
   height: 40px;
   padding-right: 12px;
   border: 0;
-  border-radius: 10px;
-  background: var(--sel);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
 }
 .phone .modal .setting-row .study-number input {
   height: 100%;
@@ -757,7 +944,7 @@
 }
 .phone .study-presets button {
   grid-template-columns: 22px 1fr;
-  min-height: 60px;
+  min-height: 64px;
 }
 .phone .study-presets button::before {
   width: 22px;
@@ -768,12 +955,12 @@
   border-width: 7px;
 }
 .phone .study-presets strong {
-  font-size: 16px;
-  line-height: 22px;
+  font-size: 17px;
+  line-height: 24px;
 }
 .phone .study-presets span {
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 14px;
+  line-height: 20px;
 }
 .phone .modal .setting-row .segmented > button {
   position: relative;
@@ -782,4 +969,15 @@
   content: '';
   position: absolute;
   inset: -8px -2px;
+}
+
+/* In the archive, bringing something back is a button a thumb can read and hit. */
+.phone :is(.task-card, .board-head) .text-button {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 16px;
+  background: var(--sel);
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--text);
 }

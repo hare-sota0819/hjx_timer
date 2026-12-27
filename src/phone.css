@@ -256,18 +256,43 @@ html[data-platform='web']
   height: calc(var(--mini-h) + 12px);
 }
 
-/* ---- The project list, from "더보기" ---- */
+/* ---- 더보기: a page like the others, under the same bar and tabs ---- */
 .phone .sidebar,
 .phone.sidebar-open .sidebar {
-  z-index: 47;
-  top: 0;
-  bottom: 0;
-  width: min(86vw, 340px);
-  padding: calc(20px + var(--safe-t)) 16px calc(14px + var(--safe-b));
-  border-top: 0;
+  z-index: 20;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  padding: calc(8px + var(--safe-t)) 16px calc(var(--bar-h) + 28px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  box-shadow: none;
+  transition: none;
+}
+.phone.sidebar-open .sidebar {
+  animation: page-in 0.16s ease-out;
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+  }
 }
 .phone .sidebar-backdrop,
 .phone.sidebar-pinned .sidebar-backdrop {
-  z-index: 46;
-  inset: 0;
+  display: none;
+}
+
+/* What a finger has picked up rides above the page: white on white needs only its shadow, on a
+   dark page it is a lighter sheet. */
+.phone {
+  --raised: var(--main);
+  --raised-shadow:
+    0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent), 0 12px 32px rgb(0 0 0 / 0.16);
+}
+@media (prefers-color-scheme: dark) {
+  .phone {
+    --raised: #303030;
+    --raised-shadow: 0 0 0 1px rgb(255 255 255 / 0.1), 0 14px 36px rgb(0 0 0 / 0.55);
+  }
 }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Project, Task, TemplateSummary } from './types';
 import { useDraft } from './draft';
 import { usePhone } from './phone';
+import { DateField } from './PhoneField';
 import { DraftNote, Modal } from './ui';
 import { shortDay, dayKey } from './utils';
 
@@ -223,26 +224,20 @@ export function DatesDialog({
               <b title={task.title}>{task.title}</b>
               <label>
                 <span>시작일</span>
-                <input
-                  type="date"
-                  aria-label={`${task.title} 시작일`}
+                <DateField
+                  title={`${task.title} 시작일`}
                   max={dates[task.id]?.end || undefined}
                   value={dates[task.id]?.start || ''}
-                  onChange={(event) =>
-                    draft.set({ [task.id]: { ...dates[task.id], start: event.target.value } })
-                  }
+                  onChange={(start) => draft.set({ [task.id]: { ...dates[task.id], start } })}
                 />
               </label>
               <label>
                 <span>마감일</span>
-                <input
-                  type="date"
-                  aria-label={`${task.title} 마감일`}
+                <DateField
+                  title={`${task.title} 마감일`}
                   min={dates[task.id]?.start || undefined}
                   value={dates[task.id]?.end || ''}
-                  onChange={(event) =>
-                    draft.set({ [task.id]: { ...dates[task.id], end: event.target.value } })
-                  }
+                  onChange={(end) => draft.set({ [task.id]: { ...dates[task.id], end } })}
                 />
               </label>
             </div>

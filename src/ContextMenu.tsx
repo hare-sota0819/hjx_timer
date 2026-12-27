@@ -1,5 +1,63 @@
-import { useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent } from 'react';
+import {
+  useLayoutEffect,
+  useRef,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
+import {
+  Archive,
+  ArchiveRestore,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpRight,
+  CalendarClock,
+  CalendarDays,
+  Check,
+  CircleCheck,
+  Download,
+  FolderPlus,
+  LayoutTemplate,
+  ListMinus,
+  ListPlus,
+  Pencil,
+  Play,
+  Plus,
+  Save,
+  Sunrise,
+  Timer,
+  Trash2,
+  Undo2,
+} from 'lucide-react';
 import { OVERLAY, placeInWindow } from './overlay';
+import { usePhone } from './phone';
+
+// On a phone a line of a menu starts with a small picture of what it does. The first that fits
+// the line's words is the one drawn.
+const ICONS: [RegExp, ReactNode][] = [
+  [/삭제/, <Trash2 />],
+  [/보관 해제|되살리/, <ArchiveRestore />],
+  [/보관/, <Archive />],
+  [/완료 취소/, <Undo2 />],
+  [/완료/, <CircleCheck />],
+  [/바로 시작/, <Play />],
+  [/큐에서 빼기/, <ListMinus />],
+  [/큐에 담기|새 업무|업무 추가/, <ListPlus />],
+  [/시간 계획/, <CalendarClock />],
+  [/집중 기록 추가/, <Timer />],
+  [/새 프로젝트/, <FolderPlus />],
+  [/계획 열기|날짜 정하기/, <CalendarDays />],
+  [/위로/, <ArrowUp />],
+  [/아래로/, <ArrowDown />],
+  [/미루기/, <Sunrise />],
+  [/구성 저장/, <Save />],
+  [/구성 불러오기/, <LayoutTemplate />],
+  [/내보내기/, <Download />],
+  [/수정|바꾸기/, <Pencil />],
+  [/^새 |추가/, <Plus />],
+  [/열기/, <ArrowUpRight />],
+];
+const picture = (label: string) => ICONS.find(([words]) => words.test(label))?.[1];
 
 /** One line of a menu. `null` draws a dividing line; `heading` names the group below it. */
 export type MenuEntry =
@@ -24,7 +82,8 @@ export function menuPoint(event: MouseEvent) {
 }
 
 export default function ContextMenu({ menu, close }: { menu: MenuState; close: () => void }) {
-  const box = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null),
+    phone = usePhone();
   useLayoutEffect(() => {
     const panel = box.current;
     if (!panel) return;
@@ -93,29 +152,52 @@ export default function ContextMenu({ menu, close }: { menu: MenuState; close: (
       <p className="menu-title" aria-hidden="true">
         {menu.label}
       </p>
-      {menu.items.map((item, index) =>
-        item === null ? (
-          <hr key={index} />
-        ) : 'heading' in item ? (
-          <small key={index}>{item.heading}</small>
+      {(phone ? groups(menu.items) : [menu.items]).map((items, group) => {
+        const lines = items.map((item, index) =>
+          item === null ? (
+            <hr key={index} />
+          ) : 'heading' in item ? (
+            <small key={index}>{item.heading}</small>
+          ) : (
+            <button
+              type="button"
+              key={index}
+              className={item.danger ? 'danger' : undefined}
+              role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+              aria-checked={item.checked}
+              disabled={item.disabled}
+              onClick={() => {
+                close();
+                item.onSelect();
+              }}
+            >
+              {phone && item.checked === undefined ? (
+                <i className="menu-picture" aria-hidden="true">
+                  {picture(item.label)}
+                </i>
+              ) : (
+                <i>{item.checked ? phone ? <Check /> : '✓' : ''}</i>
+              )}
+              {item.label}
+            </button>
+          ),
+        );
+        // A phone draws each group between the dividing lines as a block of its own.
+        return phone ? (
+          <div className="menu-group" key={group}>
+            {lines}
+          </div>
         ) : (
-          <button
-            type="button"
-            key={index}
-            className={item.danger ? 'danger' : undefined}
-            role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
-            aria-checked={item.checked}
-            disabled={item.disabled}
-            onClick={() => {
-              close();
-              item.onSelect();
-            }}
-          >
-            <i>{item.checked ? '✓' : ''}</i>
-            {item.label}
-          </button>
-        ),
-      )}
+          lines
+        );
+      })}
     </div>
   );
+}
+
+/** The entries between dividing lines, each run as its own list. */
+function groups(items: MenuEntry[]) {
+  const out: MenuEntry[][] = [[]];
+  for (const item of items) item === null ? out.push([]) : out.at(-1)!.push(item);
+  return out.filter((group) => group.length);
 }

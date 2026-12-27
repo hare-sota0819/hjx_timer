@@ -58,16 +58,53 @@ const more = async (p, item) => {
 };
 /** Another day, by the date field under the title. */
 const turn = async (p, days) => {
-  const key = await p.evaluate((n) => {
-    const d = new Date();
+  // The title opens a month; the day is a button named 12월 28일 (월).
+  const to = await p.evaluate((n) => {
+    const d = new Date(),
+      from = d.getMonth() + d.getFullYear() * 12;
     d.setDate(d.getDate() + n);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return {
+      months: d.getMonth() + d.getFullYear() * 12 - from,
+      name: `${d.getMonth() + 1}월 ${d.getDate()}일 (${'일월화수목금토'[d.getDay()]})`,
+    };
   }, days);
-  await p.locator('.day-date input').fill(key);
-  await p.locator('.day-date input').blur();
+  await p.locator('.day-jump').click();
+  for (let i = 0; i < Math.abs(to.months); i++)
+    await p.getByRole('button', { name: to.months > 0 ? '다음 달' : '이전 달' }).click();
+  await p.locator('.cal-grid').getByRole('button', { name: to.name, exact: true }).click();
+  await p.waitForTimeout(400);
 };
 const grab = (p) => p.locator('.sheet-grab').click();
 /** Starts the demo's task from its sheet; the timer's sheet is open afterwards. */
+// A finger held still on something until it lifts and, if asked, carried down by `dy`. It is not
+// let go: the picture is of the carrying.
+const hold = (p, selector, dy = 0) =>
+  p.evaluate(
+    async ([selector, dy]) => {
+      const element = document.querySelector(selector),
+        box = element.getBoundingClientRect();
+      const x = box.x + Math.min(box.width / 2, 90),
+        y = box.y + box.height / 2;
+      const fire = (type, at) => {
+        const touch = new Touch({ identifier: 7, target: element, clientX: x, clientY: at });
+        element.dispatchEvent(
+          new TouchEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            touches: [touch],
+            changedTouches: [touch],
+          }),
+        );
+      };
+      fire('touchstart', y);
+      await new Promise((done) => setTimeout(done, 520));
+      for (let step = 1; dy && step <= 8; step++) {
+        fire('touchmove', y + (dy * step) / 8);
+        await new Promise((done) => setTimeout(done, 30));
+      }
+    },
+    [selector, dy],
+  );
 const start = async (p) => {
   await pick(p);
   await p.locator('.task-focus').click();
@@ -102,6 +139,22 @@ const S = {
   'today-end': {
     go: async (p) => {
       await p.locator('.day-main').evaluate((e) => (e.scrollTop = e.scrollHeight));
+    },
+  },
+  // A plan held, and then carried to a later time.
+  'drag-lift': { go: (p) => hold(p, '.pd-row.plan:not(.behind, .inside) .pd-text') },
+  'drag-move': { go: (p) => hold(p, '.pd-row.plan:not(.behind, .inside) .pd-text', 70) },
+  'drag-clash': { go: (p) => hold(p, '.pd-row.plan:not(.behind, .inside) .pd-text', 250) },
+  'queue-lift': {
+    go: async (p) => {
+      await tab(p, '업무');
+      await hold(p, '.queue .queue-row > button');
+    },
+  },
+  'queue-move': {
+    go: async (p) => {
+      await tab(p, '업무');
+      await hold(p, '.queue .queue-row > button', 78);
     },
   },
   busy: { seed: 'busy', go: async () => {} },
@@ -158,6 +211,31 @@ const S = {
   'task-new': { go: (p) => add(p, '새 업무') },
   'plan-new': { go: (p) => add(p, '시간 계획') },
   'record-new': { go: (p) => add(p, '집중 기록 추가') },
+  jump: { go: (p) => p.locator('.day-jump').click() },
+  'pick-date': {
+    go: async (p) => {
+      await add(p, '새 업무');
+      await p.getByRole('button', { name: '마감일' }).click();
+    },
+  },
+  'pick-project': {
+    go: async (p) => {
+      await add(p, '새 업무');
+      await p.getByRole('button', { name: '프로젝트' }).click();
+    },
+  },
+  'pick-task': {
+    go: async (p) => {
+      await add(p, '시간 계획');
+      await p.getByRole('button', { name: '계획할 업무' }).click();
+    },
+  },
+  'pick-datetime': {
+    go: async (p) => {
+      await add(p, '집중 기록 추가');
+      await p.getByRole('button', { name: '시작 일시' }).click();
+    },
+  },
   'task-menu': {
     go: async (p) => {
       await p
@@ -173,6 +251,30 @@ const S = {
     go: async (p) => {
       await p.locator('.username-input input').fill('소타');
       await p.locator('.welcome-footer .primary').click();
+      await p.locator('.welcome-modes button').first().click();
+    },
+  },
+  'welcome-3-set': {
+    seed: 'first',
+    go: async (p) => {
+      await p.locator('.username-input input').fill('소타');
+      await p.locator('.welcome-footer .primary').click();
+      await p.locator('.welcome-modes button').first().click();
+      await p.locator('.welcome-footer .primary').click();
+      await p.locator('.welcome-goals button').first().click();
+      await p.getByRole('button', { name: '목표 날짜' }).click();
+      await p.getByRole('button', { name: '다음 주' }).click();
+      await p.waitForTimeout(400);
+    },
+  },
+  'welcome-4': {
+    seed: 'first',
+    go: async (p) => {
+      await p.locator('.username-input input').fill('소타');
+      await p.locator('.welcome-footer .primary').click();
+      await p.locator('.welcome-modes button').first().click();
+      await p.locator('.welcome-footer .primary').click();
+      await p.locator('.welcome-skip').click();
     },
   },
   'welcome-3': {
@@ -195,6 +297,7 @@ async function shoot(name, theme) {
       path.join(__dirname, 'window.cjs'),
       `--user-data-dir=${profile}`,
       '--force-device-scale-factor=2',
+      '--touch-events=enabled',
     ],
     cwd: root,
     env: { ...process.env, TZ },
@@ -248,6 +351,31 @@ async function shoot(name, theme) {
         return [...seen].map(([key, value]) => `${key} ${value}`);
       });
       for (const line of small) console.log(`  small ${name}: ${line}`);
+      // What is written small: every size of lettering under 15px that can be read on the screen.
+      const fine = await page.evaluate(() => {
+        const seen = new Map();
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const words = node.textContent.trim(),
+            el = node.parentElement;
+          if (!words || !el) continue;
+          const style = getComputedStyle(el),
+            size = parseFloat(style.fontSize);
+          if (size >= 15 || style.visibility === 'hidden' || style.display === 'none') continue;
+          const box = el.getBoundingClientRect();
+          if (!box.width || !box.height || box.bottom < 0 || box.top > innerHeight) continue;
+          const top = document.elementFromPoint(
+            Math.min(innerWidth - 1, Math.max(0, box.x + box.width / 2)),
+            box.y + box.height / 2,
+          );
+          if (top && top !== el && !el.contains(top) && !top.contains(el)) continue;
+          const owner = el.closest('[class]'),
+            key = `${size}px ${el.tagName.toLowerCase()}${owner ? '.' + String(owner.className).trim().split(/\s+/).slice(0, 2).join('.') : ''}`;
+          if (!seen.has(key)) seen.set(key, words.slice(0, 16));
+        }
+        return [...seen].map(([key, value]) => `${key} "${value}"`);
+      });
+      for (const line of fine) console.log(`  fine ${name}: ${line}`);
     }
     console.log('ok', `${name}-${theme}`);
     return true;

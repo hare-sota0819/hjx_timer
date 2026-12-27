@@ -94,6 +94,9 @@ export default function TimerBar({
       : [`${name} · 집중 중`];
   };
   const [state, detail] = status();
+  // Which step of the task the session counts toward, said on a phone's opened timer.
+  const stepId = current ? current.stepId : task?.activeStep,
+    stepTitle = task?.steps.find((item) => item.id === stepId)?.title.split('\n')[0];
   const blocked =
     busy ||
     (!current && (!task || task.completed || task.archived || (mode === 'pomo' && !validMinutes)));
@@ -209,6 +212,20 @@ export default function TimerBar({
             </p>
           </div>
         </div>
+        {open && task && current && (
+          <dl className="bar-facts">
+            {stepTitle && (
+              <div>
+                <dt>지금 할 단계</dt>
+                <dd>{stepTitle}</dd>
+              </div>
+            )}
+            <div>
+              <dt>이 업무 누적</dt>
+              <dd className="num">{span(ctx.taskSeconds(task.id))}</dd>
+            </div>
+          </dl>
+        )}
         <div className="bar-options">
           {rest && (
             <button className="bar-skip" onClick={() => void run('break:skip')}>

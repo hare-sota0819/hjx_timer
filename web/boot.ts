@@ -3,6 +3,8 @@ import '../src/phone.css';
 import '../src/phone-day.css';
 import '../src/phone-sheets.css';
 import '../src/phone-lists.css';
+import '../src/phone-fields.css';
+import '../src/phone-welcome.css';
 
 const { api, storage } = createBridge({
   seed: new URLSearchParams(location.search).get('seed') || '',

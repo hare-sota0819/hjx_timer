@@ -1,0 +1,422 @@
+/* The first run on a phone: a top line with the way back and how far along, a large question, the
+   answer within reach of a thumb, and one button along the bottom. Loaded only by the web build. */
+@media (max-width: 719px) {
+  html[data-platform='web'] .welcome-titlebar,
+  html[data-platform='web'] .welcome-step {
+    display: none;
+  }
+  html[data-platform='web'] .welcome-form {
+    padding-top: 0;
+  }
+  .welcome-top {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    height: 44px;
+    margin-top: calc(8px + env(safe-area-inset-top, 0px));
+    padding: 0 16px 0 20px;
+  }
+  .welcome-mark {
+    flex: none;
+    min-width: 36px;
+    font-size: 17px;
+    font-weight: 750;
+    letter-spacing: -0.02em;
+  }
+  .welcome-top .welcome-prev,
+  .welcome-top .welcome-prev:hover:not(:disabled) {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    margin-left: -4px;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--sel);
+    color: var(--text);
+  }
+  .welcome-bar {
+    flex: 1;
+    height: 6px;
+    overflow: hidden;
+    border-radius: 3px;
+    background: var(--sel);
+  }
+  .welcome-bar i {
+    display: block;
+    height: 100%;
+    border-radius: 3px;
+    background: var(--text);
+    transition: width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .welcome-top .welcome-skip {
+    flex: none;
+    min-width: 36px;
+    height: 36px;
+    padding: 0 4px;
+    background: none;
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--text-2);
+  }
+  html[data-platform='web'] .welcome-content {
+    padding: 28px 24px 8px;
+  }
+  html[data-platform='web'] .welcome-content :is(h1, h2) {
+    font-size: 30px;
+    line-height: 38px;
+    font-weight: 760;
+    letter-spacing: -0.035em;
+  }
+  html[data-platform='web'] .welcome-fields > p,
+  html[data-platform='web'] .welcome-content .guide-description {
+    margin: 12px 0 30px;
+    font-size: 16px;
+    line-height: 24px;
+    color: var(--text-2);
+  }
+  html[data-platform='web'] .welcome-fields .field > span {
+    display: none;
+  }
+  html[data-platform='web']
+    .welcome-fields
+    .field
+    :is(input:not(:where([type='checkbox'], [type='radio'])), select) {
+    height: 58px;
+    padding: 0 18px;
+    border-radius: 16px;
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  html[data-platform='web'] .welcome-fields .field input::placeholder {
+    font-weight: 400;
+  }
+  html[data-platform='web'] .welcome-fields .username-input input {
+    padding-left: 40px;
+  }
+  html[data-platform='web'] .username-input > span {
+    left: 18px;
+    top: 17px;
+    font-size: 19px;
+    line-height: 24px;
+    font-weight: 600;
+  }
+
+  /* ---- A day, drawn the way the app draws one ---- */
+  .welcome-day {
+    display: grid;
+    gap: 14px;
+    margin: 36px -24px 0;
+    padding: 22px 24px 0;
+    border-top: 1px solid var(--rule);
+    -webkit-mask-image: linear-gradient(#000 62%, transparent);
+    mask-image: linear-gradient(#000 62%, transparent);
+  }
+  .wd-row {
+    display: grid;
+    grid-template-columns: 40px 44px minmax(0, 1fr) 26px;
+    align-items: center;
+    column-gap: 12px;
+  }
+  .wd-row time {
+    align-self: start;
+    font-size: 12px;
+    line-height: 16px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-3);
+  }
+  /* The capsule: grey until worked on, the colour down from the top as far as the work has come,
+     and its letter in white where the colour covers it. */
+  .wd-row i {
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: 84px;
+    overflow: hidden;
+    border-radius: 22px;
+    background: color-mix(in srgb, var(--text) 9%, var(--main));
+    font-style: normal;
+  }
+  .wd-row i b {
+    font-size: 15px;
+    font-weight: 700;
+    color: color-mix(in srgb, var(--c) 70%, var(--text));
+  }
+  .wd-row i u {
+    display: none;
+  }
+  .wd-row i u:last-child {
+    position: absolute;
+    inset: 0 0 auto;
+    display: block;
+    height: var(--done);
+    overflow: hidden;
+    background: var(--c);
+    text-decoration: none;
+  }
+  .wd-row i u:last-child b {
+    position: absolute;
+    inset: 0 0 auto;
+    display: grid;
+    place-items: center;
+    height: 84px;
+    color: #fff;
+  }
+  .wd-row p {
+    display: grid;
+    gap: 1px;
+    margin: 0;
+    min-width: 0;
+  }
+  .wd-row small {
+    font-size: 13px;
+    line-height: 18px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-2);
+  }
+  .wd-row strong {
+    font-size: 16px;
+    line-height: 22px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
+  .wd-row.done strong {
+    text-decoration: line-through;
+    color: var(--text-3);
+  }
+  .wd-row em {
+    font-size: 13px;
+    line-height: 18px;
+    font-style: normal;
+    font-weight: 600;
+    color: color-mix(in srgb, var(--c) 78%, var(--text));
+  }
+  .wd-row s {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border: 2px solid var(--c);
+    border-radius: 50%;
+    text-decoration: none;
+    color: #fff;
+  }
+  .wd-row.done s {
+    background: var(--c);
+  }
+
+  /* ---- Two ways of using it, each with a line of what it keeps ---- */
+  html[data-platform='web'] .welcome-modes {
+    display: grid;
+    gap: 12px;
+    border: 0;
+  }
+  html[data-platform='web'] .welcome-modes button {
+    grid-template-columns: minmax(0, 1fr) 24px;
+    gap: 2px 12px;
+    padding: 18px 18px 16px;
+    border: 0;
+    border-radius: 18px;
+    background: var(--sel);
+    box-shadow: inset 0 0 0 2px transparent;
+  }
+  html[data-platform='web'] .welcome-modes button[aria-pressed='true'] {
+    background: var(--main);
+    box-shadow: inset 0 0 0 2px var(--text);
+  }
+  html[data-platform='web'] .welcome-modes i {
+    grid-column: 2;
+    grid-row: 1;
+    width: 24px;
+    height: 24px;
+    margin: 0;
+  }
+  html[data-platform='web'] .welcome-modes [aria-pressed='true'] i {
+    border-width: 7.5px;
+  }
+  html[data-platform='web'] .welcome-modes strong {
+    grid-column: 1;
+    grid-row: 1;
+    font-size: 19px;
+    line-height: 26px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  html[data-platform='web'] .welcome-modes span {
+    grid-column: 1 / -1;
+    font-size: 15px;
+    line-height: 22px;
+  }
+  .welcome-sample {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 14px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--main);
+    box-shadow: 0 0 0 1px var(--rule);
+    font-style: normal;
+  }
+  [aria-pressed='true'] > .welcome-sample {
+    background: var(--sel);
+    box-shadow: none;
+  }
+  .welcome-sample b {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 15px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text);
+  }
+  .welcome-sample small {
+    flex: none;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--text) 8%, transparent);
+    font-size: 12px;
+    line-height: 24px;
+    font-weight: 500;
+    color: var(--text-2);
+  }
+
+  /* ---- A goal: some to tap, its day, and how it will read ---- */
+  html[data-platform='web'] .welcome-fields .field {
+    margin-bottom: 12px;
+  }
+  .welcome-goals {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 24px;
+  }
+  .welcome-goals button,
+  .welcome-goals button:hover:not(:disabled) {
+    height: 38px;
+    padding: 0 14px;
+    border-radius: 19px;
+    background: none;
+    box-shadow: inset 0 0 0 1.5px var(--rule-2);
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--text);
+  }
+  .welcome-goals button[aria-pressed='true'] {
+    background: var(--text);
+    box-shadow: none;
+    color: var(--main);
+  }
+  html[data-platform='web'] .welcome-fields .goal-preview {
+    align-items: center;
+    margin: 4px 0 0;
+    padding: 16px 18px;
+    border-radius: 16px;
+    background: var(--text);
+    font-size: 16px;
+    line-height: 22px;
+    color: var(--main);
+  }
+  html[data-platform='web'] .welcome-fields .goal-preview strong {
+    font-weight: 600;
+    color: inherit;
+  }
+  html[data-platform='web'] .welcome-fields .goal-preview b {
+    font-size: 19px;
+    font-weight: 750;
+  }
+
+  /* ---- The guide's pages, in the first run and from 더보기: text a phone can be read at ---- */
+  html[data-platform='web'] .usage-guide .guide-page h2 {
+    font-size: 22px;
+    line-height: 30px;
+    letter-spacing: -0.02em;
+  }
+  html[data-platform='web'] .usage-guide .guide-description {
+    margin: 8px 0 22px;
+    font-size: 16px;
+    line-height: 24px;
+  }
+  html[data-platform='web'] .guide-preview {
+    margin-bottom: 28px;
+    border-radius: 16px;
+    font-size: 16px;
+    line-height: 22px;
+  }
+  html[data-platform='web'] .guide-list {
+    padding: 12px 18px;
+    background: var(--sel);
+  }
+  html[data-platform='web'] .guide-list > * {
+    height: 40px;
+  }
+  html[data-platform='web'] .guide-list span {
+    height: 36px;
+    padding-left: 20px;
+    font-size: 15px;
+  }
+  html[data-platform='web'] .guide-bar {
+    padding: 18px 20px;
+  }
+  html[data-platform='web'] .guide-bar span {
+    font-size: 13px;
+    line-height: 18px;
+  }
+  html[data-platform='web'] .guide-steps {
+    gap: 20px;
+  }
+  html[data-platform='web'] .guide-steps li {
+    grid-template-columns: 38px minmax(0, 1fr);
+  }
+  html[data-platform='web'] .guide-steps li > span {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--sel);
+    font-size: 14px;
+    line-height: 1;
+    font-weight: 700;
+    color: var(--text);
+  }
+  html[data-platform='web'] .guide-steps h3 {
+    font-size: 17px;
+    line-height: 26px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
+  html[data-platform='web'] .guide-steps p,
+  html[data-platform='web'] .guide-tip {
+    font-size: 15px;
+    line-height: 23px;
+  }
+  html[data-platform='web'] .guide-steps p {
+    margin-top: 2px;
+  }
+  html[data-platform='web'] .guide-tip {
+    margin-top: 24px;
+    padding-top: 18px;
+  }
+  html[data-platform='web'] .welcome-later {
+    font-size: 14px;
+    line-height: 22px;
+  }
+
+  /* ---- The way on ---- */
+  html[data-platform='web'] .welcome-footer .primary {
+    height: 56px;
+    border-radius: 28px;
+  }
+}
+@media (max-width: 719px) and (prefers-reduced-motion: reduce) {
+  .welcome-bar i {
+    transition: none;
+  }
+}

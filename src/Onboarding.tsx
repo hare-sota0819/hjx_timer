@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Check, LoaderCircle } from 'lucide-react';
+import { ArrowLeft, Check, LoaderCircle, Target } from 'lucide-react';
 import type { Snapshot } from './types';
 import { errors, dayKey, goalCountdown } from './utils';
 import { GuidePage, guidePages } from './UsageGuide';
 import { GoogleConnect } from './GoogleSettings';
 import { isMac } from './platform';
+import { usePhone } from './phone';
+import { DateRow } from './PhoneField';
 import './onboarding.css';
 
 const api = window.focusdesk;
@@ -16,6 +18,43 @@ export type WelcomeProfile = {
   goalEndDate: string;
   useMode: 'study' | 'work';
 };
+
+/** Goals to start from on a phone: a tap fills the name in. */
+const GOALS = ['기말고사', '토익 900점', '책 한 권 읽기', '밤식빵 가게 열기'];
+/** What a day looks like here, for a phone's first screen: three capsules drawn like the real ones. */
+function WelcomeDay() {
+  const rows = [
+    ['09:00', '공', '#4a7fd0', 100, '09:00 – 10:00 · 1시간', '라플라스 변환 3장 문제', '50분 집중'],
+    ['10:30', '밤', '#d1911a', 36, '10:30 – 11:30 · 1시간', '거래처 견적 정리', '30분 집중'],
+    ['15:00', '회', '#2f9e77', 0, '15:00 – 16:00 · 1시간', 'RLC 회로 과제', ''],
+  ] as const;
+  return (
+    <div className="welcome-day" aria-hidden="true">
+      {rows.map(([at, letter, color, done, when, title, focus]) => (
+        <div
+          className={`wd-row${done === 100 ? ' done' : ''}`}
+          key={at}
+          style={{ '--c': color, '--done': `${done}%` } as React.CSSProperties}
+        >
+          <time>{at}</time>
+          <i>
+            <u />
+            <b>{letter}</b>
+            <u>
+              <b>{letter}</b>
+            </u>
+          </i>
+          <p>
+            <small>{when}</small>
+            <strong>{title}</strong>
+            {focus && <em>{focus}</em>}
+          </p>
+          <s>{done === 100 && <Check size={14} strokeWidth={3} />}</s>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default function Onboarding({
   data,
@@ -60,12 +99,20 @@ export default function Onboarding({
     [error, setError] = useState('');
   const content = useRef<HTMLElement>(null),
     saving = useRef(false);
+  // A phone has its own top line: the way back, how far along, and the way past a question.
+  const phone = usePhone();
   const name = username.trim().replace(/^@+/, '').trim();
   const goalValid = (!goalName.trim() && !goalDate) || (!!goalName.trim() && !!goalDate);
   useEffect(() => {
     content.current?.scrollTo({ top: 0 });
     content.current?.querySelector<HTMLElement>('input,h1,h2')?.focus({ preventScroll: true });
   }, [step]);
+  const skipGoal = () => {
+    setGoalName('');
+    setGoalDate('');
+    setGoalEnd('');
+    setStep(3);
+  };
   async function next(event: FormEvent) {
     event.preventDefault();
     if (saving.current || !name || (step === 1 && !useMode) || (step === 2 && !goalValid)) return;
@@ -100,6 +147,43 @@ export default function Onboarding({
         <small>v{__APP_VERSION__.split('.')[1]}</small>
       </header>
       <form className="welcome-form" onSubmit={(event) => void next(event)}>
+        {phone && (
+          <div className="welcome-top">
+            {step > 0 ? (
+              <button
+                type="button"
+                className="welcome-prev"
+                aria-label="이전"
+                disabled={busy}
+                onClick={() => {
+                  setError('');
+                  setStep(step - 1);
+                }}
+              >
+                <ArrowLeft size={20} />
+              </button>
+            ) : (
+              <b className="welcome-mark">archive</b>
+            )}
+            <div
+              className="welcome-bar"
+              role="progressbar"
+              aria-label="첫 실행 설정"
+              aria-valuemin={1}
+              aria-valuemax={steps.length}
+              aria-valuenow={step + 1}
+            >
+              <i style={{ width: `${((step + 1) / steps.length) * 100}%` }} />
+            </div>
+            {step === 2 ? (
+              <button type="button" className="welcome-skip" onClick={skipGoal}>
+                나중에 설정
+              </button>
+            ) : (
+              <span className="welcome-skip" />
+            )}
+          </div>
+        )}
         <main className="welcome-content" ref={content}>
           <p className="welcome-step num" aria-hidden="true">
             {step + 1} / {steps.length}
@@ -135,6 +219,7 @@ export default function Onboarding({
                   />
                 </div>
               </label>
+              {phone && <WelcomeDay />}
             </section>
           ) : step === 1 ? (
             <section className="welcome-fields">
@@ -153,6 +238,13 @@ export default function Onboarding({
                   <i />
                   <strong>공부</strong>
                   <span>과목과 시험 준비. 분량과 회독을 함께 기록해요.</span>
+                  {phone && (
+                    <em className="welcome-sample" aria-hidden="true">
+                      <b>기말 오답 정리</b>
+                      <small>45/120문제</small>
+                      <small>2회독</small>
+                    </em>
+                  )}
                 </button>
                 <button
                   type="button"
@@ -162,6 +254,13 @@ export default function Onboarding({
                   <i />
                   <strong>업무</strong>
                   <span>일과 프로젝트. 마감과 중요도 순으로 정리해요.</span>
+                  {phone && (
+                    <em className="welcome-sample" aria-hidden="true">
+                      <b>납품 계약서 검토</b>
+                      <small>마감 12월 31일</small>
+                      <small>꼭</small>
+                    </em>
+                  )}
                 </button>
               </div>
             </section>
@@ -184,17 +283,32 @@ export default function Onboarding({
                   onChange={(event) => setGoalName(event.target.value)}
                 />
               </label>
-              <label className="field">
-                <span>
-                  목표 날짜 <small>선택</small>
-                </span>
-                <input
-                  type="date"
+              {phone && (
+                <div className="welcome-goals">
+                  {GOALS.map((goal) => (
+                    <button
+                      type="button"
+                      key={goal}
+                      aria-pressed={goalName === goal}
+                      onClick={() => setGoalName(goal)}
+                    >
+                      {goal}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className={phone ? 'field-rows' : undefined}>
+                <DateRow
+                  label="목표 날짜"
+                  hint="선택"
+                  title="목표 날짜"
+                  icon={<Target size={20} />}
+                  empty="날짜 고르기"
                   required={!!goalName.trim()}
                   value={goalDate}
-                  onChange={(event) => setGoalDate(event.target.value)}
+                  onChange={setGoalDate}
                 />
-              </label>
+              </div>
               {goalName.trim() && goalDate && (
                 <div className="goal-preview">
                   <strong>{goalName.trim()}</strong>
@@ -270,7 +384,7 @@ export default function Onboarding({
             </p>
           )}
           <div>
-            {step > 0 && (
+            {step > 0 && !phone && (
               <button
                 type="button"
                 className="muted-button welcome-back"
@@ -283,17 +397,8 @@ export default function Onboarding({
                 이전
               </button>
             )}
-            {step === 2 && (
-              <button
-                type="button"
-                className="muted-button"
-                onClick={() => {
-                  setGoalName('');
-                  setGoalDate('');
-                  setGoalEnd('');
-                  setStep(3);
-                }}
-              >
+            {step === 2 && !phone && (
+              <button type="button" className="muted-button" onClick={skipGoal}>
                 나중에 설정
               </button>
             )}

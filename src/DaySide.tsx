@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { CalendarClock, Clock, Pencil, Tag, X } from 'lucide-react';
 import type { Ctx } from './ctx';
 import type { Task } from './types';
 import { TimerExtras } from './StudyPanels';
@@ -45,6 +46,13 @@ export function TaskPanel({
   const period = [periodText(task, calendarDay), task.needsDate ? '날짜 미정' : '']
     .filter(Boolean)
     .join(' · ');
+  // In a phone's sheet every row starts with a small picture of what it is.
+  const lead = (icon: ReactNode) =>
+    onFocus ? (
+      <i className="row-icon" aria-hidden="true">
+        {icon}
+      </i>
+    ) : null;
   return (
     <section className="task-panel" aria-label="선택한 업무">
       <div className="task-panel-top">
@@ -63,14 +71,18 @@ export function TaskPanel({
           <span>{ctx.projectName(task)}</span>
         </button>
         <button
-          className="quiet"
+          className={`quiet${onFocus ? ' round' : ''}`}
           aria-label="선택한 업무 수정"
           onClick={() => ctx.open({ type: 'task', task })}
         >
-          수정
+          {onFocus ? <Pencil size={18} /> : '수정'}
         </button>
-        <button className="quiet" aria-label="업무 접기" onClick={onFold}>
-          {onFocus ? '닫기' : '접기'}
+        <button
+          className={`quiet${onFocus ? ' round' : ''}`}
+          aria-label={onFocus ? '닫기' : '업무 접기'}
+          onClick={onFold}
+        >
+          {onFocus ? <X size={20} /> : '접기'}
         </button>
       </div>
       <h2 className="task-name">
@@ -109,7 +121,7 @@ export function TaskPanel({
         onToast={ctx.toast}
       />
       <div className="side-row">
-        <span>이 업무 누적</span>
+        <span>{lead(<Clock size={20} />)}이 업무 누적</span>
         <b className="num">{duration(ctx.taskSeconds(task.id))}</b>
       </div>
       {isMac ? (
@@ -120,7 +132,7 @@ export function TaskPanel({
       ) : (
         (plans.length > 0 || !task.completed) && (
           <div className="side-row">
-            <span>시간 계획</span>
+            <span>{lead(<CalendarClock size={20} />)}시간 계획</span>
             {plans.map((plan) => (
               <button
                 key={plan.id}
@@ -144,7 +156,7 @@ export function TaskPanel({
       )}
       {task.tags.length > 0 && (
         <div className="side-row">
-          <span>태그</span>
+          <span>{lead(<Tag size={20} />)}태그</span>
           {task.tags.map((tag) => (
             <button key={tag} onClick={() => onTag(tag)}>
               #{tag}

@@ -21,6 +21,23 @@
   font-weight: 750;
   letter-spacing: -0.03em;
 }
+/* The title is a button: a small arrow after it says so, and the month opens from it. */
+.phone .day-date {
+  padding-right: 22px;
+}
+.phone .day-date .day-jump,
+.phone .day-date .day-jump:active {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  padding: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-3);
+}
 .phone .day-date h1 span {
   margin-left: 4px;
   font-size: 16px;
@@ -543,8 +560,8 @@ button.pd-text:active {
   display: block;
   justify-self: end;
   width: auto;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 13px;
+  line-height: 18px;
   color: var(--text-3);
 }
 .phone .day-record b {
@@ -552,8 +569,11 @@ button.pd-text:active {
   line-height: 22px;
 }
 .phone .day-record small {
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.phone .day-finished button span {
+  font-size: 13px;
 }
 .phone :is(.day-finished button, .day-record > .open):active {
   background: var(--sel) !important;
@@ -565,4 +585,106 @@ button.pd-text:active {
   .pd-line {
     animation: none !important;
   }
+}
+
+/* ---- A plan picked up by a finger and carried to another time ---- */
+/* Held: it comes off the page as a card. */
+.pd-row[data-hold] {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.pd-row.lifted {
+  z-index: 3;
+}
+.pd-row.lifted::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -8px 6px -8px calc(var(--time) - 10px);
+  border-radius: 24px;
+  background: var(--raised);
+  box-shadow: var(--raised-shadow);
+  animation: pd-lift 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes pd-lift {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+/* Carried: where it would land is an empty outline with its two times, and the plan itself rides
+   beside the finger. */
+.pd-row.slot::before {
+  display: none;
+}
+.pd-row.slot .pd-cap {
+  border: 2px solid color-mix(in oklab, var(--text) 16%, var(--main));
+  background: var(--main) !important;
+}
+.pd-row.slot .pd-cap > * {
+  visibility: hidden;
+}
+.pd-row.slot :is(.pd-text, .pd-check) {
+  visibility: hidden;
+}
+.pd-row.slot .pd-at {
+  font-weight: 750;
+  font-style: italic;
+  color: var(--text);
+}
+.pd-at.to {
+  top: auto;
+  bottom: 0;
+  transform: translateY(50%);
+}
+.pd-pill {
+  position: fixed;
+  z-index: 60;
+  top: -30px;
+  left: 100px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 116px);
+  height: 60px;
+  padding: 0 18px 0 8px;
+  border-radius: 30px;
+  background: var(--raised);
+  box-shadow: var(--raised-shadow);
+  pointer-events: none;
+  animation: pd-lift 0.14s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.pd-pill > i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--c);
+  font-style: normal;
+}
+.pd-pill > i b {
+  font-size: 17px;
+  font-weight: 700;
+  color: #fff;
+}
+.pd-pill > span {
+  min-width: 0;
+  display: grid;
+}
+.pd-pill small {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-2);
+}
+.pd-pill span > b {
+  overflow: hidden;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
 }

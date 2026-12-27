@@ -1,8 +1,10 @@
 import { Fragment, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { createPortal } from 'react-dom';
 import type { Ctx } from './ctx';
 import type { Item } from './DayView';
+import { useHold } from './phone-drag';
 import type { Task } from './types';
-import { duration, span, timeOf } from './utils';
+import { dayRange, duration, span, timeOf } from './utils';
 
 const NEUTRAL = 'var(--text-3)',
   MINUTE = 60000,
@@ -16,6 +18,9 @@ const room = (ms: number) => Math.round(Math.min(84, 44 + (ms / MINUTE / 60) * 1
 // A time's label is a line of 16px; two closer than this would sit on each other.
 const NEAR = 20;
 const until = (ms: number) => (ms < MINUTE ? '곧' : `${span(ms / 1000)} 뒤에`);
+// A plan carried by a finger moves five minutes for every few pixels: about a row for an hour.
+const STEP = 5 * MINUTE,
+  PX_PER_STEP = 7;
 
 /**
  * The day on a phone: its plans, records and events one under another in the order of their
@@ -41,9 +46,72 @@ export default function PhoneLine({
   onCheck: (task: Task) => void;
 }) {
   const { now, current, day } = ctx;
-  const list = [...items].sort((a, b) => a.from - b.from || a.to - b.to);
+  // A plan being carried to another time: the day is drawn as it would be with the plan there.
+  const [drag, setDrag] = useState<{ key: string; shift: number; dropped?: boolean } | null>(null);
+  const carried = drag && items.find((item) => item.key === drag.key && item.kind === 'plan');
+  const list = items
+    .map((item) =>
+      item === carried
+        ? {
+            ...item,
+            start: item.start + drag!.shift,
+            end: item.end + drag!.shift,
+            from: item.start + drag!.shift,
+            to: item.end + drag!.shift,
+            parts: drag!.dropped ? item.parts : [],
+          }
+        : item,
+    )
+    .sort((a, b) => a.from - b.from || a.to - b.to);
   const here = useRef<HTMLElement | null>(null),
     top = useRef<HTMLDivElement>(null);
+  const pill = useRef<HTMLDivElement | null>(null),
+    fingerY = useRef(0);
+  const placePill = () => {
+    if (pill.current) pill.current.style.transform = `translate3d(0, ${fingerY.current}px, 0)`;
+  };
+  /** How far a carried plan has gone, in whole steps and never out of its day. */
+  const shiftOf = (item: Item, dy: number) => {
+    const range = dayRange(day),
+      start = Math.round((item.start + (dy / PX_PER_STEP) * STEP) / STEP) * STEP;
+    return Math.min(range.end - (item.end - item.start), Math.max(range.start, start)) - item.start;
+  };
+  const planOf = (row: HTMLElement) =>
+    items.find((item) => item.key === row.dataset.key && item.kind === 'plan' && item.plan);
+  useHold(
+    top,
+    '.pd-row.plan[data-key]',
+    {
+      lift: (row) => !!planOf(row) && !drag,
+      move: (row, dy, y) => {
+        const item = planOf(row);
+        if (!item) return;
+        fingerY.current = y;
+        placePill();
+        const shift = shiftOf(item, dy);
+        setDrag((old) =>
+          old?.key === item.key && old.shift === shift ? old : { key: item.key, shift },
+        );
+      },
+      drop: (row, dy) => {
+        const item = planOf(row),
+          shift = item ? shiftOf(item, dy) : 0;
+        if (!item?.plan || !shift) return setDrag(null);
+        // It stays where it was put until the store says so too.
+        setDrag({ key: item.key, shift, dropped: true });
+        void ctx
+          .run('plan:move', {
+            id: item.plan.id,
+            startAt: item.plan.startAt + shift,
+            endAt: item.plan.endAt + shift,
+          })
+          .then(() => setDrag(null));
+      },
+      rest: () => setDrag(null),
+    },
+    true,
+    `${day} ${list.length > 0}`,
+  );
   const setHere = (element: HTMLElement | null) => {
     here.current = element;
   };
@@ -147,20 +215,25 @@ export default function PhoneLine({
           <Words item={item} title={title} seconds={seconds} live={live} current={current} />
         );
         const rest = next ? room(gap) : 44;
+        // Where a carried plan would land: an empty outline, with its times beside it.
+        const slot = !!drag && !drag.dropped && item.key === drag.key;
         return (
           <Fragment key={item.key}>
             <div
-              className={`pd-row ${item.kind} pc${task?.completed ? ' done' : ''}${live ? ' live' : ''}${behind ? ' behind' : ''}${inside ? ' inside' : ''}`}
+              className={`pd-row ${item.kind} pc${task?.completed ? ' done' : ''}${live ? ' live' : ''}${behind ? ' behind' : ''}${inside ? ' inside' : ''}${slot ? ' slot' : ''}`}
               style={{ ...pc(project?.color), '--h': `${height}px` } as React.CSSProperties}
+              data-key={item.kind === 'plan' && item.plan ? item.key : undefined}
+              data-hold={item.kind === 'plan' && item.plan ? '' : undefined}
             >
               {/* Its start, unless now is so close under it that the two would overlap. */}
-              {!(inside && nowY < NEAR) && (
+              {(slot || !(inside && nowY < NEAR)) && (
                 <time className="pd-at num">
                   {timeOf(item.kind === 'plan' ? item.start : item.from)}
                 </time>
               )}
-              {inside && mark(item.from, item.to, height)}
-              {inside && <i className="pd-tick" style={{ top: Math.round(nowY) }} />}
+              {slot && <time className="pd-at to num">{timeOf(item.end)}</time>}
+              {inside && !slot && mark(item.from, item.to, height)}
+              {inside && !slot && <i className="pd-tick" style={{ top: Math.round(nowY) }} />}
               <button
                 className="pd-cap"
                 tabIndex={-1}
@@ -224,7 +297,9 @@ export default function PhoneLine({
                   } as React.CSSProperties
                 }
               >
-                {!fresh && <time className="pd-at num">{timeOf(end)}</time>}
+                {!fresh && !(slot && end === item.to) && (
+                  <time className="pd-at num">{timeOf(end)}</time>
+                )}
                 {fresh ? (
                   <time className="pd-here num" ref={setHere}>
                     {timeOf(now)}
@@ -267,6 +342,39 @@ export default function PhoneLine({
           </Fragment>
         );
       })}
+      {carried &&
+        !drag!.dropped &&
+        createPortal(
+          <div
+            className="pd-pill pc"
+            style={pc(ctx.project(carried.task)?.color)}
+            ref={(element) => {
+              pill.current = element;
+              placePill();
+            }}
+          >
+            <i>
+              <b>
+                {
+                  [
+                    ...(ctx.project(carried.task) && !ctx.project(carried.task)!.isInbox
+                      ? ctx.project(carried.task)!.name
+                      : carried.task?.title || ''
+                    ).trim(),
+                  ][0]
+                }
+              </b>
+            </i>
+            <span className="num">
+              <small>
+                {timeOf(carried.start + drag!.shift)} – {timeOf(carried.end + drag!.shift)} ·{' '}
+                {span((carried.end - carried.start) / 1000)}
+              </small>
+              <b>{carried.task?.title}</b>
+            </span>
+          </div>,
+          document.querySelector('.desktop-app') ?? document.body,
+        )}
     </div>
   );
 }

@@ -3,6 +3,7 @@ import DayView from './DayView';
 import TimerBar from './TimerBar';
 import PhoneNav, { type PhoneTab } from './PhoneNav';
 import PhoneSheet from './PhoneSheet';
+import { Choice, ChoiceRow, DateRow, DateTimeRow } from './PhoneField';
 import { isWeb, usePhone } from './phone';
 import { TaskPanel, Unscheduled } from './DaySide';
 import SessionForm from './SessionForm';
@@ -39,14 +40,23 @@ import {
 } from 'react';
 import {
   Archive,
+  BookOpen,
+  CalendarArrowUp,
+  CalendarDays,
   Check,
+  ChevronRight,
+  Flag,
   Folder,
+  LayoutTemplate,
+  ListChecks,
   LoaderCircle,
   MoreHorizontal,
   PanelLeft,
-  Plus,
-  X,
   Pencil,
+  Plus,
+  Settings,
+  Target,
+  X,
 } from 'lucide-react';
 import type {
   Project,
@@ -306,7 +316,8 @@ export default function App() {
     if (single) setShowTimer(false);
   }, [view]);
   useEffect(() => {
-    if (dialog) setSidebar(false);
+    // On a phone 더보기 is a page: a window opened from it closes back onto it.
+    if (dialog && !phone) setSidebar(false);
   }, [dialog]);
   useEffect(() => {
     try {
@@ -399,7 +410,8 @@ export default function App() {
       }
       setSelectedId(t.id);
       setShowTimer(true);
-      setSidebar(false);
+      // A phone shows the task as a sheet over whatever page is open, 더보기 included.
+      if (!phone) setSidebar(false);
       setOpenFolders((old) => new Set([...old, t.projectId]));
     });
   }
@@ -413,7 +425,8 @@ export default function App() {
       }
       setSelectedId(t.id);
       setShowTimer(true);
-      setSidebar(false);
+      // A phone shows the task as a sheet over whatever page is open, 더보기 included.
+      if (!phone) setSidebar(false);
       setOpenFolders((old) => new Set([...old, t.projectId]));
       if (current?.taskId !== t.id)
         await api.command('timer:start', {
@@ -846,6 +859,7 @@ export default function App() {
       </header>
       <div className="app-layout">
         <aside className="sidebar">
+          {phone && <h1 className="phone-title">더보기</h1>}
           <div className="side-me">
             <SpaceButton
               space={data.spaces.list.find((space) => space.current)}
@@ -896,7 +910,13 @@ export default function App() {
               달력
             </button>
             <button className={view === 'tasks' ? 'active' : ''} onClick={() => setView('tasks')}>
+              {phone && (
+                <i className="more-tile" aria-hidden="true">
+                  <ListChecks size={18} />
+                </i>
+              )}
               모든 업무<span>{pendingTasks.length}</span>
+              {phone && <ChevronRight className="more-go" size={18} aria-hidden="true" />}
             </button>
             <button
               className={view === 'stats' ? 'active' : ''}
@@ -909,7 +929,13 @@ export default function App() {
               className={view === 'archive' ? 'active' : ''}
               onClick={() => setView('archive')}
             >
+              {phone && (
+                <i className="more-tile" aria-hidden="true">
+                  <Archive size={18} />
+                </i>
+              )}
               아카이브
+              {phone && <ChevronRight className="more-go" size={18} aria-hidden="true" />}
             </button>
           </nav>
           <div className="sidebar-section-title">
@@ -975,7 +1001,14 @@ export default function App() {
                       })
                     }
                   >
-                    <i className="pc" style={{ '--pc': p.color } as CSSProperties} />
+                    {phone ? (
+                      // The same letter the project's capsules carry on the day.
+                      <b className="more-tile pc" style={{ '--pc': p.color } as CSSProperties}>
+                        {[...p.name.trim()][0]}
+                      </b>
+                    ) : (
+                      <i className="pc" style={{ '--pc': p.color } as CSSProperties} />
+                    )}
                     <span title={p.name}>{p.name}</span>
                     <em>{pendingTasks.filter((t) => t.projectId === p.id).length || ''}</em>
                   </button>
@@ -1077,8 +1110,24 @@ export default function App() {
                   : `새 버전 ${data.update.latest}`}
               </button>
             )}
-            <button onClick={() => setDialog({ type: 'guide' })}>사용 안내</button>
-            <button onClick={openSettings}>{settingsLabel}</button>
+            <button onClick={() => setDialog({ type: 'guide' })}>
+              {phone && (
+                <i className="more-tile" aria-hidden="true">
+                  <BookOpen size={18} />
+                </i>
+              )}
+              사용 안내
+              {phone && <ChevronRight className="more-go" size={18} aria-hidden="true" />}
+            </button>
+            <button onClick={openSettings}>
+              {phone && (
+                <i className="more-tile" aria-hidden="true">
+                  <Settings size={18} />
+                </i>
+              )}
+              {settingsLabel}
+              {phone && <ChevronRight className="more-go" size={18} aria-hidden="true" />}
+            </button>
           </div>
         </aside>
         <main
@@ -1114,7 +1163,11 @@ export default function App() {
             <Stats data={data} now={now} tools={viewTools} onToast={setToast} onError={setError} />
           ) : (
             <>
-              <ViewHead title={view === 'tasks' ? '모든 업무' : '아카이브'} tools={viewTools}>
+              <ViewHead
+                title={view === 'tasks' ? '모든 업무' : '아카이브'}
+                tools={viewTools}
+                back={phone ? { label: '더보기', onClick: () => setSidebar('pinned') } : undefined}
+              >
                 {view === 'tasks' && (
                   <div className="task-filters">
                     <label className="completed-visibility">
@@ -1125,15 +1178,16 @@ export default function App() {
                       />
                       지난 완료 업무 포함
                     </label>
-                    <select
-                      aria-label="업무 정렬"
+                    <Choice
+                      title="업무 정렬"
                       value={data.settings.taskSort}
-                      onChange={(e) => void run('settings:update', { taskSort: e.target.value })}
-                    >
-                      <option value="recent">목록 순서</option>
-                      <option value="priority">중요도순</option>
-                      <option value="due">마감순</option>
-                    </select>
+                      onChange={(taskSort) => void run('settings:update', { taskSort })}
+                      options={[
+                        { value: 'recent', label: '목록 순서' },
+                        { value: 'priority', label: '중요도순' },
+                        { value: 'due', label: '마감순' },
+                      ]}
+                    />
                   </div>
                 )}
               </ViewHead>
@@ -1238,8 +1292,10 @@ export default function App() {
       {/* In a single-column window the workspace and the tasks take turns; this is the switch. */}
       {phone ? (
         <PhoneNav
-          tab={phoneTab}
+          tab={sidebar ? null : phoneTab}
+          more={!!sidebar || (!sideShown && (view === 'tasks' || view === 'archive'))}
           onTab={(tab) => {
+            setSidebar(false);
             if (tab === 'today' && phoneTab === 'today') setDay(recordDay(Date.now()));
             setShowTimer(false);
             setShowList(tab === 'tasks');
@@ -1866,32 +1922,40 @@ function TaskDialog({
             autoFocus
           />
         </label>
-        <div className="form-grid">
-          <label className="field">
-            <span>프로젝트</span>
-            <select
-              required
-              value={form.project}
-              onChange={(e) => set({ project: e.target.value })}
-            >
-              {data.projects
-                .filter((p) => !p.archived && (!p.isInbox || p.id === task?.projectId))
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.isInbox ? '미분류' : p.name}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>
-              마감일{' '}
-              <small>{task?.needsDate ? '불러온 업무예요 · 날짜를 정해 주세요' : '선택'}</small>
-            </span>
-            <input type="date" value={form.due} onChange={(e) => set({ due: e.target.value })} />
-          </label>
+        <div className={phone ? 'field-rows' : 'form-grid'}>
+          <ChoiceRow
+            label="프로젝트"
+            title="프로젝트"
+            icon={<Folder size={20} />}
+            required
+            value={form.project}
+            onChange={(project) => set({ project })}
+            options={data.projects
+              .filter((p) => !p.archived && (!p.isInbox || p.id === task?.projectId))
+              .map((p) => ({
+                value: p.id,
+                label: p.isInbox ? '미분류' : p.name,
+                color: p.color,
+              }))}
+          />
+          <DateRow
+            label="마감일"
+            hint={task?.needsDate ? '불러온 업무예요 · 날짜를 정해 주세요' : '선택'}
+            title="마감일"
+            icon={<CalendarDays size={20} />}
+            empty={task?.needsDate ? '날짜를 정해 주세요' : '없음'}
+            value={form.due}
+            onChange={(due) => set({ due })}
+          />
           <div className="field">
-            <span>중요도</span>
+            <span>
+              {phone && (
+                <i className="field-row-icon" aria-hidden="true">
+                  <Flag size={20} />
+                </i>
+              )}
+              중요도
+            </span>
             <div className="segmented" role="group" aria-label="중요도">
               {PRIORITIES.map((item) => (
                 <button
@@ -1907,16 +1971,14 @@ function TaskDialog({
           </div>
           {/* A task that runs over several days also has a first day. */}
           {all && (
-            <label className="field">
-              <span>
-                시작일 <small>선택</small>
-              </span>
-              <input
-                type="date"
-                value={form.start}
-                onChange={(e) => set({ start: e.target.value })}
-              />
-            </label>
+            <DateRow
+              label="시작일"
+              hint="선택"
+              title="시작일"
+              icon={<CalendarArrowUp size={20} />}
+              value={form.start}
+              onChange={(start) => set({ start })}
+            />
           )}
         </div>
         {!all && (
@@ -2098,6 +2160,7 @@ function ProjectDialog({
   onArchive: () => Promise<unknown>;
   onDelete: () => Promise<unknown>;
 }) {
+  const phone = usePhone();
   const draft = useDraft(project ? `project:${project.id}` : 'project:new', {
     name: project?.name || '',
     color: project?.color || colors[0],
@@ -2182,23 +2245,25 @@ function ProjectDialog({
             </div>
           </div>
           {!project && templates.length > 0 && (
-            <label className="field">
-              <span>
-                저장한 구성에서 시작 <small>선택</small>
-              </span>
-              <select
-                aria-label="저장한 구성"
+            <div className={phone ? 'field-rows' : undefined}>
+              <ChoiceRow
+                label="저장한 구성에서 시작"
+                hint="선택"
+                title="저장한 구성"
+                name="저장한 구성"
+                icon={<LayoutTemplate size={20} />}
                 value={template}
-                onChange={(e) => draft.set({ template: e.target.value })}
-              >
-                <option value="">빈 프로젝트</option>
-                {templates.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name} · 업무 {item.taskCount}개
-                  </option>
-                ))}
-              </select>
-            </label>
+                onChange={(value) => draft.set({ template: value })}
+                options={[
+                  { value: '', label: '빈 프로젝트' },
+                  ...templates.map((item) => ({
+                    value: item.id,
+                    label: item.name,
+                    note: `업무 ${item.taskCount}개`,
+                  })),
+                ]}
+              />
+            </div>
           )}
           {project && !project.archived && (
             <div className="setting-row">
@@ -2479,6 +2544,7 @@ function GoalDialog({
   notify: (message: string) => void;
   save: (name: string, date: string, end: string) => Promise<boolean>;
 }) {
+  const phone = usePhone();
   const draft = useDraft('goal', { name, date, end });
   const { name: goalName, date: goalDate, end: goalEnd } = draft.value,
     setGoalName = (value: string) => draft.set({ name: value });
@@ -2507,28 +2573,26 @@ function GoalDialog({
             onChange={(e) => setGoalName(e.target.value)}
           />
         </label>
-        <div className="form-grid">
-          <label className="field">
-            <span>목표 날짜</span>
-            <input
-              type="date"
-              required
-              value={goalDate}
-              onChange={(e) => draft.set({ date: e.target.value })}
-            />
-          </label>
+        <div className={phone ? 'field-rows' : 'form-grid'}>
+          <DateRow
+            label="목표 날짜"
+            title="목표 날짜"
+            icon={<Target size={20} />}
+            required
+            empty="날짜 고르기"
+            value={goalDate}
+            onChange={(date) => draft.set({ date })}
+          />
           {/* A goal that runs over several days also has a last day. */}
-          <label className="field">
-            <span>
-              끝나는 날 <small>선택 · 며칠에 걸친 목표일 때</small>
-            </span>
-            <input
-              type="date"
-              min={goalDate || undefined}
-              value={goalEnd}
-              onChange={(e) => draft.set({ end: e.target.value })}
-            />
-          </label>
+          <DateRow
+            label="끝나는 날"
+            hint="선택 · 며칠에 걸친 목표일 때"
+            title="끝나는 날"
+            icon={<Flag size={20} />}
+            min={goalDate || undefined}
+            value={goalEnd}
+            onChange={(end) => draft.set({ end })}
+          />
         </div>
         {goalName.trim() && goalDate && (
           <div className="goal-preview">

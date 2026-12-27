@@ -31,12 +31,16 @@ export default function SettingsNav({
       settled.current = -1;
       const line = scroller.getBoundingClientRect().top + 160;
       // A part that is not shown here (the web app leaves some out) is never the one being read.
-      const passed = [...scroller.querySelectorAll<HTMLElement>('[data-settings]')].filter(
-        (part) => part.offsetHeight && part.getBoundingClientRect().top <= line,
-      );
+      const shown = [...scroller.querySelectorAll<HTMLElement>('[data-settings]')].filter(
+          (part) => part.offsetHeight,
+        ),
+        passed = shown.filter((part) => part.getBoundingClientRect().top <= line);
       // The last parts are too short to reach the line: at the end, the last one is being read.
       const atEnd = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
-      const page = atEnd ? pages.at(-1)![0] : (passed.at(-1)?.dataset.settings as SettingsPage);
+      // Before any part has reached the line, the first one is the one being read.
+      const page = atEnd
+        ? pages.at(-1)![0]
+        : ((passed.at(-1) ?? shown[0])?.dataset.settings as SettingsPage);
       if (page) setCurrent(page);
     };
     if (initial) show(initial);

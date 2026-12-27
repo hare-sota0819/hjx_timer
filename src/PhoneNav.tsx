@@ -50,11 +50,14 @@ const tabs: [PhoneTab, string][] = [
  */
 export default function PhoneNav({
   tab,
+  more,
   onTab,
   onMore,
   onAdd,
 }: {
   tab: PhoneTab | null;
+  /** 더보기, or a page opened from it, is what is shown. */
+  more: boolean;
   onTab: (tab: PhoneTab) => void;
   onMore: () => void;
   /** Opens the list of things to add, at the button. */
@@ -76,7 +79,7 @@ export default function PhoneNav({
             {label}
           </button>
         ))}
-        <button aria-haspopup="dialog" onClick={onMore}>
+        <button aria-current={more ? 'page' : undefined} onClick={onMore}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             {glyphs.more}
           </svg>

@@ -88,14 +88,17 @@
   height: 8px;
   border-radius: 50%;
 }
-.task-sheet .task-panel .task-panel-top .quiet {
-  height: 44px;
-  padding: 0 10px;
-  font-size: 15px;
-  color: var(--text-2);
-}
-.task-sheet .task-panel-top .quiet:last-child {
-  margin-right: -6px;
+.task-sheet .task-panel .task-panel-top .quiet.round,
+.task-sheet .task-panel .task-panel-top .quiet.round:hover:not(:disabled) {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-left: 6px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--main);
+  color: var(--text);
 }
 .task-sheet .task-name {
   margin: 10px 0 2px;
@@ -148,16 +151,70 @@
 .task-sheet .task-panel .task-progress > div,
 .task-sheet .side-row {
   gap: 4px 10px;
-  min-height: 52px;
-  font-size: 15px;
+  min-height: 54px;
+  font-size: 16px;
 }
 .task-sheet .task-progress > div + div {
   border-top: 1px solid var(--rule);
 }
 .task-sheet .task-progress > div > span:first-child,
-.task-sheet .side-row > span:first-child {
-  font-size: 15px;
+.task-sheet .side-row > span:first-child,
+.task-sheet .task-rows span {
+  display: flex;
+  align-items: center;
+  font-size: 16px;
   color: var(--text);
+}
+/* The small picture a row starts with. */
+.task-sheet .row-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  margin-right: 12px;
+  color: var(--text-2);
+}
+/* Two things to switch and the ways on, as rows of their own. */
+.task-sheet .task-panel .task-progress > .task-rows {
+  display: grid;
+  min-height: 0;
+}
+.task-sheet .task-rows > * {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 54px;
+  padding: 0;
+  border-radius: 0;
+  background: none !important;
+  font-size: 16px;
+  text-align: left;
+}
+.task-sheet .task-rows > * + * {
+  border-top: 1px solid var(--rule);
+}
+.task-sheet .task-rows button span {
+  flex: none;
+}
+.task-sheet .task-rows button em {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-style: normal;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+.task-sheet .task-rows button > svg {
+  flex: none;
+  margin: 0 -4px 0 -6px;
+  color: var(--text-3);
+}
+.task-sheet .task-rows button span + svg {
+  margin-left: auto;
 }
 .task-sheet .segmented {
   padding: 3px;
@@ -226,6 +283,22 @@
 }
 .task-sheet .task-panel .step-choice {
   margin: 0 0 6px;
+}
+.task-sheet .task-panel .field-rows.step-choice {
+  min-height: 0;
+  padding: 0 14px;
+  border-radius: 12px;
+}
+.task-sheet .field-rows.step-choice .field-row {
+  min-height: 48px;
+  font-size: 15px;
+}
+.task-sheet .field-rows.step-choice .field-row-label {
+  color: var(--text-2);
+}
+.task-sheet .field-rows.step-choice .field-row-value {
+  font-weight: 600;
+  color: var(--text);
 }
 .task-sheet .step-choice select {
   height: 44px;
@@ -298,7 +371,7 @@
   border-bottom-left-radius: 14px;
 }
 .task-sheet .side-row b {
-  font-size: 15px;
+  font-size: 16px;
 }
 .task-sheet .side-row button {
   height: 34px;
@@ -347,16 +420,18 @@
 .phone .timer-bar.open {
   position: fixed;
   z-index: 41;
-  inset: auto 0 0;
+  inset: 0;
   display: grid;
   grid-template-columns: 1fr 1fr;
+  /* the handle, the task, room, the time, its line, what else is known, room, the controls */
+  grid-template-rows: auto auto minmax(20px, 1fr) auto auto auto minmax(20px, 1.3fr) auto auto auto;
   gap: 0 10px;
   height: auto;
   margin: 0;
-  padding: 0 24px calc(28px + var(--safe-b));
+  padding: var(--safe-t) 24px calc(24px + var(--safe-b));
   border: 0;
-  border-radius: 20px 20px 0 0;
-  animation: sheet-up 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  border-radius: 0;
+  animation: sheet-up 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
   transition: transform 0.2s;
 }
 .phone .timer-bar.open :is(.bar-clock, .bar-options) {
@@ -368,101 +443,154 @@
 }
 .phone .timer-bar.open .sheet-grab {
   grid-row: 1;
-  height: 30px;
+  height: 36px;
 }
 .phone .timer-bar.open .sheet-grab i {
   background: var(--bar-line);
 }
+/* The task, in the middle of the top: its project above it, what is going on under it. */
 .phone .timer-bar.open .bar-task {
   grid-row: 2;
+  padding-top: 12px;
 }
 .phone .timer-bar.open .bar-open {
-  align-items: flex-start;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
   min-height: 0;
-  padding: 6px 0;
+  padding: 0;
+  text-align: center;
 }
 .phone .timer-bar.open .bar-open i {
-  margin-top: 4px;
+  width: 28px;
+  height: 6px;
+  margin: 0;
+  border-radius: 3px;
+}
+.phone .timer-bar.open .bar-open span {
+  width: 100%;
 }
 .phone .timer-bar.open .bar-open b {
-  font-size: 20px;
-  line-height: 28px;
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 22px;
+  line-height: 30px;
   letter-spacing: -0.02em;
   white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .phone .timer-bar.open .bar-open small {
-  margin-top: 2px;
-  font-size: 14px;
-  line-height: 20px;
+  margin-top: 6px;
+  font-size: 15px;
+  line-height: 22px;
   white-space: normal;
 }
 .phone .timer-bar.open .timer-digits {
-  grid-row: 3;
-  margin-top: 24px;
+  grid-row: 4;
   text-align: center;
-  font-size: 84px;
-  line-height: 92px;
+  font-size: 104px;
+  line-height: 112px;
   font-weight: 600;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.04em;
 }
 .phone .timer-bar.open .bar-line {
-  grid-row: 4;
+  grid-row: 5;
   display: block;
   width: auto;
-  margin-top: 16px;
+  margin-top: 20px;
+}
+.phone .timer-bar.open .timer-progress,
+.phone .timer-bar.open .timer-progress b {
+  height: 10px;
+  border-radius: 5px;
 }
 .phone .timer-bar.open .bar-line p {
-  margin-top: 8px;
-  font-size: 13px;
-  line-height: 18px;
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 20px;
+}
+/* What else is known while it runs. */
+.bar-facts {
+  grid-row: 6;
+  display: grid;
+  margin: 28px 0 0;
+  padding: 0 16px;
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--bar-text) 9%, var(--bar));
+}
+.bar-facts div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 52px;
+}
+.bar-facts div + div {
+  border-top: 1px solid color-mix(in oklab, var(--bar-text) 12%, var(--bar));
+}
+.bar-facts dt {
+  flex: none;
+  font-size: 15px;
+  color: var(--bar-2);
+}
+.bar-facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--bar-text);
 }
 /* Pause in the middle, with ending and five more minutes within reach on either side. */
 .phone .timer-bar.open :is(.bar-play, .bar-play:hover:not(:disabled)) {
-  grid-row: 5;
+  grid-row: 8;
   justify-self: center;
-  width: 76px;
-  height: 76px;
-  margin-top: 32px;
+  width: 84px;
+  height: 84px;
 }
 .phone .timer-bar.open .bar-play svg {
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
 }
 .phone .timer-bar.open :is(.bar-stop, .bar-extend) {
-  grid-row: 5;
+  grid-row: 8;
   align-self: center;
-  height: 48px;
-  margin-top: 32px;
-  padding: 0 20px;
-  border: 1px solid var(--bar-line);
-  border-radius: 24px;
-  font-size: 15px;
-  font-weight: 500;
+  height: 52px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 26px;
+  background: color-mix(in oklab, var(--bar-text) 12%, var(--bar));
+  font-size: 16px;
+  font-weight: 550;
   color: var(--bar-text);
 }
 .phone .timer-bar.open .bar-stop {
   grid-column: 1;
   justify-self: end;
-  margin-right: 60px;
+  margin-right: 64px;
 }
 .phone .timer-bar.open .bar-extend {
   grid-column: 2;
   justify-self: start;
-  margin-left: 60px;
+  margin-left: 64px;
 }
 .phone .timer-bar.open :is(.bar-rest, .bar-skip) {
-  grid-row: 6;
-  height: 50px;
-  margin-top: 24px;
-  border: 1px solid var(--bar-line);
-  border-radius: 14px;
-  font-size: 15px;
-  font-weight: 500;
+  grid-row: 9;
+  height: 54px;
+  margin-top: 20px;
+  border: 0;
+  border-radius: 27px;
+  background: color-mix(in oklab, var(--bar-text) 12%, var(--bar));
+  font-size: 16px;
+  font-weight: 550;
   color: var(--bar-text);
 }
 .phone .timer-bar.open :is(.bar-rest, .bar-rest:hover:not(:disabled)) {
   grid-column: 1;
-  border-color: var(--bar-text);
   background: var(--bar-text);
   font-weight: 650;
   color: var(--bar);
@@ -475,19 +603,19 @@
 }
 /* Before it starts: which way of timing, and for how long. */
 .phone .timer-bar.open .bar-mode {
-  grid-row: 7;
+  grid-row: 6;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 3px;
   margin-top: 28px;
-  padding: 3px;
-  border-radius: 14px;
+  padding: 4px;
+  border-radius: 18px;
   background: color-mix(in oklab, var(--bar-text) 10%, var(--bar));
 }
 .phone .timer-bar.open .bar-mode > button {
-  height: 42px;
-  border-radius: 11px;
-  font-size: 15px;
+  height: 46px;
+  border-radius: 14px;
+  font-size: 16px;
   font-weight: 500;
   color: var(--bar-2);
 }
@@ -502,10 +630,10 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 48px;
+  height: 56px;
   margin: 0;
-  padding: 0 14px;
-  font-size: 15px;
+  padding: 0 12px;
+  font-size: 16px;
   color: var(--bar-2);
 }
 .phone .timer-bar.open .bar-mode label::before {
@@ -756,22 +884,28 @@
   line-height: 22px;
 }
 
-/* ---- Menus come up from the bottom, as a phone's do ---- */
+/* ---- Menus come up from the bottom, as a phone's do: blocks of lines, each with its picture ---- */
 .phone .context-menu {
-  inset: auto 8px calc(8px + var(--safe-b)) !important;
+  inset: auto 0 0 !important;
+  display: grid;
+  gap: 10px;
   width: auto;
   max-width: none;
   max-height: calc(100dvh - 96px);
-  padding: 6px;
+  padding: 8px 16px calc(16px + var(--safe-b));
   overflow-y: auto;
-  border-radius: 18px;
-  animation: menu-up 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+  border-radius: 20px 20px 0 0;
+  background: var(--main);
+  box-shadow: none;
+  animation: sheet-up 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-@keyframes menu-up {
-  from {
-    opacity: 0;
-    transform: translateY(24px);
-  }
+.phone .context-menu::before {
+  content: '';
+  justify-self: center;
+  width: 36px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--rule-2);
 }
 .phone .context-menu::backdrop {
   background: var(--scrim);
@@ -779,38 +913,59 @@
 }
 .phone .menu-title {
   display: block;
-  padding: 10px 14px 8px;
+  margin: 4px 4px 2px;
   overflow: hidden;
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 600;
-  color: var(--text-3);
+  font-size: 19px;
+  line-height: 26px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.phone .context-menu button {
-  height: 50px;
-  padding: 0 14px;
-  border-radius: 12px;
+.phone .menu-group {
+  display: grid;
+  padding: 0 16px;
+  border-radius: 16px;
+  background: var(--sel);
+}
+.phone .context-menu .menu-group button,
+.phone .context-menu .menu-group button:focus-visible {
+  gap: 14px;
+  height: 56px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
   font-size: 17px;
+  font-weight: 500;
+}
+.phone .context-menu .menu-group button + button {
+  border-top: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
 }
 .phone .context-menu button:active:not(:disabled) {
-  background: var(--sel);
+  opacity: 0.55;
 }
 .phone .context-menu button:disabled {
   color: var(--text-3);
-  opacity: 0.6;
+  opacity: 0.55;
 }
-.phone .context-menu hr {
-  margin: 4px 14px;
+.phone .context-menu button i,
+.phone .context-menu:has([aria-checked]) button i {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+.phone .context-menu button i svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.8;
 }
 .phone .context-menu small {
-  padding: 10px 14px 4px;
+  padding: 14px 0 2px;
   font-size: 13px;
-}
-.phone .context-menu:has([aria-checked]) button i {
-  width: 26px;
-  font-size: 15px;
+  font-weight: 600;
 }
 
 @media (prefers-reduced-motion: reduce) {

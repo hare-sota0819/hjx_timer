@@ -41,8 +41,9 @@ export function installLongPress() {
       if (event.touches.length !== 1) return;
       const touch = event.touches[0],
         target = event.target as Element | null;
-      // Text being edited keeps the system's own press-and-hold.
-      if (!target || target.closest('input, textarea, select, [contenteditable]')) return;
+      // Text being edited keeps the system's own press-and-hold; a row that can be carried has its own.
+      if (!target || target.closest('input, textarea, select, [contenteditable], [data-hold]'))
+        return;
       start = { x: touch.clientX, y: touch.clientY };
       timer = window.setTimeout(() => {
         fired = performance.now();

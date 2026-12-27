@@ -2,6 +2,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type MouseEvent,
   type ReactNode,
   type RefObject,
@@ -12,6 +13,8 @@ import type { CalendarEvent, Plan, Session, Task } from './types';
 import { isMac } from './platform';
 import { usePhone, useSwipe } from './phone';
 import PhoneLine from './PhoneDay';
+import { DaySheet } from './PhoneField';
+import { ChevronRight } from 'lucide-react';
 import {
   completionDay,
   dayKey,
@@ -128,7 +131,9 @@ export default function DayView({
   const scroller = useRef<HTMLDivElement>(null),
     strip = useRef<HTMLDivElement>(null),
     // A phone's browser draws the day as a list (PhoneDay); everything else is shared.
-    phone = usePhone();
+    phone = usePhone(),
+    // The month a phone opens from the day's title.
+    [jump, setJump] = useState(false);
   const range = dayRange(day),
     isToday = day === today,
     taskOf = (id?: string) => data.tasks.find((task) => task.id === id);
@@ -509,14 +514,37 @@ export default function DayView({
           <h1>
             {date.getMonth() + 1}월 {date.getDate()}일 <span>{WEEKDAYS[date.getDay()]}요일</span>
           </h1>
-          <input
-            type="date"
-            aria-label="기록 날짜"
-            value={day}
-            onChange={(event) => {
-              if (event.target.value) setDay(event.target.value);
-            }}
-          />
+          {phone ? (
+            // The whole title is the button: it opens a month to jump to a day.
+            <button
+              type="button"
+              className="day-jump"
+              aria-label={`${date.getMonth() + 1}월 ${date.getDate()}일, 날짜 고르기`}
+              onClick={() => setJump(true)}
+            >
+              <ChevronRight size={22} aria-hidden="true" />
+            </button>
+          ) : (
+            <input
+              type="date"
+              aria-label="기록 날짜"
+              value={day}
+              onChange={(event) => {
+                if (event.target.value) setDay(event.target.value);
+              }}
+            />
+          )}
+          {phone && jump && (
+            <DaySheet
+              title="날짜 고르기"
+              value={day}
+              onPick={(next) => {
+                setDay(next);
+                setJump(false);
+              }}
+              onClose={() => setJump(false)}
+            />
+          )}
         </div>
         <div className="day-move">
           <button aria-label="이전 날" title="이전 날" onClick={() => shift(-1)}>
