@@ -111,8 +111,8 @@
     margin: 36px -24px 0;
     padding: 22px 24px 0;
     border-top: 1px solid var(--rule);
-    -webkit-mask-image: linear-gradient(#000 62%, transparent);
-    mask-image: linear-gradient(#000 62%, transparent);
+    -webkit-mask-image: linear-gradient(#000 52%, transparent 96%);
+    mask-image: linear-gradient(#000 52%, transparent 96%);
   }
   .wd-row {
     display: grid;
@@ -186,6 +186,36 @@
     text-decoration: line-through;
     color: var(--text-3);
   }
+  /* What is being worked on now is marked, and the pen lies where the mark stops. */
+  .wd-row strong:has(mark) {
+    position: relative;
+    justify-self: start;
+  }
+  .welcome-pen {
+    position: absolute;
+    left: calc(100% - 22px);
+    bottom: -4px;
+    width: 70px;
+    height: 112px;
+    overflow: visible;
+    pointer-events: none;
+  }
+  .pen-body {
+    fill: var(--text);
+  }
+  .pen-seam {
+    fill: var(--main);
+    opacity: 0.45;
+  }
+  .pen-band {
+    fill: var(--point);
+  }
+  .pen-tip {
+    fill: var(--point);
+    stroke: var(--text);
+    stroke-width: 2.5;
+    stroke-linejoin: round;
+  }
   .wd-row em {
     font-size: 13px;
     line-height: 18px;
@@ -208,9 +238,16 @@
   }
 
   /* ---- Two ways of using it, each with a line of what it keeps ---- */
+  /* The two stand in the middle of the room under the question, not up against it. */
+  html[data-platform='web'] .welcome-fields:has(.welcome-modes) {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+  }
   html[data-platform='web'] .welcome-modes {
     display: grid;
     gap: 12px;
+    margin: auto 0;
     border: 0;
   }
   html[data-platform='web'] .welcome-modes button {

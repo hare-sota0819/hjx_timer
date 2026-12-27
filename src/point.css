@@ -1,6 +1,7 @@
 /* The app's own colour: a highlighter. It marks what is now and what the app itself says; a
-   project's colour marks what was done. It is always an area with ink on it, never a thin line,
-   because yellow on white does not hold as a line. Loaded last, so it may restate a rule. */
+   project's colour marks what was done. On the app's light ground it is always an area with ink
+   on it, never a thin line, because yellow on white does not hold as a line; only on the timer's
+   dark bar may it be one. Loaded last, so it may restate a rule. */
 :root {
   --point: #f7ec35;
   --point-ink: #161616;
@@ -37,18 +38,19 @@ mark.pt {
   box-decoration-break: clone;
 }
 
-/* ---- The capsule, as the app's sign: ink, marked from the top as a plan is when worked on ---- */
+/* ---- The app's sign, as its icon has it: the time's block marked past its colon ---- */
 .welcome-mark::before,
 .welcome-titlebar span::before {
   content: '';
   display: inline-block;
-  width: 9px;
+  width: 15px;
   height: 15px;
   margin-right: 6px;
-  border-radius: 4.5px;
+  border-radius: 4px;
   background:
-    linear-gradient(var(--point), var(--point)) top / 100% 56% no-repeat,
-    var(--point-body);
+    radial-gradient(circle at 37% 30%, var(--point-ink) 1.2px, transparent 1.8px),
+    radial-gradient(circle at 37% 70%, var(--point-ink) 1.2px, transparent 1.8px),
+    linear-gradient(90deg, var(--point) 63%, var(--point-body) 63%);
   vertical-align: -2px;
 }
 /* A day with nothing in it yet: the outline a plan lands in, and now at its top. */

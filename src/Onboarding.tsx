@@ -21,12 +21,31 @@ export type WelcomeProfile = {
 
 /** Goals to start from on a phone: a tap fills the name in. */
 const GOALS = ['기말고사', '토익 900점', '책 한 권 읽기', '밤식빵 가게 열기'];
-/** What a day looks like here, for a phone's first screen: three capsules drawn like the real ones. */
+/** The highlighter the app's mark is made with, drawn lying where it stopped. */
+function Pen() {
+  return (
+    <svg className="welcome-pen" viewBox="-30 -84 60 96" aria-hidden="true">
+      <g transform="rotate(40)">
+        <rect className="pen-body" x="-12" y="-80" width="24" height="56" rx="6.5" />
+        <rect className="pen-seam" x="-12" y="-66" width="24" height="1.6" />
+        <rect className="pen-band" x="-12" y="-39" width="24" height="9.5" />
+        <path className="pen-body" d="M-12-26h24l-4.5 14h-15z" />
+        <path className="pen-tip" d="M-6.5-12h13v9.5l-13 6z" />
+      </g>
+    </svg>
+  );
+}
+/**
+ * What a day looks like here, for a phone's first screen: capsules drawn like the real ones,
+ * fading out down the screen, and what is being worked on now marked, as the app marks what is
+ * now.
+ */
 function WelcomeDay() {
   const rows = [
-    ['09:00', '공', '#4a7fd0', 100, '09:00 – 10:00 · 1시간', '라플라스 변환 3장 문제', '50분 집중'],
-    ['10:30', '밤', '#d1911a', 36, '10:30 – 11:30 · 1시간', '거래처 견적 정리', '30분 집중'],
+    ['09:00', '밤', '#d1911a', 100, '09:00 – 10:00 · 1시간', '거래처 견적 정리', '30분 집중'],
+    ['10:30', '공', '#4a7fd0', 36, '10:30 – 11:30 · 1시간', '라플라스 변환 3장 문제', '50분 집중'],
     ['15:00', '회', '#2f9e77', 0, '15:00 – 16:00 · 1시간', 'RLC 회로 과제', ''],
+    ['16:30', '밤', '#d1911a', 0, '16:30 – 17:30 · 1시간', '납품 계약서 검토', ''],
   ] as const;
   return (
     <div className="welcome-day" aria-hidden="true">
@@ -46,12 +65,72 @@ function WelcomeDay() {
           </i>
           <p>
             <small>{when}</small>
-            <strong>{title}</strong>
+            {done > 0 && done < 100 ? (
+              <strong>
+                <mark className="pt">{title}</mark>
+                <Pen />
+              </strong>
+            ) : (
+              <strong>{title}</strong>
+            )}
             {focus && <em>{focus}</em>}
           </p>
           <s>{done === 100 && <Check size={14} strokeWidth={3} />}</s>
         </div>
       ))}
+    </div>
+  );
+}
+
+const DAY = 86400000;
+/**
+ * The weeks from this one to the goal's, with the days still to go marked the way a pen marks
+ * them on a paper calendar. Far goals leave out the weeks in between.
+ */
+function GoalDays({ goal }: { goal: string }) {
+  const now = new Date(),
+    today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12),
+    first = new Date(today.getTime() - today.getDay() * DAY),
+    from = dayKey(today),
+    to = goal >= from ? goal : '';
+  const [y, m, d] = to ? to.split('-').map(Number) : [0, 0, 0],
+    weeks = to
+      ? Math.floor(Math.round((new Date(y, m - 1, d, 12).getTime() - first.getTime()) / DAY) / 7) +
+        1
+      : 1;
+  // Six weeks fit; past that the first three and the last two are shown, with a gap between.
+  const shown =
+    weeks > 6
+      ? [0, 1, 2, -1, weeks - 2, weeks - 1]
+      : Array.from({ length: Math.max(2, weeks) }, (_, week) => week);
+  return (
+    <div className="goal-days num" aria-hidden="true">
+      <p>
+        {[...'일월화수목금토'].map((day) => (
+          <span key={day}>{day}</span>
+        ))}
+      </p>
+      {shown.map((week) =>
+        week < 0 ? (
+          <i key="gap" />
+        ) : (
+          <p key={week}>
+            {Array.from({ length: 7 }, (_, index) => {
+              const date = new Date(first.getTime() + (week * 7 + index) * DAY),
+                key = dayKey(date);
+              const marked = to ? key >= from && key <= to : key === from;
+              return (
+                <span
+                  key={key}
+                  className={`${marked ? 'on' : ''}${key === from ? ' from' : ''}${key === to ? ' to' : ''}`}
+                >
+                  <b>{date.getDate()}</b>
+                </span>
+              );
+            })}
+          </p>
+        ),
+      )}
     </div>
   );
 }
@@ -243,7 +322,7 @@ export default function Onboarding({
                   onClick={() => setUseMode('study')}
                 >
                   <i />
-                  <strong>공부</strong>
+                  <strong>{useMode === 'study' ? <mark className="pt">공부</mark> : '공부'}</strong>
                   <span>과목과 시험 준비. 분량과 회독을 함께 기록해요.</span>
                   {phone && (
                     <em className="welcome-sample" aria-hidden="true">
@@ -259,7 +338,7 @@ export default function Onboarding({
                   onClick={() => setUseMode('work')}
                 >
                   <i />
-                  <strong>업무</strong>
+                  <strong>{useMode === 'work' ? <mark className="pt">업무</mark> : '업무'}</strong>
                   <span>일과 프로젝트. 마감과 중요도 순으로 정리해요.</span>
                   {phone && (
                     <em className="welcome-sample" aria-hidden="true">
@@ -327,6 +406,7 @@ export default function Onboarding({
               {!goalValid && (
                 <p className="form-hint">목표명과 날짜를 함께 입력하거나, 나중에 설정해 주세요.</p>
               )}
+              <GoalDays goal={goalDate} />
             </section>
           ) : step === 3 && calendar ? (
             <section className="welcome-fields">

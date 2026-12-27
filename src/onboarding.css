@@ -367,3 +367,87 @@
     line-height: 32px;
   }
 }
+
+/* ---- The goal's days: this week to the goal's, the days still to go under one mark ---- */
+.goal-days {
+  max-width: 364px;
+  margin-top: 24px;
+}
+.goal-days p {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin: 0;
+}
+.goal-days p:first-child span {
+  padding-bottom: 4px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-3);
+}
+.goal-days p + p span {
+  position: relative;
+  z-index: 0;
+  display: grid;
+  place-items: center;
+  height: 40px;
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--text-3);
+}
+.goal-days b {
+  font-weight: 500;
+}
+/* The mark: one band along each week, its ends rounded as a pen's stroke ends. */
+.goal-days .on {
+  color: var(--point-ink);
+}
+.goal-days .on b {
+  font-weight: 650;
+}
+.goal-days .on::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 6px 0;
+  background: var(--point);
+}
+.goal-days .on:first-child::before,
+.goal-days .from::before {
+  border-radius: 7px 0 0 7px;
+}
+.goal-days .on:last-child::before,
+.goal-days .to::before {
+  border-radius: 0 7px 7px 0;
+}
+.goal-days .from:last-child::before,
+.goal-days .to:first-child::before,
+.goal-days .from.to::before {
+  border-radius: 7px;
+}
+/* The goal's own day: ink, where the mark stops. */
+.goal-days .to b {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--text);
+  color: var(--main);
+}
+.goal-days .from.to b {
+  background: none;
+  color: inherit;
+}
+/* Weeks left out. */
+.goal-days i {
+  display: block;
+  width: 4px;
+  height: 4px;
+  margin: 8px auto;
+  border-radius: 50%;
+  background: var(--text-3);
+  box-shadow:
+    0 -8px 0 var(--text-3),
+    0 8px 0 var(--text-3);
+}

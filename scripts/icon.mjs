@@ -1,40 +1,155 @@
-// Draws the app icon: a plan's capsule on the day's line, marked from the top as far as it has
-// been worked on. Writes the macOS iconset PNGs (which scripts/icon-win.mjs turns into the
-// Windows .ico) and the web app's icons. Uses only Node built-ins: node scripts/icon.mjs
+// Draws the app icon: the timer's own block, close up. The time is on it in the app's numerals
+// and the block is marked from the left in the app's colour, with the numerals in ink where the
+// mark has reached them and white where it has not, as the running timer shows them. Writes the
+// macOS iconset PNGs (which scripts/icon-win.mjs turns into the Windows .ico) and the web app's
+// icons. Uses only Node built-ins: node scripts/icon.mjs
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 
-const INK = [0x16, 0x16, 0x16],
-  EDGE = [0x30, 0x30, 0x30],
-  LINE = [0x48, 0x48, 0x48],
-  BODY = [0x5a, 0x5a, 0x58],
-  MARK = [0xf7, 0xec, 0x35];
+// ':', '3' and '0' of Pretendard (src/assets/fonts, SIL Open Font License) at weight 700, in font
+// units of 2048 to the em with y upward: [outline, advance].
+const GLYPHS = {
+  ':': [
+    'M121 150Q122 195 144 234Q166 272 205 294Q244 316 289 316Q334 316 372 294Q411 272 434 234Q457 195 457 151Q457 106 434 67Q411 29 372 5Q334 -18 289 -18Q244 -18 205 5Q166 29 144 67Q122 106 122 151ZM121 912Q122 957 144 996Q166 1034 205 1056Q244 1078 289 1078Q334 1078 372 1056Q411 1034 434 996Q457 957 457 913Q457 868 434 829Q411 791 372 768Q334 744 289 744Q244 744 205 768Q166 791 144 829Q122 868 122 913Z',
+    578,
+  ],
+  3: [
+    'M99 408L402 408Q405 357 438 316Q471 275 527 252Q583 229 651 229Q722 229 780 255Q837 280 868 324Q899 369 898 426Q899 485 866 531Q833 577 771 602Q708 628 624 628L489 627L489 850L624 850Q695 850 751 875Q807 899 837 943Q867 987 866 1043Q867 1098 841 1140Q815 1183 766 1206Q717 1229 654 1229Q590 1229 537 1206Q484 1184 451 1142Q419 1101 416 1046L128 1045Q132 1169 201 1265Q270 1361 388 1414Q507 1468 654 1468Q803 1468 917 1415Q1031 1362 1094 1269Q1157 1176 1155 1061Q1157 982 1123 917Q1088 852 1025 811Q963 769 881 754L881 743Q987 730 1062 685Q1136 639 1174 568Q1212 497 1210 406Q1212 285 1140 188Q1068 90 940 35Q812 -20 651 -20Q493 -20 368 34Q243 88 172 186Q102 284 99 408Z',
+    1309,
+  ],
+  0: [
+    'M94 724Q95 959 165 1126Q234 1293 365 1381Q496 1468 676 1468Q856 1468 987 1381Q1118 1293 1188 1126Q1258 958 1258 724Q1258 488 1188 321Q1119 154 988 67Q857 -20 676 -20Q495 -20 365 67Q234 154 165 322Q95 489 95 724ZM950 724Q950 886 917 998Q884 1109 822 1165Q760 1221 676 1221Q592 1221 530 1165Q469 1109 435 998Q401 886 401 724Q401 561 435 449Q468 338 530 283Q592 228 676 228Q760 228 823 283Q885 338 918 449Q951 561 950 724Z',
+    1352,
+  ],
+};
 
-// Inside a rounded rectangle, in the 1024 square the icon is designed on.
+// The icon is designed on a square of 1024. What follows is in those units.
+const EDGE = 652, // where the mark ends
+  EM = 600, // the numerals' size
+  TRACK = -30, // set close, as the timer sets them
+  START = 42, // the colon starts at the left edge: the time runs on beyond it
+  MID = 512;
+
+/** An outline as closed runs of points, its curves cut into short lines. */
+function contours(path) {
+  const runs = [];
+  let run, x, y;
+  for (const [, op, rest] of path.matchAll(/([MLQZ])([^MLQZ]*)/g)) {
+    const n = rest.trim() ? rest.trim().split(/\s+/).map(Number) : [];
+    if (op === 'M') runs.push((run = [[(x = n[0]), (y = n[1])]]));
+    else if (op === 'L') run.push([(x = n[0]), (y = n[1])]);
+    else if (op === 'Q') {
+      for (let i = 1; i <= 16; i++) {
+        const t = i / 16,
+          s = 1 - t;
+        run.push([
+          s * s * x + 2 * s * t * n[0] + t * t * n[2],
+          s * s * y + 2 * s * t * n[1] + t * t * n[3],
+        ]);
+      }
+      [x, y] = [n[2], n[3]];
+    }
+  }
+  return runs;
+}
+
+// The numerals, filled once on a grid twice as fine as the design's and looked up from there.
+const FINE = 2,
+  SIDE = 1024 * FINE,
+  inked = new Uint8Array(SIDE * SIDE);
+{
+  const k = EM / 2048,
+    // The numerals stand between y = -20 and 1468; their middle goes on the icon's.
+    base = MID + 724 * k;
+  let pen = START;
+  for (const char of ':30') {
+    const [path, advance] = GLYPHS[char];
+    const runs = contours(path).map((run) =>
+      run.map(([x, y]) => [(pen + x * k) * FINE, (base - y * k) * FINE]),
+    );
+    for (let row = 0; row < SIDE; row++) {
+      const at = row + 0.5,
+        cuts = [];
+      for (const run of runs)
+        for (let i = 0; i < run.length; i++) {
+          const [x1, y1] = run[i],
+            [x2, y2] = run[(i + 1) % run.length];
+          if (y1 <= at !== y2 <= at) cuts.push(x1 + ((at - y1) * (x2 - x1)) / (y2 - y1));
+        }
+      cuts.sort((a, b) => a - b);
+      for (let i = 0; i + 1 < cuts.length; i += 2)
+        for (
+          let col = Math.max(0, Math.ceil(cuts[i] - 0.5));
+          col < Math.min(SIDE, cuts[i + 1] - 0.5);
+          col++
+        )
+          inked[row * SIDE + col] = 1;
+    }
+    pen += advance * k + TRACK;
+  }
+}
+// At a taskbar's or a tab's size the numerals would be a smudge, so the colon stands alone there,
+// larger.
+const numeral = (u, v, small) =>
+  small
+    ? Math.hypot(u - 380, Math.abs(v - MID) - 150) <= 92
+    : u >= 0 &&
+      v >= 0 &&
+      u < 1024 &&
+      v < 1024 &&
+      inked[Math.floor(v * FINE) * SIDE + Math.floor(u * FINE)] === 1;
+
+// Inside a rounded rectangle.
 const round = (x, y, left, top, right, bottom, radius) => {
   if (x < left || x > right || y < top || y > bottom) return false;
   const cx = x < left + radius ? left + radius : x > right - radius ? right - radius : x,
     cy = y < top + radius ? top + radius : y > bottom - radius ? bottom - radius : y;
   return (x - cx) ** 2 + (y - cy) ** 2 <= radius ** 2;
 };
+const mix = (a, b, t) => [
+  a[0] + (b[0] - a[0]) * t,
+  a[1] + (b[1] - a[1]) * t,
+  a[2] + (b[2] - a[2]) * t,
+];
+const unit = (t) => Math.min(1, Math.max(0, t));
+const WHITE = [255, 255, 255],
+  BLACK = [0, 0, 0],
+  INK = [0x16, 0x16, 0x16];
 
 /** The colour at a point, or null outside the icon. `bleed` fills the square for the web. */
-function at(x, y, bleed, scale) {
+function at(x, y, bleed, scale, small) {
   if (!bleed && !round(x, y, 24, 24, 1000, 1000, 220)) return null;
   // The drawing, shrunk about the centre where a mask may crop the square.
-  const u = 512 + (x - 512) / scale,
-    v = 512 + (y - 512) / scale;
-  const cap = [354, 232, 670, 792];
-  if (round(u, v, ...cap, 158)) return v <= 580 ? MARK : BODY;
-  // The line stops short of the capsule.
-  if (round(u, v, cap[0] - 18, cap[1] - 18, cap[2] + 18, cap[3] + 18, 176)) return INK;
-  if (round(u, v, 495, 112, 529, 912, 17)) return LINE;
-  if (!bleed && !round(x, y, 30, 30, 994, 994, 214)) return EDGE;
-  return INK;
+  const u = MID + (x - MID) / scale,
+    v = MID + (y - MID) / scale,
+    down = unit((v - 24) / 976);
+  let c;
+  if (u < EDGE) {
+    // The mark: lit from the upper left, as a sheet that is not quite flat.
+    c = mix([0xff, 0xf4, 0x70], [0xf2, 0xe1, 0x1c], down);
+    c = mix(c, WHITE, 0.22 * unit(1 - Math.hypot((u - 190) / 560, (v - 120) / 520)) ** 2);
+    // Its edge catches the light.
+    if (u > EDGE - 5) c = mix(c, WHITE, 0.45 * unit(1 - Math.abs(EDGE - 2.5 - u) / 2.5));
+    if (numeral(u, v, small)) c = INK;
+    // The numerals are pressed into it: a line of light under each.
+    else if (!small && numeral(u, v - 4)) c = mix(c, WHITE, 0.4);
+  } else {
+    // The ink the mark has not reached, shaded where the mark lies over it.
+    c = mix([0x2a, 0x2a, 0x2a], [0x0f, 0x0f, 0x0f], down);
+    c = mix(c, BLACK, 0.42 * Math.exp(-(u - EDGE) / 30));
+    if (!small && numeral(u, v)) c = mix(WHITE, [0xe6, 0xe6, 0xe6], down);
+    else if (!small && numeral(u, v - 5)) c = mix(c, BLACK, 0.4);
+  }
+  if (!bleed) {
+    // The icon's own rim, and the light along its top.
+    if (!round(x, y, 31, 31, 993, 993, 213)) c = mix(c, WHITE, u < EDGE ? 0.1 : small ? 0.34 : 0.2);
+    c = mix(c, WHITE, 0.1 * unit(1 - (y - 24) / 14));
+  }
+  return c;
 }
 
 function draw(size, { bleed = false, scale = 1 } = {}) {
-  const n = size >= 256 ? 3 : 5,
+  const n = size >= 256 ? 3 : 6,
     out = Buffer.alloc(size * size * 4);
   for (let py = 0; py < size; py++)
     for (let px = 0; px < size; px++) {
@@ -49,6 +164,7 @@ function draw(size, { bleed = false, scale = 1 } = {}) {
             ((py + (sy + 0.5) / n) * 1024) / size,
             bleed,
             scale,
+            size <= 32,
           );
           if (!c) continue;
           r += c[0];
