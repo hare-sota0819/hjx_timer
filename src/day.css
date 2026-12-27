@@ -2,15 +2,20 @@
    Colours come from the tokens in styles.css. Space and thin rules do the separating. */
 
 /* A project's stored colour, made to read on what is behind it. --pc is the colour as stored;
-   --c is for solid parts, --ct for words. */
+   --c is for solid parts, --ct for words, and --on for a letter or tick on the solid: white, or
+   ink once the colour is too light to carry white (under about 3:1). */
 .pc {
-  --c: oklch(from var(--pc) min(l, 0.7) c h);
+  --c: oklch(from var(--pc) min(l, 0.84) c h);
   --ct: oklch(from var(--pc) min(l, 0.53) c h);
+  --on: oklch(from var(--c) clamp(0.22, (0.66 - l) * 100000, 1) 0 0);
 }
 @media (prefers-color-scheme: dark) {
   .pc {
-    --c: oklch(from var(--pc) clamp(0.68, l, 0.8) calc(c * 0.82) h);
-    --ct: var(--c);
+    --c: oklch(
+      from var(--pc) max(0.55, clamp(0.68, l, 0.8) - max(0, 0.6 - l) * 0.5) calc(c * 0.82) h
+    );
+    --ct: oklch(from var(--c) max(l, 0.68) c h);
+    --on: oklch(from var(--c) clamp(0.22, (0.62 - l) * 100000, 1) 0 0);
   }
 }
 .num {
@@ -632,9 +637,8 @@
   border: 1.5px solid var(--rule-2);
   cursor: default;
 }
-/* The project's first letter, in the middle of a capsule tall enough for it. Each stretch of
-   focus drawn over it carries the same letter in white, cut off at its own edge, so the letter
-   reads on the tint and on the full colour alike. */
+/* The project's first letter, in a capsule tall enough for it: in the middle, or as near it as
+   keeps the whole letter on the tint or on the full colour (letterSpot in utils.ts). */
 .day-letter {
   position: absolute;
   left: calc(72px + var(--lane));
@@ -647,12 +651,8 @@
   color: var(--ct);
   pointer-events: none;
 }
-.day-act {
-  overflow: hidden;
-}
 .day-letter.over {
-  left: 0;
-  color: #fff;
+  color: var(--on);
 }
 .day-item.selected .day-cap {
   box-shadow:
@@ -783,7 +783,7 @@
   height: 26px;
   margin: -2px;
   fill: none;
-  stroke: var(--check);
+  stroke: var(--on);
   stroke-width: 2.5;
 }
 .lines-1 .day-check {
@@ -1384,7 +1384,9 @@
 .timer-bar .pc,
 .mini-timer-bar.pc,
 .guide-bar.pc {
-  --c: oklch(from var(--pc) clamp(0.68, l, 0.8) calc(c * 0.82) h);
+  --c: oklch(
+    from var(--pc) max(0.55, clamp(0.68, l, 0.8) - max(0, 0.6 - l) * 0.5) calc(c * 0.82) h
+  );
 }
 .timer-bar button {
   padding: 0;

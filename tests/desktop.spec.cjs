@@ -78,6 +78,35 @@ test('create project/task, time a session, sync widget, persist after restart', 
       return s.projects.find((p) => p.name === 'Desktop test').color;
     }),
   ).toBe('#2d9c75');
+  // Any other colour: from the grid behind the +, or by its code. It stays in the row beside the six.
+  const saved = () =>
+    page.evaluate(async () => {
+      const s = await window.focusdesk.command('snapshot');
+      return s.projects.find((p) => p.name === 'Desktop test').color;
+    });
+  await page.getByRole('button', { name: 'Desktop test 수정', exact: true }).click();
+  await page.getByRole('button', { name: '직접 고르기', exact: true }).click();
+  const code = page.getByLabel('색 코드');
+  await expect(code).toHaveValue('#2d9c75');
+  await page.getByRole('button', { name: '밝은 청록', exact: true }).click();
+  await expect(code).toHaveValue('#27b8b4');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('button', { name: '밝은 하늘', exact: true })).toBeFocused();
+  await expect(code).toHaveValue('#29afe7');
+  await code.fill('fd0');
+  await code.press('Enter');
+  await expect(code).toHaveValue('#ffdd00');
+  await code.fill('#ffd4');
+  await code.blur();
+  await expect(code).toHaveValue('#ffdd00');
+  await expect(colour('#ffdd00')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await expect.poll(saved).toBe('#ffdd00');
+  await page.getByRole('button', { name: 'Desktop test 수정', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^색상 / })).toHaveCount(7);
+  await colour('초록').click();
+  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await expect.poll(saved).toBe('#2d9c75');
   await page.getByRole('button', { name: 'Desktop test에 업무 추가', exact: true }).click();
   await page.getByLabel('업무 이름').fill('Timed task');
   await page.getByLabel('태그').fill('코딩, 테스트');

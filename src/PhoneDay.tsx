@@ -4,7 +4,7 @@ import type { Ctx } from './ctx';
 import type { Item } from './DayView';
 import { useHold } from './phone-drag';
 import type { Task } from './types';
-import { dayRange, duration, span, timeOf } from './utils';
+import { dayRange, duration, letterSpot, span, timeOf } from './utils';
 
 const NEUTRAL = 'var(--text-3)',
   MINUTE = 60000,
@@ -17,6 +17,8 @@ const tall = (ms: number) => Math.round(Math.min(180, Math.max(48, 48 + (ms / MI
 const room = (ms: number) => Math.round(Math.min(84, 44 + (ms / MINUTE / 60) * 14));
 // A time's label is a line of 16px; two closer than this would sit on each other.
 const NEAR = 20;
+// The height a capsule's letter needs, with a little air over and under it.
+const LETTER = 20;
 const until = (ms: number) => (ms < MINUTE ? '곧' : `${span(ms / 1000)} 뒤에`);
 // A plan carried by a finger moves five minutes for every few pixels: about a row for an hour.
 const STEP = 5 * MINUTE,
@@ -200,7 +202,9 @@ export default function PhoneLine({
               ? 1
               : Math.min(1, (seconds * 1000) / Math.max(MINUTE, length));
         const project = ctx.project(task),
-          letter = [...(project && !project.isInbox ? project.name : task?.title || '').trim()][0];
+          letter = [...(project && !project.isInbox ? project.name : task?.title || '').trim()][0],
+          // It stands clear of the colour's edge, on whichever side of it is nearer the middle.
+          spot = letter && letterSpot(height, [[0, fill * height]], LETTER);
         const end = reach[index],
           gap = next ? next.from - end : 0,
           inside = isToday && now >= item.from && now < item.to,
@@ -252,12 +256,15 @@ export default function PhoneLine({
                     <path d="M3.5 8.5h13M7 3v3M13 3v3" />
                   </svg>
                 ) : (
-                  letter && <b>{letter}</b>
+                  <>
+                    <i style={{ height: `${fill * 100}%` }} />
+                    {spot && (
+                      <b className={spot.on < 0 ? undefined : 'over'} style={{ top: spot.y }}>
+                        {letter}
+                      </b>
+                    )}
+                  </>
                 )}
-                {/* The colour comes down over the letter and carries it again in white. */}
-                <i style={{ height: `${fill * 100}%` }}>
-                  {item.kind !== 'event' && letter && <b>{letter}</b>}
-                </i>
               </button>
               {task ? (
                 <button

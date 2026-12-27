@@ -42,8 +42,8 @@ function Pen() {
  */
 function WelcomeDay() {
   const rows = [
-    ['09:00', '밤', '#d79127', 100, '09:00 – 10:00 · 1시간', '거래처 견적 정리', '30분 집중'],
-    ['10:30', '공', '#4f83cc', 36, '10:30 – 11:30 · 1시간', '라플라스 변환 3장 문제', '50분 집중'],
+    ['09:00', '밤', '#d79127', 100, '09:00 – 10:00 · 1시간', '거래처 견적 정리', '50분 집중'],
+    ['10:30', '공', '#4f83cc', 33, '10:30 – 11:30 · 1시간', '라플라스 변환 3장 문제', '20분 집중'],
     ['15:00', '회', '#2d9c75', 0, '15:00 – 16:00 · 1시간', 'RLC 회로 과제', ''],
     ['16:30', '밤', '#d79127', 0, '16:30 – 17:30 · 1시간', '납품 계약서 검토', ''],
   ] as const;
@@ -51,17 +51,14 @@ function WelcomeDay() {
     <div className="welcome-day" aria-hidden="true">
       {rows.map(([at, letter, color, done, when, title, focus]) => (
         <div
-          className={`wd-row${done === 100 ? ' done' : ''}`}
+          className={`wd-row pc${done === 100 ? ' done' : ''}`}
           key={at}
-          style={{ '--c': color, '--done': `${done}%` } as React.CSSProperties}
+          style={{ '--pc': color, '--done': `${done}%` } as React.CSSProperties}
         >
           <time>{at}</time>
           <i>
             <u />
-            <b>{letter}</b>
-            <u>
-              <b>{letter}</b>
-            </u>
+            <b className={done === 100 ? 'over' : undefined}>{letter}</b>
           </i>
           <p>
             <small>{when}</small>

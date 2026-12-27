@@ -219,3 +219,38 @@ export function withColours<T extends { projects: Project[] }>(source: T): T {
     ),
   };
 }
+
+/**
+ * Where a capsule's letter stands: as near its middle as it can be with all of it on one side of
+ * every edge between focus and plan, so no letter is cut across two colours. `filled` is the
+ * stretches of focus and `room` the height the letter needs, all in the capsule's own pixels.
+ * `on` is the stretch it stands on, -1 for the plan itself; null when it fits nowhere.
+ */
+export function letterSpot(height: number, filled: [number, number][], room: number) {
+  const parts = filled
+    .map(([from, to], on) => ({ from: Math.max(0, from), to: Math.min(height, to), on }))
+    .filter((part) => part.to > part.from)
+    .sort((a, b) => a.from - b.from);
+  const free: typeof parts = [];
+  let end = 0;
+  for (const part of parts) {
+    free.push({ from: end, to: part.from, on: -1 });
+    end = Math.max(end, part.to);
+  }
+  free.push({ from: end, to: height, on: -1 });
+  let best: { y: number; on: number } | null = null;
+  for (const { from, to, on } of [...parts, ...free]) {
+    if (to - from < room) continue;
+    // Where the stretch has more than it needs, the letter keeps further off the edge.
+    const clear = Math.min((to - from) / 2, room * 0.75),
+      y = Math.min(to - clear, Math.max(from + clear, height / 2));
+    if (!best || Math.abs(y - height / 2) < Math.abs(best.y - height / 2)) best = { y, on };
+  }
+  return best;
+}
+/** A colour code as typed, with or without its # and in three digits or six; '' while it isn't one. */
+export function colourCode(text: string) {
+  const digits = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(text.trim())?.[1].toLowerCase();
+  if (!digits) return '';
+  return `#${digits.length === 3 ? [...digits].map((d) => d + d).join('') : digits}`;
+}

@@ -343,26 +343,23 @@
   background: var(--track) !important;
 }
 .pd-cap b {
+  position: absolute;
+  inset: 0 0 auto;
+  margin-top: -12px;
   font-size: 16px;
   line-height: 24px;
   font-weight: 700;
   color: var(--ct, var(--text-2));
 }
-/* The colour, from the top down as far as the work has come. It holds the letter a second time,
-   in white and in the same place, and cuts it off at its own edge. */
+.pd-cap b.over {
+  color: var(--on);
+}
+/* The colour, from the top down as far as the work has come. The letter keeps clear of its edge
+   (letterSpot in utils.ts). */
 .pd-cap i {
   position: absolute;
   inset: 0 0 auto;
-  overflow: hidden;
   background: var(--c);
-}
-.pd-cap i b {
-  position: absolute;
-  inset: 0 0 auto;
-  display: grid;
-  place-items: center;
-  height: var(--h);
-  color: #fff;
 }
 .pd-cap svg {
   position: relative;
@@ -456,7 +453,7 @@ button.pd-text:active {
   height: 20px;
   margin: -1px;
   fill: none;
-  stroke: #fff;
+  stroke: var(--on);
   stroke-width: 2.6;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -668,7 +665,7 @@ button.pd-text:active {
 .pd-pill > i b {
   font-size: 17px;
   font-weight: 700;
-  color: #fff;
+  color: var(--on);
 }
 .pd-pill > span {
   min-width: 0;

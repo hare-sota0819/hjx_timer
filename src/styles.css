@@ -43,7 +43,6 @@
   --bar-line: #3a3a3a;
   --bar-top: #141414;
   --tint: 20%;
-  --check: #ffffff;
   accent-color: var(--text);
   color-scheme: light;
   font-size: 14px;
@@ -71,7 +70,6 @@
     --bar: #101010;
     --bar-top: #2c2c2c;
     --tint: 26%;
-    --check: #1d1d1d;
     color-scheme: dark;
   }
 }
