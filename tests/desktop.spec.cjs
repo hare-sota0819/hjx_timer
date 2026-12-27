@@ -1214,16 +1214,37 @@ test('a narrow window folds up: the project list becomes a drawer, then workspac
       'aria-pressed',
       'true',
     );
-    await turns.getByRole('button', { name: '작업공간' }).click();
+    // The other button is named after the screen it brings back: today's day is 오늘.
+    const screen = turns.getByRole('button').first();
+    await expect(screen).toHaveText('오늘');
+    await screen.click();
     await expect(dayHeading).toBeVisible();
     await expect(panel).toBeHidden();
+    await expect(screen).toHaveAttribute('aria-pressed', 'true');
     // The screens are chosen in the drawer, which goes away once one is picked.
-    for (const name of [/^모든 업무/, '달력', '통계', '아카이브', '오늘']) {
+    for (const [name, shown] of [
+      [/^모든 업무/, '모든 업무'],
+      ['달력', '달력'],
+      ['통계', '통계'],
+      ['아카이브', '아카이브'],
+      ['오늘', '오늘'],
+    ]) {
       await drawer.click();
       await win.locator('.main-nav').getByRole('button', { name, exact: true }).click();
       await expect(win.locator('.sidebar')).toBeHidden();
+      await expect(screen).toHaveText(shown);
       expect(await fits()).toBe(true);
     }
+    await expect(turns).not.toContainText('작업공간');
+    // Another day is not today: the button says which day, as the day's own heading does.
+    await win.getByRole('button', { name: '이전 날', exact: true }).click();
+    const other = (await dayHeading.textContent()).match(/^\d+월 \d+일/)[0];
+    await expect(screen).toHaveText(other);
+    await turns.getByRole('button', { name: '업무', exact: true }).click();
+    await expect(screen).toHaveText(other);
+    await screen.click();
+    await win.locator('.day-move').getByRole('button', { name: '오늘', exact: true }).click();
+    await expect(screen).toHaveText('오늘');
     // From the timer's turn, choosing a screen brings the workspace back.
     await turns.getByRole('button', { name: '업무', exact: true }).click();
     await expect(panel).toBeVisible();
