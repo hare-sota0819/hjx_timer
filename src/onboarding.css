@@ -467,7 +467,7 @@
   color: var(--text-3);
 }
 /* The capsule: grey until worked on, the colour down from the top as far as the work has come,
-   and its letter in white where the colour covers it. */
+   with its letter clear of the colour's edge. */
 .wd-row i {
   position: relative;
   display: grid;
@@ -479,29 +479,20 @@
   font-style: normal;
 }
 .wd-row i b {
+  position: relative;
   font-size: 15px;
   font-weight: 700;
   color: color-mix(in srgb, var(--c) 70%, var(--text));
 }
-.wd-row i u {
-  display: none;
+.wd-row i b.over {
+  color: var(--on);
 }
-.wd-row i u:last-child {
+.wd-row i u {
   position: absolute;
   inset: 0 0 auto;
-  display: block;
   height: var(--done);
-  overflow: hidden;
   background: var(--c);
   text-decoration: none;
-}
-.wd-row i u:last-child b {
-  position: absolute;
-  inset: 0 0 auto;
-  display: grid;
-  place-items: center;
-  height: 84px;
-  color: #fff;
 }
 .wd-row p {
   display: grid;
@@ -570,7 +561,7 @@
   border: 2px solid var(--c);
   border-radius: 50%;
   text-decoration: none;
-  color: #fff;
+  color: var(--on);
 }
 .wd-row.done s {
   background: var(--c);

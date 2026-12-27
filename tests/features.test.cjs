@@ -1,5 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { Store } = require('../electron/store.cjs');
 const { Timer } = require('../electron/timer.cjs');
 const { pickPreferences, withDefaults } = require('../electron/prefs.cjs');
@@ -1338,4 +1340,37 @@ test("a project's make-up is saved under a name and added to another project", a
       .sort(),
     ['0/120문제', '45/120문제'],
   );
+});
+
+test('a capsule letter stays whole on one side of every edge between focus and plan', async () => {
+  const { letterSpot } = await import('../src/utils.ts');
+  // Nothing done, or all of it: the middle.
+  assert.deepEqual(letterSpot(62, [], 18), { y: 31, on: -1 });
+  assert.deepEqual(letterSpot(62, [[0, 62]], 18), { y: 31, on: 0 });
+  // However far one stretch has come, no edge runs through the letter, and it is always there.
+  for (let height = 36; height <= 180; height += 4)
+    for (let edge = 0; edge <= height; edge++) {
+      const spot = letterSpot(height, [[0, edge]], 18);
+      assert.ok(spot, `${height} ${edge}`);
+      assert.ok(spot.y - 9 >= 0 && spot.y + 9 <= height);
+      assert.ok(spot.on === 0 ? spot.y + 9 <= edge : spot.y - 9 >= edge, `${height} ${edge}`);
+    }
+  // Between two stretches, or on the nearer one; nowhere when all of them are slivers.
+  assert.equal(letterSpot(62, [[0, 15], [47, 62]], 18).on, -1); // prettier-ignore
+  assert.equal(letterSpot(62, [[0, 10], [22, 50]], 18).on, 1); // prettier-ignore
+  assert.equal(letterSpot(40, [[8, 16], [24, 32]], 18), null); // prettier-ignore
+});
+
+test('a colour code is read with or without its #, in three digits or six', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/ProjectColour.tsx'), 'utf8');
+  const { colourCode } = await import('../src/utils.ts');
+  assert.equal(colourCode('#FFD400'), '#ffd400');
+  assert.equal(colourCode(' 4f83cc '), '#4f83cc');
+  assert.equal(colourCode('#fd0'), '#ffdd00');
+  for (const wrong of ['', '#', '#ffd4', 'ffd40', 'red', '#ggg000'])
+    assert.equal(colourCode(wrong), '');
+  // The grid: five rows of twelve colours, no two alike, each a code the app can store.
+  const cells = source.match(/COLOUR_GRID = \[([^\]]+)\]/)[1].match(/#[0-9a-f]{6}/g);
+  assert.equal(cells.length, 60);
+  assert.equal(new Set(cells).size, 60);
 });

@@ -22,6 +22,7 @@ import {
   duration,
   fromDay,
   getDayStartHour,
+  letterSpot,
   recordDay,
   secondsInDay,
   segments,
@@ -34,6 +35,8 @@ const HOUR = 62, // px
   LANE = 48,
   // A record of a few seconds is still a line that can be seen.
   LEAST = 4,
+  // The height a capsule's letter needs, with a little air over and under it.
+  LETTER = 18,
   NEUTRAL = 'var(--text-3)',
   EARLY = 10 * 60000;
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -329,7 +332,7 @@ export default function DayView({
       completionDay(task) === day && !plans.some((p) => p.taskId === task.id) && matches(task),
   );
 
-  const partButton = (part: Part, item: Item, letter = '', middle = 0) => (
+  const partButton = (part: Part, item: Item) => (
     <button
       key={part.key}
       tabIndex={-1}
@@ -344,14 +347,7 @@ export default function DayView({
       onContextMenu={(event) =>
         part.task && taskMenu(event, part.task, recordEntries(part.session))
       }
-    >
-      {/* The capsule's letter again, light, so it reads where this colour covers it. */}
-      {letter && (
-        <b className="day-letter over" style={{ top: px(middle - part.start) }} aria-hidden="true">
-          {letter}
-        </b>
-      )}
-    </button>
+    />
   );
   const itemMenu = (item: Item) => (event: MouseEvent) => {
     const { task, plan } = item;
@@ -427,6 +423,17 @@ export default function DayView({
         !(selected && task && !task.completed && current?.taskId !== task.id)
           ? [...(project && !project.isInbox ? project.name : task?.title || '').trim()][0] || ''
           : '';
+    // It stands clear of the edge between what was focused on and what is still only planned.
+    const spot =
+      letter &&
+      letterSpot(
+        px(item.end - item.start),
+        item.parts.map((part) => [
+          px(part.start - item.start),
+          px(part.start - item.start) + Math.max(LEAST, px(part.end - part.start)),
+        ]),
+        LETTER,
+      );
     return (
       <div
         key={item.key}
@@ -452,12 +459,19 @@ export default function DayView({
             onContextMenu={open}
           />
         )}
-        {letter && (
-          <b className="day-letter" style={{ top: px(middle - item.from) }} aria-hidden="true">
+        {item.parts.map((part) => partButton(part, item))}
+        {spot && (
+          <b
+            className={`day-letter${spot.on < 0 ? '' : ' over pc'}`}
+            style={{
+              ...(spot.on < 0 ? {} : pc(item.parts[spot.on].color)),
+              top: px(item.start - item.from) + spot.y,
+            }}
+            aria-hidden="true"
+          >
             {letter}
           </b>
         )}
-        {item.parts.map((part) => partButton(part, item, letter, middle))}
         {selected && task && !task.completed && current?.taskId !== task.id && (
           <button
             className="day-start"

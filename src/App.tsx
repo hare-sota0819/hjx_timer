@@ -71,6 +71,7 @@ import type {
 } from './types';
 import type { Ctx } from './ctx';
 import { isMac, deviceName, keyLabel, settingsLabel } from './platform';
+import { ProjectColourPicker } from './ProjectColour';
 import { applyPoint } from './Point';
 import {
   clock,
@@ -117,7 +118,6 @@ function useMedia(query: string) {
 }
 const colors = PROJECT_COLOURS;
 // What each of the six is called, for a pointer resting on it and for a screen reader.
-const COLOUR_NAMES = ['보라', '파랑', '초록', '주황', '분홍', '회색'];
 export default function App() {
   const [data, setData] = useState<Snapshot | null>(null),
     [error, setError] = useState(''),
@@ -2238,20 +2238,7 @@ function ProjectDialog({
           </label>
           <div className="field">
             <span>프로젝트 색상</span>
-            <div className="color-options">
-              {[...new Set([...colors, ...(project?.color ? [project.color] : [])])].map((c) => (
-                <button
-                  type="button"
-                  className="pc"
-                  aria-label={`색상 ${COLOUR_NAMES[colors.indexOf(c)] || c}`}
-                  aria-pressed={c === color}
-                  title={COLOUR_NAMES[colors.indexOf(c)]}
-                  key={c}
-                  style={{ '--pc': c } as CSSProperties}
-                  onClick={() => setColor(c)}
-                />
-              ))}
-            </div>
+            <ProjectColourPicker value={color} name={name} onChange={setColor} />
           </div>
           {!project && templates.length > 0 && (
             <div className={phone ? 'field-rows' : undefined}>

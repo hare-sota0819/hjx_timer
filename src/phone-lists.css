@@ -291,7 +291,7 @@ b.more-tile {
   background: var(--c);
   font-size: 14px;
   font-weight: 700;
-  color: #fff;
+  color: var(--on);
 }
 .more-go {
   flex: none;
