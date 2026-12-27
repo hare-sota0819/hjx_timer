@@ -2,7 +2,7 @@
 export type Storage = 'opfs' | 'indexeddb' | 'memory';
 /** From the page to the worker. 'start' comes first, once. */
 export type Request =
-  | { type: 'start'; demo: boolean }
+  | { type: 'start'; seed: string }
   | { type: 'command'; id: number; name: string; payload?: unknown }
   | { type: 'visible' }
   | { type: 'hidden' };

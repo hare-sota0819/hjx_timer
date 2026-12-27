@@ -1,8 +1,11 @@
 import { createBridge } from './bridge';
 import '../src/phone.css';
+import '../src/phone-day.css';
+import '../src/phone-sheets.css';
+import '../src/phone-lists.css';
 
 const { api, storage } = createBridge({
-  demo: new URLSearchParams(location.search).get('seed') === 'demo',
+  seed: new URLSearchParams(location.search).get('seed') || '',
 });
 window.focusdesk = api;
 // Where the workspace is kept: opfs, indexeddb, memory, or failed.

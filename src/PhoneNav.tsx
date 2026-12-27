@@ -4,27 +4,35 @@ export type PhoneTab = 'today' | 'tasks' | 'calendar' | 'stats';
 
 // The glyphs are the app's own shapes: the capsule on the day's line, the round tick of a task,
 // the month's grid and the bars of the statistics.
+// Drawn in outline, and filled in on the screen being looked at (.f fills, .k is cut out of it).
 const glyphs: Record<PhoneTab | 'more', ReactNode> = {
   today: (
     <>
-      <rect x="4" y="3.5" width="5" height="8" rx="2.5" />
-      <circle cx="6.5" cy="17.5" r="2.5" />
-      <path d="M13.5 7.5h6.5M13.5 17.5h6.5" />
+      <rect className="f" x="4" y="3.5" width="5.5" height="8.5" rx="2.75" />
+      <circle className="f" cx="6.75" cy="17.75" r="2.75" />
+      <path d="M14 7.75h6M14 17.75h6" />
     </>
   ),
   tasks: (
     <>
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="m8.5 12.2 2.4 2.4 4.6-5" />
+      <circle className="f" cx="12" cy="12" r="8.5" />
+      <path className="k" d="m8.4 12.3 2.5 2.5 4.8-5.3" />
     </>
   ),
   calendar: (
     <>
-      <rect x="3.5" y="5" width="17" height="15" rx="3" />
-      <path d="M3.5 10h17M8 3v4M16 3v4" />
+      <rect className="f" x="3.5" y="5" width="17" height="15" rx="3.5" />
+      <path className="k" d="M3.5 10.25h17" />
+      <path d="M8 3v3.5M16 3v3.5" />
     </>
   ),
-  stats: <path d="M5 20v-6M12 20V5M19 20v-10" />,
+  stats: (
+    <>
+      <rect className="f" x="4" y="13" width="4" height="7.5" rx="1.5" />
+      <rect className="f" x="10" y="4" width="4" height="16.5" rx="1.5" />
+      <rect className="f" x="16" y="9" width="4" height="11.5" rx="1.5" />
+    </>
+  ),
   more: <path d="M4.5 7h15M4.5 12h15M4.5 17h15" />,
 };
 const tabs: [PhoneTab, string][] = [

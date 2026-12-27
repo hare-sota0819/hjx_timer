@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { platform } from './platform';
 
 /** The app opened in a browser instead of in the desktop window. */
@@ -80,4 +80,94 @@ export function installLongPress() {
     },
     true,
   );
+}
+
+/**
+ * A sideways flick across something turns it: 1 for the next one (finger moving left), -1 for the
+ * one before. Slow drags and anything more down than across are left to scrolling.
+ */
+export function useSwipe(
+  ref: RefObject<HTMLElement | null>,
+  turn: (step: 1 | -1) => void,
+  active = true,
+) {
+  const latest = useRef(turn);
+  latest.current = turn;
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || !active) return;
+    let x = 0,
+      y = 0,
+      at = 0;
+    const down = (event: TouchEvent) => {
+      at = event.touches.length === 1 ? event.timeStamp : 0;
+      if (at) ({ clientX: x, clientY: y } = event.touches[0]);
+    };
+    const up = (event: TouchEvent) => {
+      const touch = event.changedTouches[0];
+      if (!at || !touch) return;
+      const dx = touch.clientX - x,
+        dy = touch.clientY - y;
+      if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 2 && event.timeStamp - at < 600)
+        latest.current(dx < 0 ? 1 : -1);
+      at = 0;
+    };
+    element.addEventListener('touchstart', down, { passive: true });
+    element.addEventListener('touchend', up, { passive: true });
+    return () => {
+      element.removeEventListener('touchstart', down);
+      element.removeEventListener('touchend', up);
+    };
+  }, [ref, active]);
+}
+
+/**
+ * A sheet is pulled down by its handle: it follows the finger, and let go far enough down (or
+ * flicked) it closes; otherwise it settles back.
+ */
+export function usePullDown(
+  handle: RefObject<HTMLElement | null>,
+  panel: RefObject<HTMLElement | null>,
+  close: () => void,
+  active = true,
+) {
+  const latest = useRef(close);
+  latest.current = close;
+  useEffect(() => {
+    const grip = handle.current,
+      sheet = panel.current;
+    if (!grip || !sheet || !active) return;
+    let from = 0,
+      at = 0,
+      pulled = 0;
+    const down = (event: TouchEvent) => {
+      from = event.touches[0].clientY;
+      at = event.timeStamp;
+      pulled = 0;
+      sheet.style.transition = 'none';
+    };
+    const move = (event: TouchEvent) => {
+      pulled = Math.max(0, event.touches[0].clientY - from);
+      sheet.style.transform = `translateY(${pulled}px)`;
+      // The page behind must not scroll along.
+      if (event.cancelable) event.preventDefault();
+    };
+    const up = (event: TouchEvent) => {
+      const fast = pulled > 24 && pulled / Math.max(1, event.timeStamp - at) > 0.6;
+      sheet.style.transition = '';
+      sheet.style.transform = '';
+      if (pulled > 96 || fast) latest.current();
+      pulled = 0;
+    };
+    grip.addEventListener('touchstart', down, { passive: true });
+    grip.addEventListener('touchmove', move, { passive: false });
+    grip.addEventListener('touchend', up);
+    grip.addEventListener('touchcancel', up);
+    return () => {
+      grip.removeEventListener('touchstart', down);
+      grip.removeEventListener('touchmove', move);
+      grip.removeEventListener('touchend', up);
+      grip.removeEventListener('touchcancel', up);
+    };
+  }, [handle, panel, active]);
 }

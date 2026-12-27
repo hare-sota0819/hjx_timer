@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useRef } from 'react';
 import type { Ctx } from './ctx';
-import { isWeb, usePhone } from './phone';
+import { isWeb, usePhone, usePullDown } from './phone';
 import type { Task } from './types';
 import { SWITCH } from './TaskPicker';
 import { clock, countdownStep, elapsed, span, timeOf } from './utils';
@@ -20,6 +20,8 @@ export default function TimerBar({
   busy,
   onToggle,
   onOpen,
+  sheet = false,
+  setSheet = () => {},
 }: {
   ctx: Ctx;
   selected?: Task;
@@ -33,13 +35,18 @@ export default function TimerBar({
   onToggle: () => void;
   /** Brings the bar's task into view. */
   onOpen: (task: Task) => void;
+  /** On a phone: whether the bar is opened into a sheet, and the way to say so. */
+  sheet?: boolean;
+  setSheet?: (open: boolean) => void;
 }) {
   const { data, now, current, run } = ctx,
     settings = data.settings;
   // On a phone the bar is one line; pressing it opens the whole timer as a sheet.
   const phone = usePhone(),
-    [sheet, setSheet] = useState(false),
     open = phone && sheet;
+  const bar = useRef<HTMLElement>(null),
+    grip = useRef<HTMLButtonElement>(null);
+  usePullDown(grip, bar, () => setSheet(false), open);
   const task = current ? data.tasks.find((t) => t.id === current.taskId) : selected,
     rest = current ? null : data.rest,
     pending = current || rest ? null : data.pendingRest;
@@ -66,19 +73,27 @@ export default function TimerBar({
       : settings.breakMode === 'ratio'
         ? ' 뒤 쉬기'
         : '';
-  const status = () => {
+  /** What is going on, and after it the detail a one-line bar can do without. */
+  const status = (): [string, string?] => {
     if (rest)
-      return `${rest.long ? '긴 휴식' : '휴식'} 중 · ${timeOf(now + step.remaining * 1000)}에 끝나요`;
-    if (!task) return '';
+      return [
+        `${rest.long ? '긴 휴식' : '휴식'} 중`,
+        ` · ${timeOf(now + step.remaining * 1000)}에 끝나요`,
+      ];
+    if (!task) return [''];
     const name = ctx.projectName(task);
-    if (!current) return `${name} · 이 업무 누적 ${span(ctx.taskSeconds(task.id))}`;
-    if (!running) return `${name} · 잠시 멈춤`;
+    if (!current) return [name, ` · 이 업무 누적 ${span(ctx.taskSeconds(task.id))}`];
+    if (!running) return [`${name} · 잠시 멈춤`];
     if (current.overtimeFrom)
-      return `${name} · 집중 중 · 목표 ${Math.round(current.overtimeFrom / 60)}분 넘김`;
+      return [`${name} · 집중 중`, ` · 목표 ${Math.round(current.overtimeFrom / 60)}분 넘김`];
     return current.mode === 'pomo'
-      ? `${name} · 집중 중 · ${timeOf(now + step.remaining * 1000)}에 끝나${breakAfter ? '고 쉬어요' : '요'}`
-      : `${name} · 집중 중`;
+      ? [
+          `${name} · 집중 중`,
+          ` · ${timeOf(now + step.remaining * 1000)}에 끝나${breakAfter ? '고 쉬어요' : '요'}`,
+        ]
+      : [`${name} · 집중 중`];
   };
+  const [state, detail] = status();
   const blocked =
     busy ||
     (!current && (!task || task.completed || task.archived || (mode === 'pomo' && !validMinutes)));
@@ -89,12 +104,19 @@ export default function TimerBar({
         <button className="bar-scrim" aria-label="타이머 접기" onClick={() => setSheet(false)} />
       )}
       {open && <div className="bar-gap" />}
-      <section className={`timer-bar${open ? ' open' : ''}`} aria-label="집중 타이머">
+      <section
+        ref={bar}
+        className={`timer-bar${open ? ' open' : ''}${current ? ' busy' : ''}${rest ? ' resting' : ''}`}
+        aria-label="집중 타이머"
+      >
         {open && (
-          <button className="bar-close" aria-label="타이머 접기" onClick={() => setSheet(false)}>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="m6 9 6 6 6-6" />
-            </svg>
+          <button
+            ref={grip}
+            className="sheet-grab"
+            aria-label="타이머 접기"
+            onClick={() => setSheet(false)}
+          >
+            <i />
           </button>
         )}
         <div
@@ -115,7 +137,10 @@ export default function TimerBar({
               <i />
               <span>
                 <b>{task.title}</b>
-                <small className="num">{status()}</small>
+                <small className="num">
+                  {state}
+                  {detail && <em>{detail}</em>}
+                </small>
               </span>
             </button>
           ) : (
@@ -125,7 +150,16 @@ export default function TimerBar({
               {...{ [SWITCH]: 'any' }}
               onClick={(event) => ctx.pick(event.currentTarget)}
             >
-              {status() || '업무를 고르면 여기서 집중을 시작해요'}
+              {state ? (
+                <>
+                  {state}
+                  {detail}
+                </>
+              ) : phone ? (
+                '집중할 업무 고르기'
+              ) : (
+                '업무를 고르면 여기서 집중을 시작해요'
+              )}
             </button>
           )}
         </div>
@@ -176,18 +210,24 @@ export default function TimerBar({
           </div>
         </div>
         <div className="bar-options">
-          {rest && <button onClick={() => void run('break:skip')}>휴식 건너뛰기</button>}
+          {rest && (
+            <button className="bar-skip" onClick={() => void run('break:skip')}>
+              휴식 건너뛰기
+            </button>
+          )}
           {pending && (
             <>
-              <button className="strong" onClick={() => void run('break:start')}>
+              <button className="strong bar-rest" onClick={() => void run('break:start')}>
                 {pending.long ? '긴 휴식' : '휴식'} {Math.round(pending.seconds / 60)}분 시작
               </button>
-              <button onClick={() => void run('break:skip')}>휴식 건너뛰기</button>
+              <button className="bar-skip" onClick={() => void run('break:skip')}>
+                휴식 건너뛰기
+              </button>
             </>
           )}
           {current && (
             <button
-              className="strong"
+              className="strong bar-stop"
               aria-label="세션 종료"
               disabled={busy}
               onClick={() => void run('timer:stop')}
@@ -196,7 +236,9 @@ export default function TimerBar({
             </button>
           )}
           {current?.mode === 'pomo' && (
-            <button onClick={() => void run('timer:extend', { minutes: 5 })}>5분 연장</button>
+            <button className="bar-extend" onClick={() => void run('timer:extend', { minutes: 5 })}>
+              5분 연장
+            </button>
           )}
           <div className="bar-mode" role="group" aria-label="측정 모드">
             <button

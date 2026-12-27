@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 import { ArrowDown, ArrowUp, Check, Minus, Plus, X } from 'lucide-react';
 import type { Snapshot, Task } from './types';
+import type { MenuEntry } from './ContextMenu';
 import { goalProgress, shiftDay, studyDay } from './statistics';
 import StepsEditor from './StepsEditor';
 import { dayQueue } from './queue';
@@ -291,6 +292,7 @@ export function DayPlan({
   sessions,
   onOpen,
   run,
+  menu,
 }: {
   data: Snapshot;
   day: string;
@@ -299,6 +301,8 @@ export function DayPlan({
   sessions: number;
   onOpen: (task: Task) => void;
   run: Run;
+  /** On a phone a row's small buttons give way to one that opens them as a menu. */
+  menu?: (event: MouseEvent, label: string, items: MenuEntry[]) => void;
 }) {
   const settings = data.settings,
     startHour = settings.dayStartHour;
@@ -309,6 +313,31 @@ export function DayPlan({
     const ids = queue.map((task) => task.id);
     [ids[index], ids[index + step]] = [ids[index + step], ids[index]];
     void run('queue:order', { ids });
+  };
+  const postpone = (task: Task) =>
+    void run('task:extras', { id: task.id, queueDay: shiftDay(today, 1), postpone: true });
+  const rowMenu = (task: Task, index: number) => (event: MouseEvent) => {
+    event.preventDefault();
+    menu?.(event, task.title, [
+      ...(day === today && queue.length > 1
+        ? [
+            { label: '위로 옮기기', disabled: index === 0, onSelect: () => move(index, -1) },
+            {
+              label: '아래로 옮기기',
+              disabled: index === queue.length - 1,
+              onSelect: () => move(index, 1),
+            },
+            null,
+          ]
+        : []),
+      ...(day === today && !task.completed
+        ? [{ label: '내일로 미루기', onSelect: () => postpone(task) }]
+        : []),
+      {
+        label: '큐에서 빼기',
+        onSelect: () => void run('task:extras', { id: task.id, queueDay: '' }),
+      },
+    ]);
   };
   const tasksCompleted = data.tasks.filter(
     (task) => task.completed && task.completedAt && studyDay(task.completedAt, startHour) === day,
@@ -367,7 +396,11 @@ export function DayPlan({
           </div>
           {queue.length ? (
             queue.map((task, index) => (
-              <div className={`queue-row ${task.completed ? 'done' : ''}`} key={task.id}>
+              <div
+                className={`queue-row ${task.completed ? 'done' : ''}`}
+                key={task.id}
+                onContextMenu={menu && rowMenu(task, index)}
+              >
                 <span>{task.completed ? <Check size={11} /> : index + 1}</span>
                 <button onClick={() => onOpen(task)}>
                   <strong>
@@ -414,15 +447,23 @@ export function DayPlan({
                     className="text-button"
                     aria-label={`${task.title} 내일로 미루기`}
                     title="내일 큐로 미루기"
-                    onClick={() =>
-                      void run('task:extras', {
-                        id: task.id,
-                        queueDay: shiftDay(today, 1),
-                        postpone: true,
-                      })
-                    }
+                    onClick={() => postpone(task)}
                   >
                     내일로
+                  </button>
+                )}
+                {menu && (
+                  <button
+                    className="queue-more"
+                    aria-label={`${task.title} 순서와 미루기`}
+                    aria-haspopup="menu"
+                    onClick={rowMenu(task, index)}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="5.5" cy="12" r="1.6" />
+                      <circle cx="12" cy="12" r="1.6" />
+                      <circle cx="18.5" cy="12" r="1.6" />
+                    </svg>
                   </button>
                 )}
                 <button

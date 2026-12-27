@@ -129,4 +129,42 @@ function seedDemo(store) {
   // Lists sorted by 'last changed' must not depend on ties.
   store.db.prepare('UPDATE tasks SET updatedAt = ? + position * 1000').run(Date.now() - 3600000);
 }
-module.exports = { seedDemo };
+
+/** The demo with a day nobody could get through: short and long plans, two at once, long names. */
+function seedBusy(store) {
+  seedDemo(store);
+  const projects = store.projects(),
+    by = (name) => projects.find((project) => project.name === name);
+  const shop = by('밤식빵 가게 납품'),
+    math = by('공학수학'),
+    circuit = by('회로이론');
+  const long = store.addProject({
+    name: '거다이맥스 최고급 밤식빵 출시 준비 위원회',
+    color: '#c65b4a',
+  });
+  const add = (p, title) => store.addTask({ projectId: p.id, title, tags: [], dueDate: day(0) });
+  const plan = (t, startAt, endAt) => store.addPlan({ taskId: t.id, startAt, endAt });
+  plan(add(shop, '아침 메일 확인'), at(8), at(8, 15));
+  plan(add(math, '점심 전 10분 암기'), at(11, 30), at(11, 45));
+  plan(
+    add(
+      long,
+      '거다이맥스 최고급 밤식빵 신제품 출시 전에 거래처 세 곳에 보낼 견적서와 납품 일정표를 한 번에 정리해서 보내기',
+    ),
+    at(12, 30),
+    at(14, 30),
+  );
+  plan(add(circuit, '조교님 면담'), at(15, 30), at(16));
+  plan(add(math, '기말 대비 모의고사 한 회 통으로 풀기'), at(18), at(21));
+  plan(add(shop, '내일 납품 상자 확인'), at(21), at(21, 30));
+  plan(add(math, '오답 다시 보기'), at(21, 30), at(22));
+}
+
+/** Someone who has used the app for a while, on a day with nothing in it yet. */
+function seedEmpty(store) {
+  seedDemo(store);
+  for (const plan of store.plans())
+    if (plan.startAt >= at(0) && plan.startAt < at(24)) store.deletePlan(plan.id);
+  store.db.prepare('DELETE FROM sessions WHERE startedAt >= ?').run(at(0));
+}
+module.exports = { seedDemo, SEEDS: { demo: seedDemo, busy: seedBusy, empty: seedEmpty } };

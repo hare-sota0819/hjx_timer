@@ -10,6 +10,8 @@ import type { Ctx } from './ctx';
 import type { MenuEntry } from './ContextMenu';
 import type { CalendarEvent, Plan, Session, Task } from './types';
 import { isMac } from './platform';
+import { usePhone, useSwipe } from './phone';
+import PhoneLine from './PhoneDay';
 import {
   completionDay,
   dayKey,
@@ -36,7 +38,7 @@ const pc = (color?: string) => ({ '--pc': color || NEUTRAL }) as React.CSSProper
 const px = (ms: number) => (ms / 3600000) * HOUR;
 
 /** A stretch of actual focus. */
-type Part = {
+export type Part = {
   key: string;
   start: number;
   end: number;
@@ -46,7 +48,7 @@ type Part = {
   session?: Session;
 };
 /** One thing on the timeline: a plan with the focus spent on it, focus nobody planned, or a calendar event. */
-type Item = {
+export type Item = {
   key: string;
   kind: 'plan' | 'loose' | 'event';
   start: number;
@@ -123,7 +125,10 @@ export default function DayView({
   newTask: () => void;
 }) {
   const { data, now, day, today, current, selectedId, run } = ctx;
-  const scroller = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null),
+    strip = useRef<HTMLDivElement>(null),
+    // A phone's browser draws the day as a list (PhoneDay); everything else is shared.
+    phone = usePhone();
   const range = dayRange(day),
     isToday = day === today,
     taskOf = (id?: string) => data.tasks.find((task) => task.id === id);
@@ -235,7 +240,7 @@ export default function DayView({
   // Now sits a little below the middle, so what was done shows above it and what is next below.
   useLayoutEffect(() => {
     const inner = scroller.current;
-    if (!inner) return;
+    if (!inner || phone) return;
     const box =
       inner.scrollHeight > inner.clientHeight + 1 && getComputedStyle(inner).overflowY !== 'visible'
         ? inner
@@ -296,6 +301,8 @@ export default function DayView({
     date.setDate(date.getDate() + amount);
     setDay(dayKey(date));
   };
+  useSwipe(strip, (step) => shift(step * 7), phone);
+  useSwipe(scroller, shift, phone);
   const complete = (task: Task) =>
     void run('task:complete', { id: task.id, completed: !task.completed });
   const recordEntries = (session?: Session): MenuEntry[] =>
@@ -334,6 +341,17 @@ export default function DayView({
       }
     />
   );
+  const itemMenu = (item: Item) => (event: MouseEvent) => {
+    const { task, plan } = item;
+    if (!task) return;
+    const session = item.kind === 'loose' ? item.parts[0].session : undefined;
+    taskMenu(event, task, [
+      ...(plan
+        ? [{ label: '계획 열기', onSelect: () => ctx.open({ type: 'planDetail', plan }) }, null]
+        : []),
+      ...recordEntries(session),
+    ]);
+  };
   const row = (item: Item) => {
     const { task, plan } = item,
       seconds = item.parts.reduce((sum, part) => sum + (part.end - part.start) / 1000, 0),
@@ -387,16 +405,7 @@ export default function DayView({
         );
     }
     const middle = item.kind === 'plan' ? (item.start + item.end) / 2 : (item.from + item.to) / 2;
-    const open = (event: MouseEvent) => {
-      if (!task) return;
-      const session = item.kind === 'loose' ? item.parts[0].session : undefined;
-      taskMenu(event, task, [
-        ...(plan
-          ? [{ label: '계획 열기', onSelect: () => ctx.open({ type: 'planDetail', plan }) }, null]
-          : []),
-        ...recordEntries(session),
-      ]);
-    };
+    const open = itemMenu(item);
     return (
       <div
         key={item.key}
@@ -494,7 +503,9 @@ export default function DayView({
               <path d="M7 1L1 7l6 6" />
             </svg>
           </button>
-          <button onClick={() => setDay(recordDay(Date.now()))}>오늘</button>
+          <button className={isToday ? 'here' : ''} onClick={() => setDay(recordDay(Date.now()))}>
+            오늘
+          </button>
           <button aria-label="다음 날" title="다음 날" onClick={() => shift(1)}>
             <svg viewBox="0 0 8 14" aria-hidden="true">
               <path d="M1 1l6 6-6 6" />
@@ -516,7 +527,7 @@ export default function DayView({
           )}
         </div>
       </header>
-      <div className="day-week" role="group" aria-label="이번 주">
+      <div className="day-week" role="group" aria-label="이번 주" ref={strip}>
         {days.map((d) => (
           <button
             key={d.key}
@@ -569,33 +580,45 @@ export default function DayView({
         </p>
       )}
       <div className="day-scroll" ref={scroller}>
-        <div className="day-line" style={{ height }}>
-          {Array.from({ length: last - first + 1 }, (_, index) => index).map((index) =>
-            isToday && Math.abs(index * HOUR - nowY) < 13 ? null : (
-              <time key={index} className="num" style={{ top: index * HOUR }}>
-                {String((first + index + offset) % 24).padStart(2, '0')}:00
-              </time>
-            ),
-          )}
-          <div className="day-spine past" style={{ height: nowY }} />
-          <div className="day-spine" style={{ top: nowY, height: height - nowY }} />
-          {items.map(row)}
-          {items.length === 0 && (
-            <p className="day-empty">
-              {search
-                ? '이날 시간표에는 찾는 업무가 없어요.'
-                : isToday
-                  ? '아직 비어 있어요. 오른쪽 목록에서 ＋를 누르면 시간을 정할 수 있어요.'
-                  : '이날은 계획도 기록도 없어요.'}
-            </p>
-          )}
-          {isToday && (
-            <div className="day-now" style={{ top: nowY }}>
-              <time className="num">{timeOf(now)}</time>
-              <i />
-            </div>
-          )}
-        </div>
+        {phone ? (
+          <PhoneLine
+            items={items}
+            ctx={ctx}
+            isToday={isToday}
+            past={day < today}
+            search={search}
+            onMenu={itemMenu}
+            onCheck={complete}
+          />
+        ) : (
+          <div className="day-line" style={{ height }}>
+            {Array.from({ length: last - first + 1 }, (_, index) => index).map((index) =>
+              isToday && Math.abs(index * HOUR - nowY) < 13 ? null : (
+                <time key={index} className="num" style={{ top: index * HOUR }}>
+                  {String((first + index + offset) % 24).padStart(2, '0')}:00
+                </time>
+              ),
+            )}
+            <div className="day-spine past" style={{ height: nowY }} />
+            <div className="day-spine" style={{ top: nowY, height: height - nowY }} />
+            {items.map(row)}
+            {items.length === 0 && (
+              <p className="day-empty">
+                {search
+                  ? '이날 시간표에는 찾는 업무가 없어요.'
+                  : isToday
+                    ? '아직 비어 있어요. 오른쪽 목록에서 ＋를 누르면 시간을 정할 수 있어요.'
+                    : '이날은 계획도 기록도 없어요.'}
+              </p>
+            )}
+            {isToday && (
+              <div className="day-now" style={{ top: nowY }}>
+                <time className="num">{timeOf(now)}</time>
+                <i />
+              </div>
+            )}
+          </div>
+        )}
         {finished.length > 0 && (
           <section className="day-finished" aria-label="시간 계획 없이 끝낸 업무">
             <h2>시간 계획 없이 끝낸 업무</h2>
@@ -625,6 +648,15 @@ export default function DayView({
                     className="open"
                     title={title}
                     onClick={() => task && ctx.selectTask(task)}
+                    onContextMenu={(event) =>
+                      task
+                        ? taskMenu(event, task, recordEntries(session))
+                        : ctx.menu(
+                            event,
+                            title,
+                            recordEntries(session).filter((entry) => entry),
+                          )
+                    }
                   >
                     <time className="num">
                       {timeOf(session.startedAt)}–{timeOf(session.endedAt)}

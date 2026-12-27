@@ -24,12 +24,15 @@ export function TaskPanel({
   onNext,
   onFold,
   onTag,
+  onFocus,
 }: {
   ctx: Ctx;
   task: Task;
   onNext: () => void;
   onFold: () => void;
   onTag: (tag: string) => void;
+  /** On a phone, where the panel is a sheet: starts this task, or opens its running timer. */
+  onFocus?: () => void;
 }) {
   const { data, run } = ctx,
     range = dayRange(ctx.day),
@@ -67,7 +70,7 @@ export function TaskPanel({
           수정
         </button>
         <button className="quiet" aria-label="업무 접기" onClick={onFold}>
-          접기
+          {onFocus ? '닫기' : '접기'}
         </button>
       </div>
       <h2 className="task-name">
@@ -84,6 +87,18 @@ export function TaskPanel({
         </button>
       </h2>
       {!task.completed && period && <p className="task-period num">{period}</p>}
+      {onFocus && !task.completed && (
+        <button className="primary task-focus" onClick={onFocus}>
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M3.5 1.2v13.6L14.5 8z" />
+          </svg>
+          {ctx.current?.taskId === task.id
+            ? ctx.current.status === 'running'
+              ? `집중 중 · ${ctx.chip}`
+              : `잠시 멈춤 · ${ctx.chip}`
+            : '집중 시작'}
+        </button>
+      )}
       <TimerExtras
         data={data}
         task={task}

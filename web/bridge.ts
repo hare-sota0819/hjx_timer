@@ -53,7 +53,7 @@ function listeners<T>() {
   };
 }
 
-export function createBridge({ demo = false } = {}): { api: API; storage: Promise<Storage> } {
+export function createBridge({ seed = '' } = {}): { api: API; storage: Promise<Storage> } {
   const worker = new Worker(new URL('./core/worker.ts', import.meta.url), { type: 'module' });
   const post = (request: Request) => worker.postMessage(request);
   const waiting = new Map<
@@ -143,7 +143,7 @@ export function createBridge({ demo = false } = {}): { api: API; storage: Promis
     },
   };
 
-  post({ type: 'start', demo });
+  post({ type: 'start', seed });
   // A phone freezes a page it is not showing: catch up the moment it is back, and save on the way out.
   const seen = () => post({ type: document.visibilityState === 'visible' ? 'visible' : 'hidden' });
   document.addEventListener('visibilitychange', seen);

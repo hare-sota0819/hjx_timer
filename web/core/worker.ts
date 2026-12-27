@@ -134,7 +134,7 @@ function tick() {
   // clock, not the heartbeat, says how long it ran.
   saving?.within(30000);
 }
-async function start(demo: boolean) {
+async function start(wanted: string) {
   await lock();
   // Its other OPFS file systems need headers a plain static host does not send.
   Object.assign(globalThis, {
@@ -151,7 +151,8 @@ async function start(demo: boolean) {
       if (!warned) notice('기록을 저장하지 못했어요. 브라우저의 저장 공간을 확인해 주세요.');
       warned = true;
     });
-  const seed = demo ? (await import('./demo-seed.cjs')).seedDemo : undefined;
+  // A made-up workspace to look at (?seed=demo); it only ever fills a database nobody has used.
+  const seed = wanted ? (await import('./demo-seed.cjs')).SEEDS[wanted] : undefined;
   host = createHost({
     dbPath: DB_PATH,
     keepRunning: true,
@@ -173,7 +174,7 @@ async function start(demo: boolean) {
 let ready: Promise<void>;
 addEventListener('message', async ({ data }: MessageEvent<Request>) => {
   if (data.type === 'start') {
-    ready = start(data.demo);
+    ready = start(data.seed);
     ready.catch((error: Error) => {
       if (!(error instanceof Locked)) console.error(error);
       send({

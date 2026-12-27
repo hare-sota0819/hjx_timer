@@ -1412,6 +1412,9 @@
   line-height: 16px;
   color: var(--bar-2);
 }
+.bar-open small em {
+  font-style: normal;
+}
 .bar-none {
   word-break: keep-all;
   font-size: 13px;

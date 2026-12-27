@@ -46,7 +46,7 @@ const tab = (p, name) =>
     .getByRole('button', { name, exact: true })
     .click();
 const pick = async (p, name = 'RLC 회로 과제') => {
-  await p.locator('.day-item', { hasText: name }).last().locator('.day-open').click();
+  await p.locator('.pd-row', { hasText: name }).last().locator('.pd-text').click();
 };
 const add = async (p, item) => {
   await p.getByRole('button', { name: '추가', exact: true }).click();
@@ -56,11 +56,22 @@ const more = async (p, item) => {
   await tab(p, '더보기');
   if (item) await p.locator('.sidebar').getByRole('button', { name: item }).first().click();
 };
+/** Another day, by the date field under the title. */
+const turn = async (p, days) => {
+  const key = await p.evaluate((n) => {
+    const d = new Date();
+    d.setDate(d.getDate() + n);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }, days);
+  await p.locator('.day-date input').fill(key);
+  await p.locator('.day-date input').blur();
+};
+const grab = (p) => p.locator('.sheet-grab').click();
+/** Starts the demo's task from its sheet; the timer's sheet is open afterwards. */
 const start = async (p) => {
   await pick(p);
-  await tab(p, '오늘');
-  await p.locator('.bar-play').click();
-  await p.waitForTimeout(1200);
+  await p.locator('.task-focus').click();
+  await p.waitForTimeout(1300);
 };
 /** name -> { seed: 'demo' | 'first', go(page) } */
 const S = {
@@ -70,20 +81,61 @@ const S = {
       await p.locator('.day-main').evaluate((e) => (e.scrollTop = 420));
     },
   },
-  'today-running': { go: start },
-  'timer-open': {
+  'today-running': {
     go: async (p) => {
       await start(p);
-      await p.locator('.bar-open').click();
+      await grab(p);
+    },
+  },
+  'today-paused': {
+    go: async (p) => {
+      await start(p);
+      await p.locator('.bar-play').click();
+      await grab(p);
+    },
+  },
+  'today-top': {
+    go: async (p) => {
+      await p.locator('.day-main').evaluate((e) => (e.scrollTop = 0));
+    },
+  },
+  'today-end': {
+    go: async (p) => {
+      await p.locator('.day-main').evaluate((e) => (e.scrollTop = e.scrollHeight));
+    },
+  },
+  busy: { seed: 'busy', go: async () => {} },
+  'busy-top': {
+    seed: 'busy',
+    go: async (p) => {
+      await p.locator('.day-main').evaluate((e) => (e.scrollTop = 0));
+    },
+  },
+  'busy-end': {
+    seed: 'busy',
+    go: async (p) => {
+      await p.locator('.day-main').evaluate((e) => (e.scrollTop = e.scrollHeight));
+    },
+  },
+  empty: { seed: 'empty', go: async () => {} },
+  tomorrow: { go: (p) => turn(p, 1) },
+  yesterday: { go: (p) => turn(p, -1) },
+  'timer-open': { go: start },
+  'timer-paused': {
+    go: async (p) => {
+      await start(p);
+      await p.locator('.bar-play').click();
     },
   },
   'timer-ready': {
     go: async (p) => {
       await pick(p);
-      await tab(p, '오늘');
+      await grab(p);
+      await p.waitForTimeout(400);
       await p.locator('.bar-open').click();
     },
   },
+  picker: { go: (p) => p.locator('.bar-open').click() },
   tasks: { go: (p) => tab(p, '업무') },
   task: { go: (p) => pick(p) },
   calendar: { go: (p) => tab(p, '달력') },
@@ -99,10 +151,30 @@ const S = {
   'record-new': { go: (p) => add(p, '집중 기록 추가') },
   'task-menu': {
     go: async (p) => {
-      await p.locator('.day-item', { hasText: 'RLC 회로 과제' }).last().click({ button: 'right' });
+      await p
+        .locator('.pd-row', { hasText: 'RLC 회로 과제' })
+        .last()
+        .locator('.pd-text')
+        .click({ button: 'right' });
     },
   },
   welcome: { seed: 'first', go: async () => {} },
+  'welcome-2': {
+    seed: 'first',
+    go: async (p) => {
+      await p.locator('.username-input input').fill('소타');
+      await p.locator('.welcome-footer .primary').click();
+    },
+  },
+  'welcome-3': {
+    seed: 'first',
+    go: async (p) => {
+      await p.locator('.username-input input').fill('소타');
+      await p.locator('.welcome-footer .primary').click();
+      await p.waitForTimeout(300);
+      await p.locator('.welcome-footer :is(.primary, .muted-button)').last().click();
+    },
+  },
 };
 
 async function shoot(name, theme) {
@@ -131,7 +203,7 @@ async function shoot(name, theme) {
     );
     await page.emulateMedia({ colorScheme: theme });
     const url = `http://127.0.0.1:${server.address().port}/`;
-    await page.goto(s.seed === 'first' ? url : `${url}?seed=demo`);
+    await page.goto(s.seed === 'first' ? url : `${url}?seed=${s.seed || 'demo'}`);
     await page.waitForFunction(() => document.documentElement.dataset.storage);
     if (s.seed !== 'first')
       await page.getByText('RLC 회로 과제').first().waitFor({ state: 'attached' });

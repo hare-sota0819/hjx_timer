@@ -2,6 +2,7 @@ import MiniTimer from './MiniTimer';
 import DayView from './DayView';
 import TimerBar from './TimerBar';
 import PhoneNav, { type PhoneTab } from './PhoneNav';
+import PhoneSheet from './PhoneSheet';
 import { isWeb, usePhone } from './phone';
 import { TaskPanel, Unscheduled } from './DaySide';
 import SessionForm from './SessionForm';
@@ -112,6 +113,8 @@ export default function App() {
     [selectedId, setSelectedId] = useState<string | null>(null),
     [openFolders, setOpenFolders] = useState<Set<string>>(new Set()),
     [showTimer, setShowTimer] = useState(true),
+    // A phone's timer, opened from its bar into a sheet.
+    [timerSheet, setTimerSheet] = useState(false),
     // In a one-column window: the task list in the workspace's place, with no task chosen.
     [showList, setShowList] = useState(false),
     [mode, setMode] = useState<'pomo' | 'free'>('pomo'),
@@ -799,7 +802,8 @@ export default function App() {
       { label: '사용자 명 수정', onSelect: () => ctx.open({ type: 'profile' }) },
     ],
   };
-  const sideShown = showList || !!(showTimer && selected);
+  // On a phone the selected task comes up as a sheet, and the lists are a screen of their own.
+  const sideShown = phone ? showList : showList || !!(showTimer && selected);
   const phoneTab: PhoneTab | null = sideShown
     ? 'tasks'
     : view === 'timeline'
@@ -867,6 +871,7 @@ export default function App() {
           <nav className="main-nav">
             <button
               className={view === 'timeline' ? 'active' : ''}
+              data-nav="timeline"
               onClick={() => {
                 setView('timeline');
                 setDay(recordDay(Date.now()));
@@ -876,6 +881,7 @@ export default function App() {
             </button>
             <button
               className={view === 'calendar' ? 'active' : ''}
+              data-nav="calendar"
               onClick={() => setView('calendar')}
             >
               달력
@@ -883,7 +889,11 @@ export default function App() {
             <button className={view === 'tasks' ? 'active' : ''} onClick={() => setView('tasks')}>
               모든 업무<span>{pendingTasks.length}</span>
             </button>
-            <button className={view === 'stats' ? 'active' : ''} onClick={() => setView('stats')}>
+            <button
+              className={view === 'stats' ? 'active' : ''}
+              data-nav="stats"
+              onClick={() => setView('stats')}
+            >
               통계
             </button>
             <button
@@ -1140,7 +1150,8 @@ export default function App() {
           )}
         </main>
         <aside className="insights">
-          {selected && showTimer ? (
+          {phone && <h1 className="phone-title">업무</h1>}
+          {phone ? null : selected && showTimer ? (
             <TaskPanel
               ctx={ctx}
               task={selected}
@@ -1168,6 +1179,7 @@ export default function App() {
               sessions={sessionsToday.filter((s) => recordDay(s.startedAt) === day).length}
               onOpen={(t) => void selectTask(t)}
               run={run}
+              menu={phone ? ctx.menu : undefined}
             />
           )}
           <Unscheduled ctx={ctx} tasks={pendingTasks.filter(matching)} newTask={newTask} />
@@ -1220,7 +1232,7 @@ export default function App() {
           tab={phoneTab}
           onTab={(tab) => {
             if (tab === 'today' && phoneTab === 'today') setDay(recordDay(Date.now()));
-            setShowTimer(tab === 'tasks');
+            setShowTimer(false);
             setShowList(tab === 'tasks');
             if (tab !== 'tasks') setView(tab === 'today' ? 'timeline' : tab);
           }}
@@ -1278,7 +1290,33 @@ export default function App() {
           setSelectedId(task.id);
           setShowTimer(true);
         }}
+        sheet={timerSheet}
+        setSheet={setTimerSheet}
       />
+      {phone && selected && showTimer && (
+        <PhoneSheet
+          label={selected.title}
+          className="task-sheet"
+          onClose={() => setShowTimer(false)}
+        >
+          <TaskPanel
+            ctx={ctx}
+            task={selected}
+            onNext={() => void startNext()}
+            onFold={() => setShowTimer(false)}
+            onTag={(tag) => {
+              setSearch(tag);
+              setShowTimer(false);
+            }}
+            onFocus={() => {
+              // Its own session is opened; anything else is started with the bar's settings.
+              if (current?.taskId !== selected.id) void toggleTimer();
+              setShowTimer(false);
+              setTimerSheet(true);
+            }}
+          />
+        </PhoneSheet>
+      )}
       {error && (
         <div className="error-banner" role="alert">
           <span>{error}</span>

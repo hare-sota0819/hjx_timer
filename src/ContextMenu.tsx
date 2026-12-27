@@ -89,6 +89,10 @@ export default function ContextMenu({ menu, close }: { menu: MenuState; close: (
       onContextMenu={(event) => event.preventDefault()}
       {...{ [OVERLAY]: '' }}
     >
+      {/* A phone's menu comes up as a sheet, away from what it is for: it says what that is. */}
+      <p className="menu-title" aria-hidden="true">
+        {menu.label}
+      </p>
       {menu.items.map((item, index) =>
         item === null ? (
           <hr key={index} />
