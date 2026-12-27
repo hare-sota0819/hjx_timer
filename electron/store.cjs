@@ -1,6 +1,7 @@
 const { DatabaseSync } = require('node:sqlite');
 const { randomUUID } = require('node:crypto');
 const { pickPreferences } = require('./prefs.cjs');
+const { renewed } = require('./colours.cjs');
 const MARKS = ['square', 'circle', 'triangle', 'diamond', 'squareOutline', 'circleOutline'];
 // The make-up of the database file, as its user_version says. A file from a later make-up is not
 // one this version can be trusted to read.
@@ -112,6 +113,19 @@ class Store {
           '예시 업무 · 실제 미리알림과는 아직 연결되지 않았어요.',
         );
       this.setSetting('sampleNotesCleared:v1', true);
+    }
+    // 0.21.0 gave projects six new colours. One saved in an old one moves to the one in its
+    // place; what it was is written down beside the mark, so that the move can be undone.
+    if (!this.getSetting('projectColours:v2')) {
+      const before = {},
+        set = this.db.prepare('UPDATE projects SET color=? WHERE id=?');
+      for (const row of this.db.prepare("SELECT id,color FROM projects WHERE color<>''").all()) {
+        const next = renewed(row.color);
+        if (next === row.color) continue;
+        before[row.id] = row.color;
+        set.run(next, row.id);
+      }
+      this.setSetting('projectColours:v2', { at: Date.now(), before });
     }
     if (!this.getSetting('preferences'))
       this.setSetting('preferences', {

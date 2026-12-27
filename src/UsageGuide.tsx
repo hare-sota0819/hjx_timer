@@ -97,7 +97,7 @@ const desktopPages = [
 // A browser is told its own way around: a phone's when the window is a phone's width.
 export const guidePages = isWeb ? webGuide(matchMedia('(max-width: 719px)').matches) : desktopPages;
 
-const example = { '--pc': '#4a7fd4' } as CSSProperties;
+const example = { '--pc': '#4f83cc' } as CSSProperties;
 
 /** The part of the app a page is about, drawn small. The last page has none: it is not on screen. */
 function Preview({ index }: { index: number }) {

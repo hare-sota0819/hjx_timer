@@ -36,9 +36,14 @@ const OWN_PREFERENCES = [
 // Settings that stay with a space. Anything else in the settings table (where the windows were
 // left, saved make-ups, whether the first-run guide was finished…) belongs to the app.
 const ownSetting = (key) =>
-  ['preferences', 'activeTimer', 'reminderProjectId', 'space', 'sampleNotesCleared:v1'].includes(
-    key,
-  ) || key.startsWith('due:');
+  [
+    'preferences',
+    'activeTimer',
+    'reminderProjectId',
+    'space',
+    'sampleNotesCleared:v1',
+    'projectColours:v2',
+  ].includes(key) || key.startsWith('due:');
 const NOTHING = {
   projects: 0,
   tasks: 0,
