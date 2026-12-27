@@ -173,8 +173,8 @@
   gap: 4px 6px;
 }
 .task-sheet .task-panel .stepper button:not(.amount-total) {
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
   margin: 0;
   border-radius: 50%;
   background: var(--sel);
@@ -242,8 +242,8 @@
   border-radius: 10px;
 }
 .task-sheet .task-panel :is(.step-tick, .steps-editor .box.ghost) {
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   margin: 0;
 }
 .task-sheet .steps-editor .box {
@@ -276,9 +276,9 @@
   font-size: 13px;
 }
 .task-sheet .step-remove {
-  width: 36px;
-  height: 36px;
-  margin: 0;
+  width: 40px;
+  height: 40px;
+  margin: 0 -4px 0 0;
   opacity: 1;
 }
 /* What is known about it. */
@@ -514,10 +514,10 @@
   color: var(--bar-text);
 }
 .phone .timer-bar.open .bar-mode input {
-  width: 56px;
-  height: 36px;
+  width: 60px;
+  height: 40px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 10px;
   background: color-mix(in oklab, var(--bar-text) 14%, var(--bar));
   font-size: 17px;
   font-weight: 600;

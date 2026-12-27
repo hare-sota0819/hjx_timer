@@ -211,6 +211,35 @@ async function shoot(name, theme) {
     await s.go(page);
     await page.waitForTimeout(500);
     await page.screenshot({ path: path.join(out, `${name}-${theme}.png`) });
+    if (process.env.AUDIT) {
+      // What a finger would have trouble hitting: anything pressable under 40px either way.
+      const small = await page.evaluate(() => {
+        const seen = new Map();
+        for (const el of document.querySelectorAll('button, input, select, textarea, a[href]')) {
+          const box = el.getBoundingClientRect(),
+            style = getComputedStyle(el);
+          if (!box.width || !box.height || style.visibility === 'hidden' || el.disabled) continue;
+          if (box.bottom < 0 || box.top > innerHeight || box.right < 0 || box.left > innerWidth)
+            continue;
+          // Covered by a sheet or a scrim: not reachable now.
+          const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+          if (top && top !== el && !el.contains(top) && !top.contains(el)) continue;
+          // A larger area drawn around it counts.
+          const after = getComputedStyle(el, '::after');
+          const grown =
+            after.content !== 'none' && after.position === 'absolute' && parseFloat(after.top) < 0;
+          if (grown || (box.width >= 40 && box.height >= 40)) continue;
+          const key = `${el.tagName.toLowerCase()}.${String(el.className).trim().split(/\s+/).join('.')}`;
+          if (!seen.has(key))
+            seen.set(
+              key,
+              `${Math.round(box.width)}x${Math.round(box.height)} ${(el.getAttribute('aria-label') || el.textContent || el.placeholder || '').trim().slice(0, 18)}`,
+            );
+        }
+        return [...seen].map(([key, value]) => `${key} ${value}`);
+      });
+      for (const line of small) console.log(`  small ${name}: ${line}`);
+    }
     console.log('ok', `${name}-${theme}`);
     return true;
   } catch (error) {

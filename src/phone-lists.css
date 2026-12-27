@@ -589,3 +589,197 @@
     font-size: 16px;
   }
 }
+
+/* ---- Small things made easy to hit: the drawn size stays, the area a thumb can press grows ---- */
+.phone
+  :is(
+    .day-move button,
+    .queue-heading .text-button,
+    .task-panel-top .switch,
+    .side-row button,
+    .task-panel .chip,
+    .goal-button,
+    .space-button,
+    .page-heading button,
+    .task-card .text-button,
+    .board-head .text-button,
+    .settings-nav button,
+    .stats-view .segmented > button,
+    .task-sheet .segmented > button,
+    .task-filters select
+  ) {
+  position: relative;
+}
+.phone
+  :is(
+    .day-move button,
+    .queue-heading .text-button,
+    .task-panel-top .switch,
+    .side-row button,
+    .task-panel .chip,
+    .goal-button,
+    .space-button,
+    .page-heading button,
+    .task-card .text-button,
+    .board-head .text-button,
+    .settings-nav button,
+    .stats-view .segmented > button,
+    .task-sheet .segmented > button
+  )::after {
+  content: '';
+  position: absolute;
+  inset: -7px -3px;
+}
+.phone .day-date input {
+  inset: -5px 0;
+  height: auto;
+}
+.phone .space-button {
+  min-height: 32px;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.phone .space-button svg {
+  width: 16px;
+  height: 16px;
+}
+.phone .stats-view .page-side .segmented > button {
+  height: 34px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+.phone .usage-guide .guide-next {
+  height: 48px;
+  padding: 0 20px;
+  border-radius: 12px;
+  font-size: 15px;
+}
+/* A day of the month is pressed anywhere in its square. */
+.phone .month-day {
+  position: relative;
+}
+.phone .month-date::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+/* ---- Settings ---- */
+.phone .settings-nav {
+  top: 72px;
+  padding: 2px 16px 10px;
+}
+.phone .settings-nav > div {
+  gap: 6px;
+}
+.phone .settings-nav button {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 17px;
+  font-size: 14px;
+  line-height: 34px;
+}
+.phone .settings-nav :is([aria-current], [aria-current]:hover) {
+  background: var(--text);
+  color: var(--main);
+}
+.phone .settings-content {
+  padding: 4px 20px 0;
+}
+.phone .settings-title h3,
+.phone .settings-title {
+  font-size: 18px;
+  line-height: 26px;
+  letter-spacing: -0.02em;
+}
+.phone .modal .setting-row {
+  gap: 16px;
+  min-height: 56px;
+  font-size: 15px;
+  line-height: 22px;
+}
+.phone .modal .setting-row small {
+  font-size: 13px;
+  line-height: 18px;
+}
+.phone .modal .setting-row > :is(select, input:not([type='checkbox'], [type='range'])) {
+  height: 40px;
+  max-width: 200px;
+  border-radius: 10px;
+  font-size: 15px;
+}
+.phone .modal .setting-row .segmented {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 10px;
+}
+.phone .modal .setting-row .segmented > button {
+  flex: 0 0 auto;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 7px;
+  font-size: 14px;
+}
+.phone .modal .study-number {
+  width: 92px;
+  height: 40px;
+  padding-right: 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--sel);
+}
+.phone .modal .setting-row .study-number input {
+  height: 100%;
+  padding: 0 4px 0 8px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 16px;
+  font-weight: 600;
+}
+.phone .modal .study-number em {
+  font-size: 14px;
+}
+.phone .study-toggle input[type='checkbox'] {
+  width: 48px;
+  height: 28px;
+  padding: 0 3px;
+  border-radius: 14px;
+}
+.phone .study-toggle input[type='checkbox']::before {
+  width: 22px;
+  height: 22px;
+}
+.phone .study-toggle input[type='checkbox']:checked::before {
+  transform: translateX(20px);
+}
+.phone .study-presets button {
+  grid-template-columns: 22px 1fr;
+  min-height: 60px;
+}
+.phone .study-presets button::before {
+  width: 22px;
+  height: 22px;
+  border-width: 1.5px;
+}
+.phone .study-presets [aria-pressed='true']::before {
+  border-width: 7px;
+}
+.phone .study-presets strong {
+  font-size: 16px;
+  line-height: 22px;
+}
+.phone .study-presets span {
+  font-size: 13px;
+  line-height: 18px;
+}
+.phone .modal .setting-row .segmented > button {
+  position: relative;
+}
+.phone .modal .setting-row .segmented > button::after {
+  content: '';
+  position: absolute;
+  inset: -8px -2px;
+}
