@@ -135,6 +135,42 @@ function GoalDays({ goal }: { goal: string }) {
   );
 }
 
+/**
+ * A wide window's other half: the day the answers lead to, drawn as a window of the app, with
+ * the name and the goal on it as they are typed.
+ */
+function WelcomeSide({
+  name,
+  goal,
+  date,
+  end,
+}: {
+  name: string;
+  goal: string;
+  date: string;
+  end: string;
+}) {
+  const now = new Date();
+  return (
+    <aside className="welcome-side" aria-hidden="true">
+      <div className="welcome-window">
+        <p className="ww-head num">
+          <strong>
+            {now.getMonth() + 1}월 {now.getDate()}일
+          </strong>
+          <span>{'일월화수목금토'[now.getDay()]}요일</span>
+        </p>
+        <p className="ww-who num">
+          {name.trim() && <span>@{name.trim()}</span>}
+          {goal.trim() && <span>{goal.trim()}</span>}
+          {goal.trim() && date && <b>{goalCountdown(date, dayKey(now), end)}</b>}
+        </p>
+        <WelcomeDay />
+      </div>
+    </aside>
+  );
+}
+
 export default function Onboarding({
   data,
   onFinish,
@@ -521,6 +557,7 @@ export default function Onboarding({
           </div>
         </footer>
       </form>
+      {!phone && <WelcomeSide name={username} goal={goalName} date={goalDate} end={goalEnd} />}
     </div>
   );
 }
