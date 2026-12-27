@@ -120,9 +120,8 @@ function Preview({ index }: { index: number }) {
             <path d="M3 0.5v15l12-7.5z" />
           </svg>
         </i>
-        <strong className="num">30:00</strong>
         <div>
-          <u />
+          <strong className="num">30:00</strong>
           <span>뽀모도로 · 시작</span>
         </div>
       </div>

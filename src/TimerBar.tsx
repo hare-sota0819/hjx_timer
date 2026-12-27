@@ -73,6 +73,15 @@ export default function TimerBar({
       : settings.breakMode === 'ratio'
         ? ' 뒤 쉬기'
         : '';
+  // Past an hour the numerals are two more, and the phone's large ones are set smaller for it.
+  const long = digits.length > 5 && !hidden ? ' long' : '';
+  // How far a countdown has come, and what it counts toward.
+  const done = `${countdown ? (1 - step.fraction) * 100 : 0}%`,
+    goal = rest
+      ? `${Math.round(rest.seconds / 60)}분 휴식`
+      : countdown
+        ? `${Math.round(target / 60)}분 집중${breakAfter}`
+        : '경과 시간';
   /** What is going on, and after it the detail a one-line bar can do without. */
   const status = (): [string, string?] => {
     if (rest)
@@ -166,8 +175,7 @@ export default function TimerBar({
             </button>
           )}
         </div>
-        {/* A countdown whose numerals show is marked along them; a hidden clock keeps the line. */}
-        <div className={`bar-clock${countdown && !rest && !hidden ? ' marked' : ''}`}>
+        <div className="bar-clock">
           <button
             className={`bar-play${running ? ' on' : ''}`}
             aria-label={running ? '일시정지' : '시작'}
@@ -179,27 +187,12 @@ export default function TimerBar({
               {running ? <path d="M2 1h4v14H2zM10 1h4v14h-4z" /> : <path d="M3 0.5v15l12-7.5z" />}
             </svg>
           </button>
-          <strong className="timer-digits num">
-            {/* How far a countdown has come, for the mark that runs under the numerals. */}
-            <span
-              style={
-                {
-                  // Under two hundredths the mark would be a hairline, so it waits.
-                  '--done':
-                    current && step.fraction < 0.98 ? `${(1 - step.fraction) * 100}%` : '0%',
-                } as React.CSSProperties
-              }
-            >
-              {digits}
-            </span>
-          </strong>
+          {/* The time, on a block that is marked as far as the session has come: lit while it
+              runs, dim while it waits, grey for a break. Without a goal there is no share to
+              show, so the whole block is lit for as long as the session runs. */}
           <div
-            className={`bar-line pc${countdown ? '' : ' open'}`}
-            style={
-              {
-                '--pc': rest ? 'var(--bar-2)' : ctx.project(task)?.color || 'var(--bar-2)',
-              } as React.CSSProperties
-            }
+            className={`bar-time${rest ? ' rest' : running ? ' on' : current ? ' held' : ''}${countdown ? '' : ' free'}`}
+            style={{ '--done': done } as React.CSSProperties}
           >
             {countdown && (
               <div
@@ -211,19 +204,20 @@ export default function TimerBar({
                 aria-valuenow={(rest ? rest.seconds : target) - step.remaining}
                 data-remaining-seconds={step.remaining}
               >
-                <b style={{ width: `${(1 - step.fraction) * 100}%` }} />
+                <b style={{ width: done }} />
               </div>
             )}
-            <p className="num">
-              {countdown && <span>0</span>}
-              <span>
-                {rest
-                  ? `${Math.round(rest.seconds / 60)}분 휴식`
-                  : countdown
-                    ? `${Math.round(target / 60)}분 집중${breakAfter}`
-                    : '경과 시간'}
-              </span>
-            </p>
+            <div className="bar-face">
+              <strong className={`timer-digits num${long}`}>{digits}</strong>
+              <small className="num">{goal}</small>
+            </div>
+            {/* The same again in ink, seen only where the mark has reached. */}
+            {running && countdown && (
+              <div className="bar-face bar-ink" aria-hidden="true">
+                <strong className={`num${long}`}>{digits}</strong>
+                <small className="num">{goal}</small>
+              </div>
+            )}
           </div>
         </div>
         {open && task && current && (

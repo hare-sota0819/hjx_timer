@@ -8,6 +8,11 @@
   --point-rail: color-mix(in oklab, var(--text) 15%, var(--main));
   /* The unmarked part of the app's sign. */
   --point-body: var(--text);
+  /* On the timer's dark bar: what the time's block is made of, the mark with its light off,
+     and the grey a break is marked in. */
+  --bar-rail: color-mix(in oklab, var(--bar-text) 11%, var(--bar));
+  --point-dim: color-mix(in oklab, var(--point) 34%, var(--bar));
+  --bar-rest: color-mix(in oklab, var(--bar-text) 30%, var(--bar));
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -270,54 +275,15 @@ html[data-platform='web'] .welcome-step .welcome-bar {
   color: var(--point-ink);
 }
 
-/* ---- The timer: the time itself is marked as far as the session has come, and the numerals
-   are ink where the mark has reached them. Not in the phone's one-line bar, which is too small
-   for it. ---- */
-.bar-clock.marked .timer-digits {
-  isolation: isolate;
-}
-.bar-clock.marked .timer-digits > span {
-  position: relative;
-  display: inline-block;
-  padding: 0 0.06em;
-  background: linear-gradient(
-    90deg,
-    var(--point-ink) var(--done, 0%),
-    var(--bar-text) var(--done, 0%)
-  );
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-.bar-clock.marked .timer-digits > span::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  left: 0;
-  top: 15%;
-  bottom: 11%;
-  width: var(--done, 0%);
-  border-radius: 4px;
-  background: var(--point);
-}
-.phone .timer-bar:not(.open) .bar-clock.marked .timer-digits > span {
-  padding: 0;
-  background: none;
-  -webkit-text-fill-color: currentColor;
-}
-.phone .timer-bar:not(.open) .bar-clock.marked .timer-digits > span::before {
-  display: none;
-}
-/* The mark on the numerals says how far; the line under them would say it twice. */
-.phone .timer-bar.open .bar-clock.marked .timer-progress,
-.phone .timer-bar.open .bar-clock.marked .bar-line p span:first-child {
-  display: none;
-}
-.phone .timer-bar.open .bar-clock.marked .bar-line {
-  margin-top: 6px;
-}
-.phone .timer-bar.open .bar-clock.marked .bar-line p {
-  justify-content: center;
+/* ---- The timer: one mark at a time. Before it starts and while it waits, the button to press
+   is the mark; while it runs, the mark is the time itself, and the button steps back. ---- */
+.timer-bar .bar-play.on,
+.timer-bar .bar-play.on:hover:not(:disabled),
+.phone .timer-bar.open :is(.bar-play.on, .bar-play.on:hover:not(:disabled)),
+.mini-play button.on,
+.mini-play button.on:hover:not(:disabled) {
+  background: var(--bar-rail);
+  color: var(--bar-text);
 }
 /* Nothing chosen yet: the way to choose ends in the same button the running bar does. */
 .phone .timer-bar:not(.open) .bar-none {

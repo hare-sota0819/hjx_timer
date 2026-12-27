@@ -157,6 +157,22 @@ export default function MiniTimer({ data, now, error, command, clearError }: Pro
     timer?.mode === 'pomo'
       ? countdownStep(timer.targetSeconds - measured, timer.targetSeconds).fraction
       : 0;
+  // How far the pomodoro or the break has come, for the mark along the time.
+  const done = `${
+    rest
+      ? (1 - restSeconds / Math.max(1, rest.seconds)) * 100
+      : timer?.mode === 'pomo'
+        ? (1 - remainingFraction) * 100
+        : 0
+  }%`;
+  const tone = rest ? ' rest' : running ? ' on' : timer ? ' held' : '';
+  const digits = rest
+    ? clock(restSeconds)
+    : !timer
+      ? '00:00'
+      : display === 'hidden'
+        ? '· · ·'
+        : clock(seconds);
   const timingLabel = !timer
     ? '준비'
     : timer.status === 'paused'
@@ -180,7 +196,7 @@ export default function MiniTimer({ data, now, error, command, clearError }: Pro
         <div className="mini-play">
           {timer?.mode === 'pomo' && (
             <svg
-              className="mini-pomo-circle"
+              className={`mini-pomo-circle${running ? '' : ' held'}`}
               viewBox="0 0 28 28"
               role="img"
               aria-label={`남은 시간 ${Math.round(remainingFraction * 100)}%`}
@@ -191,11 +207,12 @@ export default function MiniTimer({ data, now, error, command, clearError }: Pro
                 cy="14"
                 r="13"
                 pathLength={1}
-                strokeDasharray={`${remainingFraction} 1`}
+                strokeDasharray={`${1 - remainingFraction} 1`}
               />
             </svg>
           )}
           <button
+            className={running ? 'on' : undefined}
             aria-label={running ? '일시정지' : '계속하기'}
             title={running ? '일시정지' : '계속하기'}
             disabled={!timer}
@@ -235,15 +252,19 @@ export default function MiniTimer({ data, now, error, command, clearError }: Pro
             command('widget:tasks');
           }}
         >
-          <strong className="mini-session-time">
-            {rest
-              ? clock(restSeconds)
-              : !timer
-                ? '00:00'
-                : display === 'hidden'
-                  ? '· · ·'
-                  : clock(seconds)}
-          </strong>
+          {/* The time, on a block marked as far as it has come, as in the main window's bar. */}
+          <span
+            className={`mini-time${tone}${rest || timer?.mode === 'pomo' ? '' : ' free'}`}
+            style={{ '--done': done } as CSSProperties}
+          >
+            {(rest || timer?.mode === 'pomo') && <b style={{ width: done }} />}
+            <strong className="mini-session-time">{digits}</strong>
+            {running && timer?.mode === 'pomo' && (
+              <strong className="mini-ink" aria-hidden="true">
+                {digits}
+              </strong>
+            )}
+          </span>
           <span className="mini-task-line">
             <span className="mini-task-name">
               {rest ? (rest.long ? '긴 휴식' : '휴식') : task?.title || '업무 선택'}

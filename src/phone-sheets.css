@@ -487,29 +487,49 @@
   line-height: 22px;
   white-space: normal;
 }
-.phone .timer-bar.open .timer-digits {
+/* The time's block is what the opened timer is about: the whole width, a third of the height,
+   and the numerals as large as it holds. */
+.phone .timer-bar.open .bar-time {
   grid-row: 4;
-  text-align: center;
+  width: auto;
+  height: clamp(168px, 36vh, 320px);
+  border-radius: 32px;
+}
+.phone .timer-bar.open .bar-face {
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 8px 0;
+}
+.phone .timer-bar.open .bar-face strong {
   font-size: 104px;
   line-height: 112px;
-  font-weight: 600;
   letter-spacing: -0.04em;
 }
-.phone .timer-bar.open .bar-line {
-  grid-row: 5;
+/* Past an hour there are two more numerals to fit. */
+.phone .timer-bar.open .bar-face strong.long {
+  font-size: 72px;
+}
+.phone .timer-bar.open .bar-face small {
   display: block;
-  width: auto;
-  margin-top: 20px;
-}
-.phone .timer-bar.open .timer-progress,
-.phone .timer-bar.open .timer-progress b {
-  height: 10px;
-  border-radius: 5px;
-}
-.phone .timer-bar.open .bar-line p {
-  margin-top: 10px;
   font-size: 14px;
   line-height: 20px;
+}
+/* What the app says gets the screen's width to say it on one line. While the timer is opened
+   it goes to the very top, clear of the task and of the controls. */
+.phone .toast {
+  right: 16px;
+  left: 16px;
+  width: fit-content;
+  max-width: none;
+  margin: 0 auto;
+  transform: none;
+}
+.phone:has(.timer-bar.open) .toast {
+  top: calc(var(--safe-t) + 4px);
+  bottom: auto;
+  background: var(--bar-text);
+  color: var(--bar);
 }
 /* What else is known while it runs. */
 .bar-facts {

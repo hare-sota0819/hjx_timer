@@ -108,7 +108,9 @@ test('create project/task, time a session, sync widget, persist after restart', 
   await page.getByLabel('집중 시간 (분)').fill('1');
   await page.getByRole('button', { name: '시작', exact: true }).click();
   await expect(page.locator('.timer-digits')).toHaveText(/00:|01:/);
-  await expect(widget.locator('.mini-pomo-circle')).toBeVisible();
+  // Opened, the pomodoro is marked along the time; its ring is kept for the folded mark.
+  await expect(widget.locator('.mini-time b')).toBeVisible();
+  await expect(widget.locator('.mini-pomo-circle')).toHaveCount(1);
   await widget.screenshot({ path: 'test-results/focusdesk-widget-pomodoro.png' });
   await page.getByRole('button', { name: '세션 종료', exact: true }).click();
   expect(errors).toEqual([]);

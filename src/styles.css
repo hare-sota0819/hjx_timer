@@ -818,7 +818,8 @@ body:has(.mini-timer-window) {
   width: 28px;
   height: 28px;
 }
-/* What is left of the pomodoro, as a ring around the button. */
+/* How far the pomodoro has come, as a ring around the folded bar's mark. Opened, the time's
+   own block says it. */
 .mini-pomo-circle {
   position: absolute;
   inset: 0;
@@ -826,9 +827,18 @@ body:has(.mini-timer-window) {
   stroke: var(--bar-line);
   stroke-width: 2;
   transform: rotate(-90deg);
+  opacity: 0;
+  transition: opacity 0.06s;
+}
+.folded .mini-pomo-circle {
+  opacity: 1;
+  transition: opacity 0.12s 0.06s;
 }
 .mini-pomo-circle circle + circle {
-  stroke: var(--c);
+  stroke: var(--point);
+}
+.mini-pomo-circle.held circle + circle {
+  stroke: var(--point-dim);
 }
 .mini-play button,
 .mini-play button:hover:not(:disabled) {
@@ -869,14 +879,49 @@ body:has(.mini-timer-window) {
 .mini-session:focus-visible {
   outline-offset: -2px;
 }
-.mini-session-time {
+.mini-time {
+  position: relative;
   flex: none;
-  min-width: 46px;
-  font-size: 18px;
+  display: grid;
+  place-items: center;
+  min-width: 60px;
+  height: 24px;
+  padding: 0 8px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--bar-rail);
+}
+.mini-time b {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--point);
+}
+.mini-time.held b,
+.mini-time.free.held {
+  background: var(--point-dim);
+}
+.mini-time.rest b {
+  background: var(--bar-rest);
+}
+.mini-time.free.on {
+  background: var(--point);
+  color: var(--point-ink);
+}
+.mini-time strong {
+  position: relative;
+  font-size: 16px;
   line-height: 24px;
   font-weight: 600;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
+}
+/* The same numerals in ink, cut off where the mark ends. */
+.mini-time .mini-ink {
+  position: absolute;
+  inset: 0;
+  text-align: center;
+  color: var(--point-ink);
+  clip-path: inset(0 calc(100% - var(--done)) 0 0);
 }
 .mini-task-line {
   flex: 1;

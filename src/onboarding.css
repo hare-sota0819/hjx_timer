@@ -292,18 +292,19 @@
   font-weight: 600;
   letter-spacing: -0.02em;
 }
+/* The time's block, as the bar has it before a session starts. */
 .guide-bar > div {
   flex: 1;
-}
-.guide-bar u {
-  display: block;
-  height: 4px;
-  border-radius: 2px;
-  background: linear-gradient(var(--c) 0 0) 0 / 0 no-repeat var(--bar-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 20px;
+  background: var(--bar-rail);
 }
 .guide-bar span {
-  display: block;
-  margin-top: 6px;
   font-size: 12px;
   line-height: 16px;
   color: var(--bar-2);
