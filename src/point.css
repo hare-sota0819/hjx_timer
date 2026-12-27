@@ -1,9 +1,9 @@
 /* The app's own colour: a highlighter. It marks what is now and what the app itself says; a
    project's colour marks what was done. On the app's light ground it is always an area with ink
-   on it, never a thin line, because yellow on white does not hold as a line; only on the timer's
+   on it, never a thin line, because so light a colour does not hold as a line on white; only on the timer's
    dark bar may it be one. Loaded last, so it may restate a rule. */
 :root {
-  --point: #f7ec35;
+  --point: #cbfe42;
   --point-ink: #161616;
   /* What a bar of it fills along. */
   --point-rail: color-mix(in oklab, var(--text) 15%, var(--main));
@@ -17,7 +17,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --point: #f3e93a;
+    --point: #c9fa45;
     --point-rail: color-mix(in oklab, var(--text) 18%, var(--main));
     --point-body: #5a5a58;
   }
@@ -38,7 +38,7 @@ mark.pt {
   box-decoration-break: clone;
 }
 
-/* ---- The app's sign, as its icon has it: the time's block marked past its colon ---- */
+/* ---- The app's sign, as its icon has it: the time's block with a strip marked past its colon ---- */
 .welcome-mark::before,
 .welcome-titlebar span::before {
   content: '';
@@ -48,9 +48,10 @@ mark.pt {
   margin-right: 6px;
   border-radius: 4px;
   background:
-    radial-gradient(circle at 37% 30%, var(--point-ink) 1.2px, transparent 1.8px),
-    radial-gradient(circle at 37% 70%, var(--point-ink) 1.2px, transparent 1.8px),
-    linear-gradient(90deg, var(--point) 63%, var(--point-body) 63%);
+    radial-gradient(circle at 37% 34%, var(--point-ink) 1.1px, transparent 1.7px),
+    radial-gradient(circle at 37% 66%, var(--point-ink) 1.1px, transparent 1.7px),
+    linear-gradient(var(--point), var(--point)) no-repeat 0 50% / 64% 60%,
+    var(--point-body);
   vertical-align: -2px;
 }
 /* A day with nothing in it yet: the outline a plan lands in, and now at its top. */
@@ -259,12 +260,14 @@ html[data-platform='web'] .welcome-step .welcome-bar {
 .loading h1::before {
   content: '';
   display: inline-block;
-  width: 11px;
+  width: 18px;
   height: 18px;
   margin-right: 8px;
-  border-radius: 5.5px;
+  border-radius: 5px;
   background:
-    linear-gradient(var(--point), var(--point)) top / 100% 56% no-repeat,
+    radial-gradient(circle at 37% 34%, var(--point-ink) 1.3px, transparent 2px),
+    radial-gradient(circle at 37% 66%, var(--point-ink) 1.3px, transparent 2px),
+    linear-gradient(var(--point), var(--point)) no-repeat 0 50% / 64% 60%,
     var(--point-body);
   vertical-align: -2px;
 }

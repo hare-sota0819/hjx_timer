@@ -1,5 +1,5 @@
 // Draws the app icon: the timer's own block, close up. The time is on it in the app's numerals
-// and the block is marked from the left in the app's colour, with the numerals in ink where the
+// and a strip of the app's colour marks it from the left, with the numerals in ink where the
 // mark has reached them and white where it has not, as the running timer shows them. Writes the
 // macOS iconset PNGs (which scripts/icon-win.mjs turns into the Windows .ico) and the web app's
 // icons. Uses only Node built-ins: node scripts/icon.mjs
@@ -116,33 +116,50 @@ const WHITE = [255, 255, 255],
   BLACK = [0, 0, 0],
   INK = [0x16, 0x16, 0x16];
 
+// The mark is a strip laid across the block from its left edge, as far as the time has come.
+const LIME = [0xcb, 0xfe, 0x42],
+  BAND = 272, // half its height
+  TURN = 30; // its corners
+/** How far a point is outside the mark (negative inside it). */
+const strip = (u, v) => {
+  const qx = Math.abs(u - (EDGE - 400) / 2) - ((EDGE + 400) / 2 - TURN),
+    qy = Math.abs(v - MID) - (BAND - TURN);
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - TURN;
+};
+
 /** The colour at a point, or null outside the icon. `bleed` fills the square for the web. */
 function at(x, y, bleed, scale, small) {
   if (!bleed && !round(x, y, 24, 24, 1000, 1000, 220)) return null;
   // The drawing, shrunk about the centre where a mask may crop the square.
   const u = MID + (x - MID) / scale,
     v = MID + (y - MID) / scale,
-    down = unit((v - 24) / 976);
+    down = unit((v - 24) / 976),
+    marked = strip(u, v) < 0;
   let c;
-  if (u < EDGE) {
-    // The mark: lit from the upper left, as a sheet that is not quite flat.
-    c = mix([0xff, 0xf4, 0x70], [0xf2, 0xe1, 0x1c], down);
-    c = mix(c, WHITE, 0.22 * unit(1 - Math.hypot((u - 190) / 560, (v - 120) / 520)) ** 2);
-    // Its edge catches the light.
-    if (u > EDGE - 5) c = mix(c, WHITE, 0.45 * unit(1 - Math.abs(EDGE - 2.5 - u) / 2.5));
+  if (marked) {
+    // The mark: a strip that lies on the block, lit from above.
+    const top = v - (MID - BAND),
+      bottom = MID + BAND - v;
+    c = mix(mix(LIME, WHITE, 0.3), mix(LIME, [0x93, 0xd8, 0x08], 0.38), unit(top / (2 * BAND)));
+    c = mix(c, WHITE, 0.2 * unit(1 - Math.hypot((u - 160) / 520, top / 320)) ** 2);
+    // Its upper edge catches the light, its lower edge and its end are in their own shade.
+    if (top < 7) c = mix(c, WHITE, 0.55 * (1 - top / 7));
+    if (bottom < 7) c = mix(c, BLACK, 0.16 * (1 - bottom / 7));
+    if (u > EDGE - 5) c = mix(c, WHITE, 0.3 * unit(1 - Math.abs(EDGE - 2.5 - u) / 2.5));
     if (numeral(u, v, small)) c = INK;
     // The numerals are pressed into it: a line of light under each.
-    else if (!small && numeral(u, v - 4)) c = mix(c, WHITE, 0.4);
+    else if (!small && numeral(u, v - 4)) c = mix(c, WHITE, 0.42);
   } else {
-    // The ink the mark has not reached, shaded where the mark lies over it.
-    c = mix([0x2a, 0x2a, 0x2a], [0x0f, 0x0f, 0x0f], down);
-    c = mix(c, BLACK, 0.42 * Math.exp(-(u - EDGE) / 30));
-    if (!small && numeral(u, v)) c = mix(WHITE, [0xe6, 0xe6, 0xe6], down);
-    else if (!small && numeral(u, v - 5)) c = mix(c, BLACK, 0.4);
+    // The block's ink, with the strip's shadow on it.
+    c = mix([0x30, 0x30, 0x31], [0x0c, 0x0c, 0x0d], down);
+    c = mix(c, WHITE, 0.08 * unit(1 - Math.hypot((u - 220) / 760, (v - 40) / 520)) ** 2);
+    c = mix(c, BLACK, 0.62 * Math.exp(-Math.max(0, strip(u - 5, v - 18)) / 26));
+    if (!small && numeral(u, v)) c = mix(WHITE, [0xe2, 0xe2, 0xe2], down);
+    else if (!small && numeral(u, v - 5)) c = mix(c, BLACK, 0.45);
   }
   if (!bleed) {
     // The icon's own rim, and the light along its top.
-    if (!round(x, y, 31, 31, 993, 993, 213)) c = mix(c, WHITE, u < EDGE ? 0.1 : small ? 0.34 : 0.2);
+    if (!round(x, y, 31, 31, 993, 993, 213)) c = mix(c, WHITE, marked ? 0.1 : small ? 0.34 : 0.2);
     c = mix(c, WHITE, 0.1 * unit(1 - (y - 24) / 14));
   }
   return c;
