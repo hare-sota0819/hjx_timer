@@ -199,7 +199,8 @@ export function stepLabel(task: Task | undefined, stepId = '', saved = '') {
   return title.split('\n')[0].trim();
 }
 
-export const PROJECT_COLOURS = ['#ac9ae6', '#82afd1', '#9abbab', '#d6ab79', '#cc92a6', '#a0b6cf'];
+// Violet, blue, green, amber, rose, slate. electron/colours.cjs holds the same six for the store.
+export const PROJECT_COLOURS = ['#8a74cb', '#4f83cc', '#2d9c75', '#d79127', '#ca6983', '#718295'];
 /**
  * Every project is drawn in a colour. One saved without any takes its turn through the palette,
  * in the order the projects were made, so it keeps the same colour until one is chosen for it.

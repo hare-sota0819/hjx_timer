@@ -1,5 +1,6 @@
 // Portable completed sessions. Apple identifiers, preferences and active timers
 // are deliberately excluded: they belong to the Mac where they were created.
+const { renewed } = require('./colours.cjs');
 const FORMAT = 'archive-focus-records';
 const ACCEPTED_FORMATS = new Set([FORMAT, 'hjxarchive-focus-records']);
 const MAX_BYTES = 20 * 1024 * 1024;
@@ -264,7 +265,8 @@ function importRecords(store, input, mappings) {
               .run(
                 project.id,
                 project.name,
-                project.colorless ? '' : project.color.toLowerCase(),
+                // A file from before 0.21.0 may name one of the colours that were replaced then.
+                project.colorless ? '' : renewed(project.color.toLowerCase()),
                 project.createdAt,
                 +project.archived,
                 typeof project.mark === 'string' ? project.mark : '',

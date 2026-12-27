@@ -25,7 +25,7 @@ function testWorkspace(dir) {
     { username: 'Test User', goalName: '', goalDate: '' },
     { completeOnboarding: true },
   );
-  const a = store.addProject({ name: 'Project Alpha', color: '#ac9ae6' }),
+  const a = store.addProject({ name: 'Project Alpha', color: '#8a74cb' }),
     b = store.addProject({ name: 'Project Beta', color: '#84b1d6' });
   store.addProject({ name: 'Project Gamma', color: '#dbb17e' });
   store.addTask({ projectId: a.id, title: 'Sample task', tags: ['과제'], dueDate: '2030-06-15' });
@@ -62,8 +62,22 @@ test('create project/task, time a session, sync widget, persist after restart', 
   );
   await expect(page.getByRole('heading', { name: /^\d+월 \d+일/ })).toBeVisible();
   await page.getByRole('button', { name: '새 프로젝트', exact: true }).click();
+  // Six colours to press. A new project starts in the first that no open project has: the
+  // workspace's first project is violet, so blue. Another can be pressed.
+  const colour = (name) => page.getByRole('button', { name: `색상 ${name}`, exact: true });
+  await expect(page.getByRole('button', { name: /^색상 / })).toHaveCount(6);
+  await expect(colour('파랑')).toHaveAttribute('aria-pressed', 'true');
+  await colour('초록').click();
+  await expect(colour('초록')).toHaveAttribute('aria-pressed', 'true');
+  await expect(colour('파랑')).toHaveAttribute('aria-pressed', 'false');
   await page.getByLabel('프로젝트 이름').fill('Desktop test');
   await page.getByRole('button', { name: '저장', exact: true }).click();
+  expect(
+    await page.evaluate(async () => {
+      const s = await window.focusdesk.command('snapshot');
+      return s.projects.find((p) => p.name === 'Desktop test').color;
+    }),
+  ).toBe('#2d9c75');
   await page.getByRole('button', { name: 'Desktop test에 업무 추가', exact: true }).click();
   await page.getByLabel('업무 이름').fill('Timed task');
   await page.getByLabel('태그').fill('코딩, 테스트');
@@ -2827,7 +2841,7 @@ test('spaces: a new one starts empty while the old one stays, statistics count t
     await win.evaluate(async () => {
       const api = window.focusdesk,
         end = Date.now() - 7200000;
-      const project = await api.command('project:add', { name: '영어', color: '#82afd1' });
+      const project = await api.command('project:add', { name: '영어', color: '#4f83cc' });
       const task = await api.command('task:add', {
         projectId: project.id,
         title: '단어 외우기',
@@ -3077,7 +3091,7 @@ test('Google Calendar: first run offers it, events join the timeline, plans are 
     // A project saved without a colour is still drawn in one, the first of the palette here.
     await expect(
       win.locator('.project-row', { hasText: '화학' }).locator('.project-toggle i'),
-    ).toHaveAttribute('style', /#ac9ae6/);
+    ).toHaveAttribute('style', /#8a74cb/);
     await win.getByRole('button', { name: '시간 계획', exact: true }).click();
     let planning = win.getByRole('dialog', { name: '시간 계획 추가' });
     await expect(planning.getByLabel('Google 캘린더에도 넣기')).toBeChecked();

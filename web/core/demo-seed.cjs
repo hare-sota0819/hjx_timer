@@ -29,11 +29,11 @@ function seedDemo(store) {
     goalDate: day(9),
     goalEndDate: day(12),
   });
-  const math = store.addProject({ name: '공학수학', color: '#4a7fd0' }),
-    shop = store.addProject({ name: '밤식빵 가게 납품', color: '#d1911a' }),
-    circuit = store.addProject({ name: '회로이론', color: '#2f9e77' }),
-    old = store.addProject({ name: '가을 축제 부스', color: '#cc92a6' }),
-    next = store.addProject({ name: '겨울 계절학기', color: '#ac9ae6' });
+  const math = store.addProject({ name: '공학수학', color: '#4f83cc' }),
+    shop = store.addProject({ name: '밤식빵 가게 납품', color: '#d79127' }),
+    circuit = store.addProject({ name: '회로이론', color: '#2d9c75' }),
+    old = store.addProject({ name: '가을 축제 부스', color: '#ca6983' }),
+    next = store.addProject({ name: '겨울 계절학기', color: '#8a74cb' });
   const add = (p, title, dueDate = '', extra = {}) =>
     store.addTask({ projectId: p.id, title, tags: [], dueDate, ...extra });
   const laplace = add(math, '라플라스 변환 3장 문제', day(0), { tags: ['과제'] }),

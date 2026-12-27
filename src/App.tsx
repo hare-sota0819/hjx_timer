@@ -43,7 +43,6 @@ import {
   BookOpen,
   CalendarArrowUp,
   CalendarDays,
-  Check,
   ChevronRight,
   Flag,
   Folder,
@@ -117,6 +116,8 @@ function useMedia(query: string) {
   return matches;
 }
 const colors = PROJECT_COLOURS;
+// What each of the six is called, for a pointer resting on it and for a screen reader.
+const COLOUR_NAMES = ['보라', '파랑', '초록', '주황', '분홍', '회색'];
 export default function App() {
   const [data, setData] = useState<Snapshot | null>(null),
     [error, setError] = useState(''),
@@ -1562,6 +1563,10 @@ export default function App() {
       {dialog?.type === 'project' && (
         <ProjectDialog
           project={dialog.project}
+          fresh={
+            colors.find((c) => !data.projects.some((p) => !p.archived && p.color === c)) ||
+            colors[data.projects.length % colors.length]
+          }
           taskCount={data.tasks.filter((t) => t.projectId === dialog.project?.id).length}
           sessionCount={
             data.sessions.filter((s) =>
@@ -2134,6 +2139,7 @@ function TaskDialog({
 }
 function ProjectDialog({
   project,
+  fresh,
   taskCount,
   sessionCount,
   close,
@@ -2146,6 +2152,8 @@ function ProjectDialog({
   onDelete,
 }: {
   project?: Project;
+  /** The colour a new project starts in: the first of the six that no open project has. */
+  fresh: string;
   taskCount: number;
   sessionCount: number;
   close: () => void;
@@ -2165,7 +2173,7 @@ function ProjectDialog({
   const phone = usePhone();
   const draft = useDraft(project ? `project:${project.id}` : 'project:new', {
     name: project?.name || '',
-    color: project?.color || colors[0],
+    color: project?.color || fresh,
     // A saved make-up to start a new project from; '' for an empty one.
     template: '',
   });
@@ -2235,14 +2243,13 @@ function ProjectDialog({
                 <button
                   type="button"
                   className="pc"
-                  aria-label={`색상 ${c}`}
+                  aria-label={`색상 ${COLOUR_NAMES[colors.indexOf(c)] || c}`}
                   aria-pressed={c === color}
+                  title={COLOUR_NAMES[colors.indexOf(c)]}
                   key={c}
                   style={{ '--pc': c } as CSSProperties}
                   onClick={() => setColor(c)}
-                >
-                  {c === color && <Check size={16} strokeWidth={3} />}
-                </button>
+                />
               ))}
             </div>
           </div>

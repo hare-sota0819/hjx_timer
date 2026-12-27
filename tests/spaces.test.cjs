@@ -144,6 +144,7 @@ test('a new space starts empty; the settings go along and the goal and records s
   const { dir, task } = install();
   const spaces = new Spaces(dir);
   spaces.store.setSetting('activeTimer', { id: 'running', taskId: task.id });
+  spaces.store.setSetting('projectColours:v2', { at: 1, before: { moved: '#ac9ae6' } });
   const winter = spaces.add('  겨울방학 ');
   assert.equal(winter.name, '겨울방학');
   assert.equal(winter.empty, true);
@@ -167,6 +168,8 @@ test('a new space starts empty; the settings go along and the goal and records s
   // A setting changed here is the app's: it is there again in the first space.
   store.updatePreferences({ theme: 'light' });
   store.setSetting('preferences', { ...store.getSetting('preferences'), goalName: '토익' });
+  // So is the note of which project colours were moved when 0.21.0 replaced them.
+  assert.deepEqual(store.getSetting('projectColours:v2').before, {});
   // The colour it is marked in is its own too, like its goal.
   store.updatePreferences({ pointColor: 'pink' });
   const project = store.addProject({ name: '영어' });
@@ -175,6 +178,7 @@ test('a new space starts empty; the settings go along and the goal and records s
   assert.equal(spaces.store.getSetting('preferences').theme, 'light');
   assert.equal(spaces.store.getSetting('preferences').goalName, '기말고사');
   assert.equal(spaces.store.getSetting('preferences').pointColor, undefined);
+  assert.deepEqual(spaces.store.getSetting('projectColours:v2').before, { moved: '#ac9ae6' });
   spaces.open(winter.id);
   assert.equal(spaces.store.getSetting('preferences').pointColor, 'pink');
   spaces.open('main');
