@@ -166,7 +166,8 @@ export default function TimerBar({
             </button>
           )}
         </div>
-        <div className="bar-clock">
+        {/* A countdown whose numerals show is marked along them; a hidden clock keeps the line. */}
+        <div className={`bar-clock${countdown && !rest && !hidden ? ' marked' : ''}`}>
           <button
             className={`bar-play${running ? ' on' : ''}`}
             aria-label={running ? '일시정지' : '시작'}
@@ -178,7 +179,18 @@ export default function TimerBar({
               {running ? <path d="M2 1h4v14H2zM10 1h4v14h-4z" /> : <path d="M3 0.5v15l12-7.5z" />}
             </svg>
           </button>
-          <strong className="timer-digits num">{digits}</strong>
+          <strong className="timer-digits num">
+            {/* How far a countdown has come, for the mark that runs under the numerals. */}
+            <span
+              style={
+                {
+                  '--done': current ? `${(1 - step.fraction) * 100}%` : '0%',
+                } as React.CSSProperties
+              }
+            >
+              {digits}
+            </span>
+          </strong>
           <div
             className={`bar-line pc${countdown ? '' : ' open'}`}
             style={

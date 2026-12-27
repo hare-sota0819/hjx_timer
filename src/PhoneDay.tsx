@@ -145,12 +145,17 @@ export default function PhoneLine({
     return (
       <div className={`pd-line empty${turn.from}`} key={day} ref={top}>
         <p className="day-empty">
+          {!search && <i className="pt-cap" aria-hidden="true" />}
           <b>
-            {search
-              ? '찾는 업무가 없어요'
-              : isToday
-                ? '아직 비어 있는 하루예요'
-                : '계획도 기록도 없는 날이에요'}
+            {search ? (
+              '찾는 업무가 없어요'
+            ) : isToday ? (
+              <>
+                아직 <mark className="pt">비어 있는</mark> 하루예요
+              </>
+            ) : (
+              '계획도 기록도 없는 날이에요'
+            )}
           </b>
           {search
             ? '이날 시간표에는 찾는 업무가 없어요.'

@@ -3,6 +3,7 @@ export function webGuide(narrow: boolean) {
   return [
     {
       title: '프로젝트를 만들고, 할 일을 담아요',
+      mark: '프로젝트',
       short: '프로젝트',
       description: '큰 작업은 프로젝트로, 오늘 할 일은 업무로 나누세요.',
       steps: [
@@ -31,6 +32,7 @@ export function webGuide(narrow: boolean) {
     },
     {
       title: '할 일을 선택하고, 집중을 시작해요',
+      mark: '집중',
       short: '시간 측정',
       description: '정해 둔 시간만큼, 또는 원하는 만큼 자유롭게 집중하세요.',
       steps: [
@@ -55,6 +57,7 @@ export function webGuide(narrow: boolean) {
     },
     {
       title: '기록은 이 브라우저 안에 있어요',
+      mark: '기록',
       short: '보관',
       description: '프로젝트와 집중 기록은 이 기기의 이 브라우저에만 저장돼요.',
       steps: [

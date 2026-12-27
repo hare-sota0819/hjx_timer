@@ -186,6 +186,9 @@ export default function Onboarding({
         )}
         <main className="welcome-content" ref={content}>
           <p className="welcome-step num" aria-hidden="true">
+            <span className="welcome-bar">
+              <i style={{ width: `${((step + 1) / steps.length) * 100}%` }} />
+            </span>
             {step + 1} / {steps.length}
           </p>
           {/* The names of the steps are for screen readers; the count above is what shows. */}
@@ -198,7 +201,9 @@ export default function Onboarding({
           </ol>
           {step === 0 ? (
             <section className="welcome-fields">
-              <h1 tabIndex={-1}>사용자 명을 입력해주세요</h1>
+              <h1 tabIndex={-1}>
+                <mark className="pt">사용자 명</mark>을 입력해주세요
+              </h1>
               <p>
                 워크스페이스 메뉴에 표시할 이름이에요.
                 <br />
@@ -223,7 +228,9 @@ export default function Onboarding({
             </section>
           ) : step === 1 ? (
             <section className="welcome-fields">
-              <h1 tabIndex={-1}>어떤 용도로 쓰시나요?</h1>
+              <h1 tabIndex={-1}>
+                어떤 <mark className="pt">용도</mark>로 쓰시나요?
+              </h1>
               <p>
                 고른 쪽에 맞춰 화면과 기본값을 준비해요.
                 <br />
@@ -266,7 +273,9 @@ export default function Onboarding({
             </section>
           ) : step === 2 ? (
             <section className="welcome-fields">
-              <h1 tabIndex={-1}>원하시는 목표가 있나요?</h1>
+              <h1 tabIndex={-1}>
+                원하시는 <mark className="pt">목표</mark>가 있나요?
+              </h1>
               <p>
                 목표 이름과 날짜를 적으면
                 <br />
@@ -322,7 +331,8 @@ export default function Onboarding({
           ) : step === 3 && calendar ? (
             <section className="welcome-fields">
               <h1 tabIndex={-1}>
-                {calendar === 'apple' ? 'Apple 캘린더를' : 'Google 캘린더를'} 연결할까요?
+                {calendar === 'apple' ? 'Apple ' : 'Google '}
+                <mark className="pt">캘린더</mark>를 연결할까요?
               </h1>
               <p>
                 연결하면 캘린더 일정이 타임라인에 함께 보이고,

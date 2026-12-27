@@ -2,10 +2,12 @@ import { useState, type CSSProperties } from 'react';
 import { isMac } from './platform';
 import { isWeb } from './phone';
 import { webGuide } from './WebGuide';
+import { Marked } from './ui';
 
 const desktopPages = [
   {
     title: '프로젝트를 만들고, 할 일을 담아요',
+    mark: '프로젝트',
     short: '프로젝트',
     description: '큰 작업은 프로젝트로, 오늘 할 일은 업무로 나누세요.',
     steps: [
@@ -23,6 +25,7 @@ const desktopPages = [
   },
   {
     title: '할 일을 선택하고, 집중을 시작해요',
+    mark: '집중',
     short: '시간 측정',
     description: '정해 둔 시간만큼, 또는 원하는 만큼 자유롭게 집중하세요.',
     steps: [
@@ -44,6 +47,7 @@ const desktopPages = [
   isMac
     ? {
         title: '미리알림과 캘린더를 연결해요',
+        mark: '캘린더',
         short: 'Apple 연동',
         description: '연동은 선택이에요. 연결하지 않아도 모든 집중 기록을 사용할 수 있어요.',
         steps: [
@@ -65,6 +69,7 @@ const desktopPages = [
     : // Apple Reminders/Calendar are macOS-only. Windows explains the tray and local records instead.
       {
         title: '창을 닫아도 기록은 이어져요',
+        mark: '기록',
         short: '트레이·보관',
         description: 'archive는 작업 표시줄 트레이에서 계속 실행되고, 기록은 이 PC에 저장돼요.',
         steps: [
@@ -129,7 +134,9 @@ export function GuidePage({ index }: { index: number }) {
   const page = guidePages[index];
   return (
     <section className="guide-page" aria-label={page.short}>
-      <h2 tabIndex={-1}>{page.title}</h2>
+      <h2 tabIndex={-1}>
+        <Marked text={page.title} word={page.mark} />
+      </h2>
       <p className="guide-description">{page.description}</p>
       <Preview index={index} />
       <ol className="guide-steps">
