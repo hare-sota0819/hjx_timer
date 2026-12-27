@@ -4,7 +4,8 @@ export type PhoneTab = 'today' | 'tasks' | 'calendar' | 'stats';
 
 // The glyphs are the app's own shapes: the capsule on the day's line, the round tick of a task,
 // the month's grid and the bars of the statistics.
-// Drawn in outline, and filled in on the screen being looked at (.f fills, .k is cut out of it).
+// Drawn in outline, and filled in on the screen being looked at (.f fills, .k is cut out of it;
+// .line is only the outline's and .solid only the filled one's).
 const glyphs: Record<PhoneTab | 'more', ReactNode> = {
   today: (
     <>
@@ -28,9 +29,10 @@ const glyphs: Record<PhoneTab | 'more', ReactNode> = {
   ),
   stats: (
     <>
-      <rect className="f" x="4" y="13" width="4" height="7.5" rx="1.5" />
-      <rect className="f" x="10" y="4" width="4" height="16.5" rx="1.5" />
-      <rect className="f" x="16" y="9" width="4" height="11.5" rx="1.5" />
+      <path className="line" d="M6 20v-6.5M12 20V4.5M18 20v-10.5" />
+      <rect className="solid" x="4" y="13" width="4" height="7.5" rx="1.5" />
+      <rect className="solid" x="10" y="4" width="4" height="16.5" rx="1.5" />
+      <rect className="solid" x="16" y="9" width="4" height="11.5" rx="1.5" />
     </>
   ),
   more: <path d="M4.5 7h15M4.5 12h15M4.5 17h15" />,

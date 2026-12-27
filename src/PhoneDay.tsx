@@ -150,7 +150,7 @@ export default function PhoneLine({
         return (
           <Fragment key={item.key}>
             <div
-              className={`pd-row ${item.kind} pc${task?.completed ? ' done' : ''}${live ? ' live' : ''}${behind ? ' behind' : ''}${inside ? ' inside' : ''}${fill >= 0.56 ? ' filled' : ''}`}
+              className={`pd-row ${item.kind} pc${task?.completed ? ' done' : ''}${live ? ' live' : ''}${behind ? ' behind' : ''}${inside ? ' inside' : ''}`}
               style={{ ...pc(project?.color), '--h': `${height}px` } as React.CSSProperties}
             >
               {/* Its start, unless now is so close under it that the two would overlap. */}
@@ -168,7 +168,6 @@ export default function PhoneLine({
                 onClick={() => task && ctx.selectTask(task)}
                 onContextMenu={onMenu(item)}
               >
-                <i style={{ height: `${fill * 100}%` }} />
                 {item.kind === 'event' ? (
                   <svg viewBox="0 0 20 20" aria-hidden="true">
                     <rect x="3.5" y="4.5" width="13" height="12" rx="2.5" />
@@ -177,6 +176,10 @@ export default function PhoneLine({
                 ) : (
                   letter && <b>{letter}</b>
                 )}
+                {/* The colour comes down over the letter and carries it again in white. */}
+                <i style={{ height: `${fill * 100}%` }}>
+                  {item.kind !== 'event' && letter && <b>{letter}</b>}
+                </i>
               </button>
               {task ? (
                 <button

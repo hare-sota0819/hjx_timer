@@ -440,8 +440,9 @@ export default function StudySettings({
           onChange={(value) => update({ dayStartHour: value })}
         />
         <p className="settings-description">
-          {isMac ? 'Mac이 잠들면' : 'PC가 절전 모드에 들어가면'} 측정은 자동 일시정지돼요. 앱 재시작
-          시 마지막 기록 지점에서 복구돼요.
+          {isWeb
+            ? '화면을 끄거나 다른 앱으로 가도 측정은 시계대로 이어져요.'
+            : `${isMac ? 'Mac이 잠들면' : 'PC가 절전 모드에 들어가면'} 측정은 자동 일시정지돼요. 앱 재시작 시 마지막 기록 지점에서 복구돼요.`}
         </p>
       </Section>
 

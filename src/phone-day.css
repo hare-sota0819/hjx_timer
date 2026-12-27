@@ -325,19 +325,26 @@
   border-radius: calc(var(--cap) / 2);
   background: var(--track) !important;
 }
-.pd-cap i {
-  position: absolute;
-  inset: 0 0 auto;
-  background: var(--c);
-}
 .pd-cap b {
-  position: relative;
   font-size: 16px;
   line-height: 24px;
   font-weight: 700;
   color: var(--ct, var(--text-2));
 }
-.pd-row.filled .pd-cap b {
+/* The colour, from the top down as far as the work has come. It holds the letter a second time,
+   in white and in the same place, and cuts it off at its own edge. */
+.pd-cap i {
+  position: absolute;
+  inset: 0 0 auto;
+  overflow: hidden;
+  background: var(--c);
+}
+.pd-cap i b {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  place-items: center;
+  height: var(--h);
   color: #fff;
 }
 .pd-cap svg {

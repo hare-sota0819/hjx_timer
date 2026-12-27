@@ -28,7 +28,7 @@ export function installLongPress() {
   if (!isWeb) return;
   let timer: number | undefined,
     start = { x: 0, y: 0 },
-    fired = false;
+    fired = 0;
   const cancel = () => {
     clearTimeout(timer);
     timer = undefined;
@@ -37,7 +37,7 @@ export function installLongPress() {
     'touchstart',
     (event) => {
       cancel();
-      fired = false;
+      fired = 0;
       if (event.touches.length !== 1) return;
       const touch = event.touches[0],
         target = event.target as Element | null;
@@ -45,7 +45,7 @@ export function installLongPress() {
       if (!target || target.closest('input, textarea, select, [contenteditable]')) return;
       start = { x: touch.clientX, y: touch.clientY };
       timer = window.setTimeout(() => {
-        fired = true;
+        fired = performance.now();
         target.dispatchEvent(
           new MouseEvent('contextmenu', {
             bubbles: true,
@@ -73,8 +73,10 @@ export function installLongPress() {
   document.addEventListener(
     'click',
     (event) => {
-      if (!fired) return;
-      fired = false;
+      // Only the click of that same touch: a later one, by a mouse say, is its own.
+      const mine = fired && performance.now() - fired < 1200;
+      fired = 0;
+      if (!mine) return;
       event.preventDefault();
       event.stopPropagation();
     },

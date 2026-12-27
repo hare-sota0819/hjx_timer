@@ -1803,6 +1803,16 @@ function TaskDialog({
   const form = draft.value,
     set = draft.set;
   const [error, setError] = useState('');
+  // A new task on a phone asks for its name, project, deadline and importance; the rest waits
+  // behind one line until it is wanted, or is already there because something is in it.
+  const phone = usePhone();
+  const [more, setMore] = useState(
+    () =>
+      !!task ||
+      !!(form.start || form.tags || form.notes || form.total || form.review || form.stuck) ||
+      form.steps.length > 0,
+  );
+  const all = more || !phone;
   // Closing without saving keeps what was typed; the next time this window opens it is back.
   const leave = () => {
     if (draft.dirty) notify('쓰던 내용은 보관해 뒀어요. 다시 열면 이어서 쓸 수 있어요.');
@@ -1896,29 +1906,38 @@ function TaskDialog({
             </div>
           </div>
           {/* A task that runs over several days also has a first day. */}
+          {all && (
+            <label className="field">
+              <span>
+                시작일 <small>선택</small>
+              </span>
+              <input
+                type="date"
+                value={form.start}
+                onChange={(e) => set({ start: e.target.value })}
+              />
+            </label>
+          )}
+        </div>
+        {!all && (
+          <button type="button" className="form-more" onClick={() => setMore(true)}>
+            시작일, 태그, {study ? '분량, ' : ''}단계, 메모 정하기
+          </button>
+        )}
+        {all && (
           <label className="field">
             <span>
-              시작일 <small>선택</small>
+              태그 <small>쉼표로 구분</small>
             </span>
             <input
-              type="date"
-              value={form.start}
-              onChange={(e) => set({ start: e.target.value })}
+              value={form.tags}
+              maxLength={500}
+              onChange={(e) => set({ tags: e.target.value })}
+              placeholder="과제, 코딩, 읽기"
             />
           </label>
-        </div>
-        <label className="field">
-          <span>
-            태그 <small>쉼표로 구분</small>
-          </span>
-          <input
-            value={form.tags}
-            maxLength={500}
-            onChange={(e) => set({ tags: e.target.value })}
-            placeholder="과제, 코딩, 읽기"
-          />
-        </label>
-        {study && (
+        )}
+        {all && study && (
           <div className="form-grid amount-row">
             <div className="field">
               <span>
@@ -1993,22 +2012,24 @@ function TaskDialog({
             </div>
           </div>
         )}
-        <div className="field">
-          <span>
-            단계 나누기 <small>Enter 다음 단계 · Shift+Enter 줄바꿈</small>
-          </span>
-          <StepsEditor steps={form.steps} onChange={(steps) => set({ steps })} />
-        </div>
-        <label className="field">
-          <span>메모</span>
-          <textarea
-            rows={3}
-            maxLength={20000}
-            value={form.notes}
-            onChange={(e) => set({ notes: e.target.value })}
-            placeholder="다음에 할 일, 기억해 둘 내용을 적어 주세요."
-          />
-        </label>
+        {all && (
+          <div className="field">
+            <span>단계 나누기 {!phone && <small>Enter 다음 단계 · Shift+Enter 줄바꿈</small>}</span>
+            <StepsEditor steps={form.steps} onChange={(steps) => set({ steps })} />
+          </div>
+        )}
+        {all && (
+          <label className="field">
+            <span>메모</span>
+            <textarea
+              rows={3}
+              maxLength={20000}
+              value={form.notes}
+              onChange={(e) => set({ notes: e.target.value })}
+              placeholder="다음에 할 일, 기억해 둘 내용을 적어 주세요."
+            />
+          </label>
+        )}
         <p className="form-hint">
           {isMac ? (
             <>
@@ -2020,7 +2041,7 @@ function TaskDialog({
               프로젝트와 태그는 이 앱에서 관리해요.
             </>
           ) : (
-            '이 PC에 저장돼요.'
+            `이 ${deviceName}에 저장돼요.`
           )}
         </p>
         {error && <p className="field-error">{error}</p>}

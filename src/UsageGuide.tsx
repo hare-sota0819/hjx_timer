@@ -1,7 +1,9 @@
 import { useState, type CSSProperties } from 'react';
 import { isMac } from './platform';
+import { isWeb } from './phone';
+import { webGuide } from './WebGuide';
 
-export const guidePages = [
+const desktopPages = [
   {
     title: '프로젝트를 만들고, 할 일을 담아요',
     short: '프로젝트',
@@ -86,6 +88,9 @@ export const guidePages = [
         tip: '트레이 아이콘이 안 보이면 작업 표시줄의 ‘숨겨진 아이콘 표시(∧)’를 확인하세요. Apple 미리알림·캘린더 연동은 macOS 전용이에요.',
       },
 ];
+
+// A browser is told its own way around: a phone's when the window is a phone's width.
+export const guidePages = isWeb ? webGuide(matchMedia('(max-width: 719px)').matches) : desktopPages;
 
 const example = { '--pc': '#4a7fd4' } as CSSProperties;
 

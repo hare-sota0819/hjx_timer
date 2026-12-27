@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createHost } = require('../web/core/host.cjs');
-const { seedDemo } = require('../web/core/demo-seed.cjs');
+const { seedDemo, SEEDS } = require('../web/core/demo-seed.cjs');
 
 const MIN = 60000;
 /** A host on a database file of its own; `reload` closes the page and opens it `away` later. */
@@ -242,4 +242,25 @@ test('the demo fills a new workspace and never one in use', async (t) => {
   assert.ok(onboarded);
   assert.deepEqual([projects.length, plans.length], [5, 8]);
   assert.ok(sessions.length > 40);
+});
+
+test('the other made-up days: a crowded one with two plans at once, and one with nothing in it', (t) => {
+  const busy = workspace(t, { seed: SEEDS.busy }).host.snapshot();
+  const today = busy.plans.filter(
+    (plan) => new Date(plan.startAt).toDateString() === new Date().toDateString(),
+  );
+  assert.equal(today.length, 11);
+  assert.ok(
+    today.some((a) => today.some((b) => a !== b && a.startAt < b.endAt && b.startAt < a.endAt)),
+  );
+  assert.ok(busy.tasks.some((task) => task.title.length > 50));
+  const empty = workspace(t, { seed: SEEDS.empty }).host.snapshot();
+  const midnight = new Date().setHours(0, 0, 0, 0);
+  assert.equal(
+    empty.plans.filter((plan) => plan.startAt >= midnight && plan.startAt < midnight + 86400000)
+      .length,
+    0,
+  );
+  assert.equal(empty.sessions.filter((session) => session.startedAt >= midnight).length, 0);
+  assert.ok(empty.projects.length >= 4);
 });

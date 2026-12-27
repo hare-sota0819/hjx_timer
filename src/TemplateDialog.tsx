@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Project, Task, TemplateSummary } from './types';
 import { useDraft } from './draft';
+import { usePhone } from './phone';
 import { DraftNote, Modal } from './ui';
 import { shortDay, dayKey } from './utils';
 
@@ -30,6 +31,7 @@ export default function TemplateDialog({
   onLoad: (id: string) => Promise<unknown>;
   onDelete: (id: string) => Promise<unknown>;
 }) {
+  const phone = usePhone();
   const [name, setName] = useState(project.name.slice(0, 60)),
     [chosen, setChosen] = useState(templates[0]?.id || ''),
     // Deleting a saved make-up cannot be undone, so it is asked twice.
@@ -88,7 +90,8 @@ export default function TemplateDialog({
       >
         {templates.length === 0 ? (
           <p className="form-hint">
-            저장한 구성이 없어요. 프로젝트를 우클릭해 ‘구성 저장’을 누르면 여기에 생겨요.
+            저장한 구성이 없어요. 프로젝트를 {phone ? '길게 눌러' : '우클릭해'} ‘구성 저장’을 누르면
+            여기에 생겨요.
           </p>
         ) : (
           <>

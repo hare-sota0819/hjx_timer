@@ -30,8 +30,9 @@ export default function SettingsNav({
       if (scroller.scrollTop === settled.current) return;
       settled.current = -1;
       const line = scroller.getBoundingClientRect().top + 160;
+      // A part that is not shown here (the web app leaves some out) is never the one being read.
       const passed = [...scroller.querySelectorAll<HTMLElement>('[data-settings]')].filter(
-        (part) => part.getBoundingClientRect().top <= line,
+        (part) => part.offsetHeight && part.getBoundingClientRect().top <= line,
       );
       // The last parts are too short to reach the line: at the end, the last one is being read.
       const atEnd = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
@@ -39,6 +40,7 @@ export default function SettingsNav({
       if (page) setCurrent(page);
     };
     if (initial) show(initial);
+    else follow();
     scroller.addEventListener('scroll', follow);
     return () => scroller.removeEventListener('scroll', follow);
   }, []);

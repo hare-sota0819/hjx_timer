@@ -111,6 +111,15 @@ const S = {
       await p.locator('.day-main').evaluate((e) => (e.scrollTop = 0));
     },
   },
+  'busy-long': {
+    seed: 'busy',
+    go: async (p) => {
+      await p
+        .locator('.pd-row', { hasText: '거다이맥스' })
+        .first()
+        .evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    },
+  },
   'busy-end': {
     seed: 'busy',
     go: async (p) => {
@@ -171,8 +180,8 @@ const S = {
     go: async (p) => {
       await p.locator('.username-input input').fill('소타');
       await p.locator('.welcome-footer .primary').click();
-      await p.waitForTimeout(300);
-      await p.locator('.welcome-footer :is(.primary, .muted-button)').last().click();
+      await p.locator('.welcome-modes button').first().click();
+      await p.locator('.welcome-footer .primary').click();
     },
   },
 };

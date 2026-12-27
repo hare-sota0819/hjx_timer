@@ -121,6 +121,15 @@ html[data-platform='web']
   stroke: var(--main);
   stroke-width: 2;
 }
+.phone-tabs .solid,
+.phone-tabs [aria-current='page'] .line {
+  display: none;
+}
+.phone-tabs [aria-current='page'] .solid {
+  display: inline;
+  fill: currentColor;
+  stroke: none;
+}
 .phone-tabs button:active svg {
   transform: scale(0.92);
 }

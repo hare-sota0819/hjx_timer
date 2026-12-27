@@ -144,7 +144,11 @@ function seedBusy(store) {
   });
   const add = (p, title) => store.addTask({ projectId: p.id, title, tags: [], dueDate: day(0) });
   const plan = (t, startAt, endAt) => store.addPlan({ taskId: t.id, startAt, endAt });
-  plan(add(shop, '아침 메일 확인'), at(8), at(8, 15));
+  // Half done and left: the colour stops right where the capsule's letter stands.
+  const mail = add(shop, '아침 메일 확인');
+  plan(mail, at(8), at(8, 15));
+  if (at(8, 8) <= Date.now())
+    store.addManualSession({ taskId: mail.id, startedAt: at(8), endedAt: at(8, 8) });
   plan(add(math, '점심 전 10분 암기'), at(11, 30), at(11, 45));
   plan(
     add(
