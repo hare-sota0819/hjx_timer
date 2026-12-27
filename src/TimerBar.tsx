@@ -184,7 +184,9 @@ export default function TimerBar({
             <span
               style={
                 {
-                  '--done': current ? `${(1 - step.fraction) * 100}%` : '0%',
+                  // Under two hundredths the mark would be a hairline, so it waits.
+                  '--done':
+                    current && step.fraction < 0.98 ? `${(1 - step.fraction) * 100}%` : '0%',
                 } as React.CSSProperties
               }
             >
