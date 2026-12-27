@@ -276,6 +276,12 @@ function createExtras({
             endAt: p.endAt,
           }),
         };
+      case 'plan:move': {
+        const result = store.movePlan(String(p.id || ''), { startAt: p.startAt, endAt: p.endAt });
+        // At its new time it is announced again.
+        announcedPlans.delete(result.id);
+        return { result };
+      }
       case 'plan:delete':
         store.deletePlan(String(p.id || ''));
         return { result: null };

@@ -1197,6 +1197,22 @@ function setupIPC() {
             }
           break;
         }
+        case 'plan:move': {
+          const before = store.plan(String(p.id || ''));
+          const plan = (await extras.command('plan:move', p)).result;
+          result = plan;
+          // Its copy in Google Calendar is made again at the new time; the plan moves either way.
+          if (before?.googleEventId && google.enabled())
+            try {
+              await google.deletePlan(before);
+              store.linkPlan(plan.id, { googleEventId: '', googleCalendarId: '' });
+              result = store.linkPlan(plan.id, await google.addPlan(plan, store.task(plan.taskId)));
+              syncGoogle(true);
+            } catch (error) {
+              result = { ...store.plan(plan.id), googleError: error.message };
+            }
+          break;
+        }
         case 'plan:delete': {
           const plan = store.plan(String(p.id || ''));
           await extras.command('plan:delete', p);

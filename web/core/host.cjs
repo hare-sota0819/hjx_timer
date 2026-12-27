@@ -351,7 +351,7 @@ function createHost({
         return { result: null, quiet: true };
       default: {
         if (DESKTOP_ONLY.test(command)) return { result: null, quiet: true };
-        // plan:add and plan:delete are here too: without Google they are only the store's.
+        // plan:add, plan:move and plan:delete are here too: without Google they are only the store's.
         const extra = await extras.command(command, p);
         if (!extra) throw new Error('지원하지 않는 요청이에요.');
         return extra;
