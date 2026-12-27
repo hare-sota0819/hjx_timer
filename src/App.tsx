@@ -62,6 +62,7 @@ import { isMac, deviceName, keyLabel, settingsLabel } from './platform';
 import {
   clock,
   dayKey,
+  fromDay,
   duration,
   elapsed,
   segments,
@@ -791,6 +792,14 @@ export default function App() {
     ],
   };
   const sideShown = showList || !!(showTimer && selected);
+  // What the open screen is called: as the list of screens names it, or the day that is shown.
+  const shownDate = fromDay(day);
+  const screenName =
+    view === 'timeline'
+      ? day === today
+        ? '오늘'
+        : `${shownDate.getMonth() + 1}월 ${shownDate.getDate()}일`
+      : { calendar: '달력', tasks: '모든 업무', stats: '통계', archive: '아카이브' }[view];
   return (
     <div
       className={`desktop-app${sideShown ? '' : ' panel-closed'}${sidebar ? ' sidebar-open' : ''}${sidebar === 'pinned' ? ' sidebar-pinned' : ''}${sidebarHidden ? ' sidebar-hidden' : ''}`}
@@ -1198,7 +1207,8 @@ export default function App() {
         aria-label="프로젝트 목록 닫기"
         onClick={() => setSidebar(false)}
       />
-      {/* In a single-column window the workspace and the tasks take turns; this is the switch. */}
+      {/* In a single-column window the open screen and the tasks take turns; this is the switch.
+          Its first button carries the name of the screen it brings back. */}
       <nav className="fold-switch" aria-label="화면 전환">
         <button
           aria-pressed={!sideShown}
@@ -1207,7 +1217,7 @@ export default function App() {
             setShowList(false);
           }}
         >
-          작업공간
+          {screenName}
         </button>
         <button
           aria-pressed={sideShown}
