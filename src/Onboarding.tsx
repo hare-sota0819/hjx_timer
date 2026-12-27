@@ -116,9 +116,9 @@ export default function Onboarding({
             <section className="welcome-fields">
               <h1 tabIndex={-1}>사용자 명을 입력해주세요</h1>
               <p>
-                작업공간 상단에 표시할 이름이에요.
+                워크스페이스 메뉴에 표시할 이름이에요.
                 <br />
-                언제든 이름을 눌러 바꿀 수 있어요.
+                언제든 그 메뉴에서 바꿀 수 있어요.
               </p>
               <label className="field">
                 <span>사용자 명</span>
@@ -321,7 +321,7 @@ export default function Onboarding({
               }
             >
               {busy ? <LoaderCircle size={15} className="spin" /> : null}
-              {step === steps.length - 1 ? '내 작업공간 열기' : '다음'}
+              {step === steps.length - 1 ? '내 워크스페이스 열기' : '다음'}
             </button>
           </div>
         </footer>

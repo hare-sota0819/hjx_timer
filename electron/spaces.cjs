@@ -15,7 +15,9 @@ const INDEX = 'spaces.json',
   FIRST = 'focusdesk.sqlite',
   FOLDER = 'spaces',
   FORMAT = 'archive-space',
-  FIRST_NAME = '기본 공간',
+  FIRST_NAME = '내 워크스페이스',
+  // What 0.17.0 called the first one; a first one still carrying that name takes the new one.
+  OLD_FIRST_NAME = '기본 공간',
   MAX_SPACES = 50,
   MAX_BACKUP = 1024 ** 3;
 // Kept with the preferences, but a space's own: its goal, and the Apple lists its projects are
@@ -51,7 +53,7 @@ const NOTHING = {
 function spaceName(value) {
   const name = typeof value === 'string' ? value.trim() : '';
   if (!name || name.length > 40 || /[\x00-\x1f\x7f]/.test(name))
-    throw new Error('공간 이름을 1–40자로 입력해 주세요.');
+    throw new Error('워크스페이스 이름을 1–40자로 입력해 주세요.');
   return name;
 }
 /** What a space holds, in a few numbers: shown where spaces are listed. */
@@ -106,6 +108,8 @@ function carry(from, to) {
   }
 }
 const quoted = (file) => `'${file.replace(/'/g, "''")}'`;
+/** The first one's name as it is said now, where it still has the name 0.17.0 gave it. */
+const stock = (name, file) => (file === FIRST && name === OLD_FIRST_NAME ? FIRST_NAME : name);
 
 class Spaces {
   /** @param {string} dir the app's data folder */
@@ -184,7 +188,7 @@ class Spaces {
           seen.add(entry.id);
           index.spaces.push({
             id: entry.id,
-            name: entry.name.trim().slice(0, 40) || FIRST_NAME,
+            name: stock(entry.name.trim().slice(0, 40), entry.file) || FIRST_NAME,
             file: entry.file,
             createdAt: Number.isFinite(entry.createdAt) ? entry.createdAt : this.now(),
             summary: { ...NOTHING, ...(entry.summary || {}) },
@@ -230,7 +234,7 @@ class Spaces {
       taken.add(id);
       let title = FIRST_NAME;
       try {
-        title = spaceName(facts.identity?.name || FIRST_NAME);
+        title = spaceName(stock(facts.identity?.name, name) || FIRST_NAME);
       } catch {
         /* the stock name will do */
       }
@@ -287,7 +291,7 @@ class Spaces {
   }
   free(name, except = '') {
     if (this.unused(name, this.index.spaces, except) !== name)
-      throw new Error('같은 이름의 공간이 이미 있어요.');
+      throw new Error('같은 이름의 워크스페이스가 이미 있어요.');
     return name;
   }
   describe(entry) {
@@ -306,7 +310,7 @@ class Spaces {
   /** A new, empty space. It is not opened. */
   add(value) {
     if (this.index.spaces.length >= MAX_SPACES)
-      throw new Error(`공간은 ${MAX_SPACES}개까지 만들 수 있어요.`);
+      throw new Error(`워크스페이스는 ${MAX_SPACES}개까지 만들 수 있어요.`);
     const id = randomUUID(),
       entry = {
         id,
@@ -328,7 +332,7 @@ class Spaces {
   /** Opens another space. The app's settings go along; the one that was open is closed. */
   open(id) {
     const entry = this.find(id);
-    if (!entry) throw new Error('공간을 찾을 수 없어요.');
+    if (!entry) throw new Error('워크스페이스를 찾을 수 없어요.');
     if (id === this.index.current) return this.describe(entry);
     // Opened and made ready first: if that fails, the space in use stays as it is.
     const next = new Store(this.fileOf(entry));
@@ -351,7 +355,7 @@ class Spaces {
   }
   rename(id, value) {
     const entry = this.find(id);
-    if (!entry) throw new Error('공간을 찾을 수 없어요.');
+    if (!entry) throw new Error('워크스페이스를 찾을 수 없어요.');
     entry.name = this.free(spaceName(value), id);
     this.within(entry, (store) => this.sign(store, entry));
     this.save();
@@ -373,7 +377,7 @@ class Spaces {
    */
   exportTo(id, file, { version = '' } = {}) {
     const entry = this.find(id);
-    if (!entry) throw new Error('공간을 찾을 수 없어요.');
+    if (!entry) throw new Error('워크스페이스를 찾을 수 없어요.');
     const copy = path.join(this.dir, FOLDER, `.export-${randomUUID()}.sqlite`),
       temporary = `${file}.${randomUUID()}.tmp`;
     try {
@@ -414,10 +418,10 @@ class Spaces {
     // Whatever is wrong with the file, the user hears the same thing, unless there is more to say.
     const told = (message) => Object.assign(new Error(message), { told: true });
     const fail = () => {
-      throw told('archive에서 내보낸 공간 파일이 아니에요.');
+      throw told('archive에서 내보낸 워크스페이스 파일이 아니에요.');
     };
     if (this.index.spaces.length >= MAX_SPACES)
-      throw new Error(`공간은 ${MAX_SPACES}개까지 만들 수 있어요.`);
+      throw new Error(`워크스페이스는 ${MAX_SPACES}개까지 만들 수 있어요.`);
     const stat = fs.statSync(file);
     if (!stat.isFile() || stat.size > MAX_BACKUP) fail();
     let list;
@@ -459,7 +463,9 @@ class Spaces {
         )
           fail();
         if (db.prepare('PRAGMA user_version').get().user_version > SCHEMA_VERSION)
-          throw told('더 새로운 archive에서 내보낸 공간이에요. 앱을 업데이트한 뒤 가져와 주세요.');
+          throw told(
+            '더 새로운 archive에서 내보낸 워크스페이스예요. 앱을 업데이트한 뒤 가져와 주세요.',
+          );
       } catch (error) {
         if (error.told) throw error;
         fail();
@@ -504,9 +510,11 @@ class Spaces {
    */
   async remove(id, discard) {
     const entry = this.find(id);
-    if (!entry) throw new Error('공간을 찾을 수 없어요.');
+    if (!entry) throw new Error('워크스페이스를 찾을 수 없어요.');
     if (id === this.index.current)
-      throw new Error('열려 있는 공간은 지울 수 없어요. 다른 공간으로 바꾼 뒤 지워 주세요.');
+      throw new Error(
+        '열려 있는 워크스페이스는 지울 수 없어요. 다른 워크스페이스로 바꾼 뒤 지워 주세요.',
+      );
     const file = this.fileOf(entry);
     try {
       await discard?.(file);
@@ -530,7 +538,7 @@ class Spaces {
       new Set(ids).size !== ids.length ||
       ids.some((id) => !this.find(id))
     )
-      throw new Error('통계에 넣을 공간을 확인해 주세요.');
+      throw new Error('통계에 넣을 워크스페이스를 확인해 주세요.');
     // Only the open space is the same as no choice: it then follows whichever space is open.
     this.index.stats = ids.length === 1 && ids[0] === this.index.current ? [] : ids;
     this.save();
