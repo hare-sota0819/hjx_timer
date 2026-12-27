@@ -1,6 +1,10 @@
 import MiniTimer from './MiniTimer';
 import DayView from './DayView';
 import TimerBar from './TimerBar';
+import PhoneNav, { type PhoneTab } from './PhoneNav';
+import PhoneSheet from './PhoneSheet';
+import { Choice, ChoiceRow, DateRow, DateTimeRow } from './PhoneField';
+import { isWeb, usePhone } from './phone';
 import { TaskPanel, Unscheduled } from './DaySide';
 import SessionForm from './SessionForm';
 import PlanForm from './PlanForm';
@@ -36,14 +40,23 @@ import {
 } from 'react';
 import {
   Archive,
+  BookOpen,
+  CalendarArrowUp,
+  CalendarDays,
   Check,
+  ChevronRight,
+  Flag,
   Folder,
+  LayoutTemplate,
+  ListChecks,
   LoaderCircle,
   MoreHorizontal,
   PanelLeft,
-  Plus,
-  X,
   Pencil,
+  Plus,
+  Settings,
+  Target,
+  X,
 } from 'lucide-react';
 import type {
   Project,
@@ -59,6 +72,7 @@ import type {
 } from './types';
 import type { Ctx } from './ctx';
 import { isMac, deviceName, keyLabel, settingsLabel } from './platform';
+import { applyPoint } from './Point';
 import {
   clock,
   dayKey,
@@ -111,6 +125,8 @@ export default function App() {
     [selectedId, setSelectedId] = useState<string | null>(null),
     [openFolders, setOpenFolders] = useState<Set<string>>(new Set()),
     [showTimer, setShowTimer] = useState(true),
+    // A phone's timer, opened from its bar into a sheet.
+    [timerSheet, setTimerSheet] = useState(false),
     // In a one-column window: the task list in the workspace's place, with no task chosen.
     [showList, setShowList] = useState(false),
     [mode, setMode] = useState<'pomo' | 'free'>('pomo'),
@@ -164,6 +180,8 @@ export default function App() {
   const narrow = useMedia(NARROW),
     // One column: the workspace and the timer take turns.
     single = useMedia(SINGLE),
+    // In a phone's browser: tabs along the bottom instead of the two-way switch.
+    phone = usePhone(),
     drawer = narrow || sidebarHidden;
   const toggleRef = useRef<HTMLButtonElement>(null),
     searchRef = useRef<HTMLInputElement>(null),
@@ -178,6 +196,7 @@ export default function App() {
     const update = (s: Snapshot) => {
       setDayStartHour(s.settings.dayStartHour);
       soundRef.current = { sound: s.settings.sound, volume: s.settings.soundVolume };
+      applyPoint(s.settings.pointColor);
       setData(withColours(s));
       setNow(Date.now());
     };
@@ -299,7 +318,8 @@ export default function App() {
     if (single) setShowTimer(false);
   }, [view]);
   useEffect(() => {
-    if (dialog) setSidebar(false);
+    // On a phone 더보기 is a page: a window opened from it closes back onto it.
+    if (dialog && !phone) setSidebar(false);
   }, [dialog]);
   useEffect(() => {
     try {
@@ -392,7 +412,8 @@ export default function App() {
       }
       setSelectedId(t.id);
       setShowTimer(true);
-      setSidebar(false);
+      // A phone shows the task as a sheet over whatever page is open, 더보기 included.
+      if (!phone) setSidebar(false);
       setOpenFolders((old) => new Set([...old, t.projectId]));
     });
   }
@@ -406,7 +427,8 @@ export default function App() {
       }
       setSelectedId(t.id);
       setShowTimer(true);
-      setSidebar(false);
+      // A phone shows the task as a sheet over whatever page is open, 더보기 included.
+      if (!phone) setSidebar(false);
       setOpenFolders((old) => new Set([...old, t.projectId]));
       if (current?.taskId !== t.id)
         await api.command('timer:start', {
@@ -780,18 +802,31 @@ export default function App() {
           if (!space.current) enterSpace(space);
         },
       })),
-      null,
-      { label: '새 워크스페이스…', onSelect: () => ctx.open({ type: 'space' }) },
-      {
-        label: '워크스페이스 관리…',
-        onSelect: () => ctx.open({ type: 'settings', page: 'spaces' }),
-      },
+      // In a browser there is one workspace for now.
+      ...(isWeb
+        ? []
+        : [
+            null,
+            { label: '새 워크스페이스…', onSelect: () => ctx.open({ type: 'space' }) },
+            {
+              label: '워크스페이스 관리…',
+              onSelect: () => ctx.open({ type: 'settings', page: 'spaces' }),
+            },
+          ]),
       null,
       { heading: `@${data.settings.username || 'archive'}` },
       { label: '사용자 명 수정', onSelect: () => ctx.open({ type: 'profile' }) },
     ],
   };
-  const sideShown = showList || !!(showTimer && selected);
+  // On a phone the selected task comes up as a sheet, and the lists are a screen of their own.
+  const sideShown = phone ? showList : showList || !!(showTimer && selected);
+  const phoneTab: PhoneTab | null = sideShown
+    ? 'tasks'
+    : view === 'timeline'
+      ? 'today'
+      : view === 'calendar' || view === 'stats'
+        ? view
+        : null;
   // What the open screen is called: as the list of screens names it, or the day that is shown.
   const shownDate = fromDay(day);
   const screenName =
@@ -802,7 +837,7 @@ export default function App() {
       : { calendar: '달력', tasks: '모든 업무', stats: '통계', archive: '아카이브' }[view];
   return (
     <div
-      className={`desktop-app${sideShown ? '' : ' panel-closed'}${sidebar ? ' sidebar-open' : ''}${sidebar === 'pinned' ? ' sidebar-pinned' : ''}${sidebarHidden ? ' sidebar-hidden' : ''}`}
+      className={`desktop-app${phone ? ' phone' : ''}${sideShown ? '' : ' panel-closed'}${sidebar ? ' sidebar-open' : ''}${sidebar === 'pinned' ? ' sidebar-pinned' : ''}${sidebarHidden ? ' sidebar-hidden' : ''}`}
     >
       <header className="titlebar">
         {/* The project list's button, only while the list is a drawer or put away. */}
@@ -826,6 +861,7 @@ export default function App() {
       </header>
       <div className="app-layout">
         <aside className="sidebar">
+          {phone && <h1 className="phone-title">더보기</h1>}
           <div className="side-me">
             <SpaceButton
               space={data.spaces.list.find((space) => space.current)}
@@ -860,6 +896,7 @@ export default function App() {
           <nav className="main-nav">
             <button
               className={view === 'timeline' ? 'active' : ''}
+              data-nav="timeline"
               onClick={() => {
                 setView('timeline');
                 setDay(recordDay(Date.now()));
@@ -869,21 +906,38 @@ export default function App() {
             </button>
             <button
               className={view === 'calendar' ? 'active' : ''}
+              data-nav="calendar"
               onClick={() => setView('calendar')}
             >
               달력
             </button>
             <button className={view === 'tasks' ? 'active' : ''} onClick={() => setView('tasks')}>
+              {phone && (
+                <i className="more-tile" aria-hidden="true">
+                  <ListChecks size={18} />
+                </i>
+              )}
               모든 업무<span>{pendingTasks.length}</span>
+              {phone && <ChevronRight className="more-go" size={18} aria-hidden="true" />}
             </button>
-            <button className={view === 'stats' ? 'active' : ''} onClick={() => setView('stats')}>
+            <button
+              className={view === 'stats' ? 'active' : ''}
+              data-nav="stats"
+              onClick={() => setView('stats')}
+            >
               통계
             </button>
             <button
               className={view === 'archive' ? 'active' : ''}
               onClick={() => setView('archive')}
             >
+              {phone && (
+                <i className="more-tile" aria-hidden="true">
+                  <Archive size={18} />
+                </i>
+              )}
               아카이브
+              {phone && <ChevronRight className="more-go" size={18} aria-hidden="true" />}
             </button>
           </nav>
           <div className="sidebar-section-title">
@@ -949,7 +1003,14 @@ export default function App() {
                       })
                     }
                   >
-                    <i className="pc" style={{ '--pc': p.color } as CSSProperties} />
+                    {phone ? (
+                      // The same letter the project's capsules carry on the day.
+                      <b className="more-tile pc" style={{ '--pc': p.color } as CSSProperties}>
+                        {[...p.name.trim()][0]}
+                      </b>
+                    ) : (
+                      <i className="pc" style={{ '--pc': p.color } as CSSProperties} />
+                    )}
                     <span title={p.name}>{p.name}</span>
                     <em>{pendingTasks.filter((t) => t.projectId === p.id).length || ''}</em>
                   </button>
@@ -1051,8 +1112,24 @@ export default function App() {
                   : `새 버전 ${data.update.latest}`}
               </button>
             )}
-            <button onClick={() => setDialog({ type: 'guide' })}>사용 안내</button>
-            <button onClick={openSettings}>{settingsLabel}</button>
+            <button onClick={() => setDialog({ type: 'guide' })}>
+              {phone && (
+                <i className="more-tile" aria-hidden="true">
+                  <BookOpen size={18} />
+                </i>
+              )}
+              사용 안내
+              {phone && <ChevronRight className="more-go" size={18} aria-hidden="true" />}
+            </button>
+            <button onClick={openSettings}>
+              {phone && (
+                <i className="more-tile" aria-hidden="true">
+                  <Settings size={18} />
+                </i>
+              )}
+              {settingsLabel}
+              {phone && <ChevronRight className="more-go" size={18} aria-hidden="true" />}
+            </button>
           </div>
         </aside>
         <main
@@ -1088,7 +1165,11 @@ export default function App() {
             <Stats data={data} now={now} tools={viewTools} onToast={setToast} onError={setError} />
           ) : (
             <>
-              <ViewHead title={view === 'tasks' ? '모든 업무' : '아카이브'} tools={viewTools}>
+              <ViewHead
+                title={view === 'tasks' ? '모든 업무' : '아카이브'}
+                tools={viewTools}
+                back={phone ? { label: '더보기', onClick: () => setSidebar('pinned') } : undefined}
+              >
                 {view === 'tasks' && (
                   <div className="task-filters">
                     <label className="completed-visibility">
@@ -1099,15 +1180,16 @@ export default function App() {
                       />
                       지난 완료 업무 포함
                     </label>
-                    <select
-                      aria-label="업무 정렬"
+                    <Choice
+                      title="업무 정렬"
                       value={data.settings.taskSort}
-                      onChange={(e) => void run('settings:update', { taskSort: e.target.value })}
-                    >
-                      <option value="recent">목록 순서</option>
-                      <option value="priority">중요도순</option>
-                      <option value="due">마감순</option>
-                    </select>
+                      onChange={(taskSort) => void run('settings:update', { taskSort })}
+                      options={[
+                        { value: 'recent', label: '목록 순서' },
+                        { value: 'priority', label: '중요도순' },
+                        { value: 'due', label: '마감순' },
+                      ]}
+                    />
                   </div>
                 )}
               </ViewHead>
@@ -1133,7 +1215,8 @@ export default function App() {
           )}
         </main>
         <aside className="insights">
-          {selected && showTimer ? (
+          {phone && <h1 className="phone-title">업무</h1>}
+          {phone ? null : selected && showTimer ? (
             <TaskPanel
               ctx={ctx}
               task={selected}
@@ -1161,6 +1244,7 @@ export default function App() {
               sessions={sessionsToday.filter((s) => recordDay(s.startedAt) === day).length}
               onOpen={(t) => void selectTask(t)}
               run={run}
+              menu={phone ? ctx.menu : undefined}
             />
           )}
           <Unscheduled ctx={ctx} tasks={pendingTasks.filter(matching)} newTask={newTask} />
@@ -1207,28 +1291,53 @@ export default function App() {
         aria-label="프로젝트 목록 닫기"
         onClick={() => setSidebar(false)}
       />
-      {/* In a single-column window the open screen and the tasks take turns; this is the switch.
-          Its first button carries the name of the screen it brings back. */}
-      <nav className="fold-switch" aria-label="화면 전환">
-        <button
-          aria-pressed={!sideShown}
-          onClick={() => {
+      {/* In a single-column window the workspace and the tasks take turns; this is the switch. */}
+      {phone ? (
+        <PhoneNav
+          tab={sidebar ? null : phoneTab}
+          more={!!sidebar || (!sideShown && (view === 'tasks' || view === 'archive'))}
+          onTab={(tab) => {
+            setSidebar(false);
+            if (tab === 'today' && phoneTab === 'today') setDay(recordDay(Date.now()));
             setShowTimer(false);
-            setShowList(false);
+            setShowList(tab === 'tasks');
+            if (tab !== 'tasks') setView(tab === 'today' ? 'timeline' : tab);
           }}
-        >
-          {screenName}
-        </button>
-        <button
-          aria-pressed={sideShown}
-          onClick={() => {
-            setShowTimer(true);
-            setShowList(true);
-          }}
-        >
-          업무
-        </button>
-      </nav>
+          onMore={() => toggleSidebar()}
+          onAdd={(event) =>
+            ctx.menu(event, '추가', [
+              { label: '새 업무', onSelect: newTask },
+              { label: '시간 계획', onSelect: () => setDialog({ type: 'plan' }) },
+              { label: '집중 기록 추가', onSelect: () => setDialog({ type: 'addSession' }) },
+              null,
+              { label: '새 프로젝트', onSelect: () => setDialog({ type: 'project' }) },
+            ])
+          }
+        />
+      ) : (
+        // In a single-column window the open screen and the tasks take turns; this is the switch.
+        // Its first button carries the name of the screen it brings back.
+        <nav className="fold-switch" aria-label="화면 전환">
+          <button
+            aria-pressed={!sideShown}
+            onClick={() => {
+              setShowTimer(false);
+              setShowList(false);
+            }}
+          >
+            {screenName}
+          </button>
+          <button
+            aria-pressed={sideShown}
+            onClick={() => {
+              setShowTimer(true);
+              setShowList(true);
+            }}
+          >
+            업무
+          </button>
+        </nav>
+      )}
       <TimerBar
         ctx={ctx}
         selected={selected}
@@ -1250,7 +1359,33 @@ export default function App() {
           setSelectedId(task.id);
           setShowTimer(true);
         }}
+        sheet={timerSheet}
+        setSheet={setTimerSheet}
       />
+      {phone && selected && showTimer && (
+        <PhoneSheet
+          label={selected.title}
+          className="task-sheet"
+          onClose={() => setShowTimer(false)}
+        >
+          <TaskPanel
+            ctx={ctx}
+            task={selected}
+            onNext={() => void startNext()}
+            onFold={() => setShowTimer(false)}
+            onTag={(tag) => {
+              setSearch(tag);
+              setShowTimer(false);
+            }}
+            onFocus={() => {
+              // Its own session is opened; anything else is started with the bar's settings.
+              if (current?.taskId !== selected.id) void toggleTimer();
+              setShowTimer(false);
+              setTimerSheet(true);
+            }}
+          />
+        </PhoneSheet>
+      )}
       {error && (
         <div className="error-banner" role="alert">
           <span>{error}</span>
@@ -1726,6 +1861,16 @@ function TaskDialog({
   const form = draft.value,
     set = draft.set;
   const [error, setError] = useState('');
+  // A new task on a phone asks for its name, project, deadline and importance; the rest waits
+  // behind one line until it is wanted, or is already there because something is in it.
+  const phone = usePhone();
+  const [more, setMore] = useState(
+    () =>
+      !!task ||
+      !!(form.start || form.tags || form.notes || form.total || form.review || form.stuck) ||
+      form.steps.length > 0,
+  );
+  const all = more || !phone;
   // Closing without saving keeps what was typed; the next time this window opens it is back.
   const leave = () => {
     if (draft.dirty) notify('쓰던 내용은 보관해 뒀어요. 다시 열면 이어서 쓸 수 있어요.');
@@ -1779,32 +1924,40 @@ function TaskDialog({
             autoFocus
           />
         </label>
-        <div className="form-grid">
-          <label className="field">
-            <span>프로젝트</span>
-            <select
-              required
-              value={form.project}
-              onChange={(e) => set({ project: e.target.value })}
-            >
-              {data.projects
-                .filter((p) => !p.archived && (!p.isInbox || p.id === task?.projectId))
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.isInbox ? '미분류' : p.name}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>
-              마감일{' '}
-              <small>{task?.needsDate ? '불러온 업무예요 · 날짜를 정해 주세요' : '선택'}</small>
-            </span>
-            <input type="date" value={form.due} onChange={(e) => set({ due: e.target.value })} />
-          </label>
+        <div className={phone ? 'field-rows' : 'form-grid'}>
+          <ChoiceRow
+            label="프로젝트"
+            title="프로젝트"
+            icon={<Folder size={20} />}
+            required
+            value={form.project}
+            onChange={(project) => set({ project })}
+            options={data.projects
+              .filter((p) => !p.archived && (!p.isInbox || p.id === task?.projectId))
+              .map((p) => ({
+                value: p.id,
+                label: p.isInbox ? '미분류' : p.name,
+                color: p.color,
+              }))}
+          />
+          <DateRow
+            label="마감일"
+            hint={task?.needsDate ? '불러온 업무예요 · 날짜를 정해 주세요' : '선택'}
+            title="마감일"
+            icon={<CalendarDays size={20} />}
+            empty={task?.needsDate ? '날짜를 정해 주세요' : '없음'}
+            value={form.due}
+            onChange={(due) => set({ due })}
+          />
           <div className="field">
-            <span>중요도</span>
+            <span>
+              {phone && (
+                <i className="field-row-icon" aria-hidden="true">
+                  <Flag size={20} />
+                </i>
+              )}
+              중요도
+            </span>
             <div className="segmented" role="group" aria-label="중요도">
               {PRIORITIES.map((item) => (
                 <button
@@ -1819,29 +1972,36 @@ function TaskDialog({
             </div>
           </div>
           {/* A task that runs over several days also has a first day. */}
+          {all && (
+            <DateRow
+              label="시작일"
+              hint="선택"
+              title="시작일"
+              icon={<CalendarArrowUp size={20} />}
+              value={form.start}
+              onChange={(start) => set({ start })}
+            />
+          )}
+        </div>
+        {!all && (
+          <button type="button" className="form-more" onClick={() => setMore(true)}>
+            시작일, 태그, {study ? '분량, ' : ''}단계, 메모 정하기
+          </button>
+        )}
+        {all && (
           <label className="field">
             <span>
-              시작일 <small>선택</small>
+              태그 <small>쉼표로 구분</small>
             </span>
             <input
-              type="date"
-              value={form.start}
-              onChange={(e) => set({ start: e.target.value })}
+              value={form.tags}
+              maxLength={500}
+              onChange={(e) => set({ tags: e.target.value })}
+              placeholder="과제, 코딩, 읽기"
             />
           </label>
-        </div>
-        <label className="field">
-          <span>
-            태그 <small>쉼표로 구분</small>
-          </span>
-          <input
-            value={form.tags}
-            maxLength={500}
-            onChange={(e) => set({ tags: e.target.value })}
-            placeholder="과제, 코딩, 읽기"
-          />
-        </label>
-        {study && (
+        )}
+        {all && study && (
           <div className="form-grid amount-row">
             <div className="field">
               <span>
@@ -1916,22 +2076,24 @@ function TaskDialog({
             </div>
           </div>
         )}
-        <div className="field">
-          <span>
-            단계 나누기 <small>Enter 다음 단계 · Shift+Enter 줄바꿈</small>
-          </span>
-          <StepsEditor steps={form.steps} onChange={(steps) => set({ steps })} />
-        </div>
-        <label className="field">
-          <span>메모</span>
-          <textarea
-            rows={3}
-            maxLength={20000}
-            value={form.notes}
-            onChange={(e) => set({ notes: e.target.value })}
-            placeholder="다음에 할 일, 기억해 둘 내용을 적어 주세요."
-          />
-        </label>
+        {all && (
+          <div className="field">
+            <span>단계 나누기 {!phone && <small>Enter 다음 단계 · Shift+Enter 줄바꿈</small>}</span>
+            <StepsEditor steps={form.steps} onChange={(steps) => set({ steps })} />
+          </div>
+        )}
+        {all && (
+          <label className="field">
+            <span>메모</span>
+            <textarea
+              rows={3}
+              maxLength={20000}
+              value={form.notes}
+              onChange={(e) => set({ notes: e.target.value })}
+              placeholder="다음에 할 일, 기억해 둘 내용을 적어 주세요."
+            />
+          </label>
+        )}
         <p className="form-hint">
           {isMac ? (
             <>
@@ -1943,7 +2105,7 @@ function TaskDialog({
               프로젝트와 태그는 이 앱에서 관리해요.
             </>
           ) : (
-            '이 PC에 저장돼요.'
+            `이 ${deviceName}에 저장돼요.`
           )}
         </p>
         {error && <p className="field-error">{error}</p>}
@@ -2000,6 +2162,7 @@ function ProjectDialog({
   onArchive: () => Promise<unknown>;
   onDelete: () => Promise<unknown>;
 }) {
+  const phone = usePhone();
   const draft = useDraft(project ? `project:${project.id}` : 'project:new', {
     name: project?.name || '',
     color: project?.color || colors[0],
@@ -2084,23 +2247,25 @@ function ProjectDialog({
             </div>
           </div>
           {!project && templates.length > 0 && (
-            <label className="field">
-              <span>
-                저장한 구성에서 시작 <small>선택</small>
-              </span>
-              <select
-                aria-label="저장한 구성"
+            <div className={phone ? 'field-rows' : undefined}>
+              <ChoiceRow
+                label="저장한 구성에서 시작"
+                hint="선택"
+                title="저장한 구성"
+                name="저장한 구성"
+                icon={<LayoutTemplate size={20} />}
                 value={template}
-                onChange={(e) => draft.set({ template: e.target.value })}
-              >
-                <option value="">빈 프로젝트</option>
-                {templates.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name} · 업무 {item.taskCount}개
-                  </option>
-                ))}
-              </select>
-            </label>
+                onChange={(value) => draft.set({ template: value })}
+                options={[
+                  { value: '', label: '빈 프로젝트' },
+                  ...templates.map((item) => ({
+                    value: item.id,
+                    label: item.name,
+                    note: `업무 ${item.taskCount}개`,
+                  })),
+                ]}
+              />
+            </div>
           )}
           {project && !project.archived && (
             <div className="setting-row">
@@ -2381,6 +2546,7 @@ function GoalDialog({
   notify: (message: string) => void;
   save: (name: string, date: string, end: string) => Promise<boolean>;
 }) {
+  const phone = usePhone();
   const draft = useDraft('goal', { name, date, end });
   const { name: goalName, date: goalDate, end: goalEnd } = draft.value,
     setGoalName = (value: string) => draft.set({ name: value });
@@ -2409,28 +2575,26 @@ function GoalDialog({
             onChange={(e) => setGoalName(e.target.value)}
           />
         </label>
-        <div className="form-grid">
-          <label className="field">
-            <span>목표 날짜</span>
-            <input
-              type="date"
-              required
-              value={goalDate}
-              onChange={(e) => draft.set({ date: e.target.value })}
-            />
-          </label>
+        <div className={phone ? 'field-rows' : 'form-grid'}>
+          <DateRow
+            label="목표 날짜"
+            title="목표 날짜"
+            icon={<Target size={20} />}
+            required
+            empty="날짜 고르기"
+            value={goalDate}
+            onChange={(date) => draft.set({ date })}
+          />
           {/* A goal that runs over several days also has a last day. */}
-          <label className="field">
-            <span>
-              끝나는 날 <small>선택 · 며칠에 걸친 목표일 때</small>
-            </span>
-            <input
-              type="date"
-              min={goalDate || undefined}
-              value={goalEnd}
-              onChange={(e) => draft.set({ end: e.target.value })}
-            />
-          </label>
+          <DateRow
+            label="끝나는 날"
+            hint="선택 · 며칠에 걸친 목표일 때"
+            title="끝나는 날"
+            icon={<Flag size={20} />}
+            min={goalDate || undefined}
+            value={goalEnd}
+            onChange={(end) => draft.set({ end })}
+          />
         </div>
         {goalName.trim() && goalDate && (
           <div className="goal-preview">
@@ -2754,14 +2918,20 @@ function SettingsDialog({
           <div className="setting-row">
             <span>
               이 {deviceName}에 안전하게 보관
-              <small>프로젝트와 집중 기록은 로컬 SQLite에 저장돼요.</small>
+              <small>
+                {isWeb
+                  ? '프로젝트와 집중 기록은 이 브라우저 안에만 저장돼요.'
+                  : '프로젝트와 집중 기록은 로컬 SQLite에 저장돼요.'}
+              </small>
             </span>
-            <button
-              className="secondary"
-              onClick={() => void api.command('data:show').catch((e) => onError(errors(e)))}
-            >
-              저장 폴더
-            </button>
+            {!isWeb && (
+              <button
+                className="secondary"
+                onClick={() => void api.command('data:show').catch((e) => onError(errors(e)))}
+              >
+                저장 폴더
+              </button>
+            )}
           </div>
           <div className="setting-row">
             <span>버전</span>

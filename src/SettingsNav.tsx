@@ -30,15 +30,21 @@ export default function SettingsNav({
       if (scroller.scrollTop === settled.current) return;
       settled.current = -1;
       const line = scroller.getBoundingClientRect().top + 160;
-      const passed = [...scroller.querySelectorAll<HTMLElement>('[data-settings]')].filter(
-        (part) => part.getBoundingClientRect().top <= line,
-      );
+      // A part that is not shown here (the web app leaves some out) is never the one being read.
+      const shown = [...scroller.querySelectorAll<HTMLElement>('[data-settings]')].filter(
+          (part) => part.offsetHeight,
+        ),
+        passed = shown.filter((part) => part.getBoundingClientRect().top <= line);
       // The last parts are too short to reach the line: at the end, the last one is being read.
       const atEnd = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
-      const page = atEnd ? pages.at(-1)![0] : (passed.at(-1)?.dataset.settings as SettingsPage);
+      // Before any part has reached the line, the first one is the one being read.
+      const page = atEnd
+        ? pages.at(-1)![0]
+        : ((passed.at(-1) ?? shown[0])?.dataset.settings as SettingsPage);
       if (page) setCurrent(page);
     };
     if (initial) show(initial);
+    else follow();
     scroller.addEventListener('scroll', follow);
     return () => scroller.removeEventListener('scroll', follow);
   }, []);
@@ -55,6 +61,7 @@ export default function SettingsNav({
           <button
             key={page}
             type="button"
+            data-page={page}
             aria-current={page === current || undefined}
             onClick={() => show(page)}
           >

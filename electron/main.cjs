@@ -33,7 +33,7 @@ const {
   MAX_BYTES,
 } = require('./records.cjs');
 const { createExtras } = require('./extras.cjs');
-const { withDefaults } = require('./prefs.cjs');
+const { withDefaults, pickPreferences } = require('./prefs.cjs');
 const { createFold, inside } = require('./mini.cjs');
 app.setName('archive');
 // The public app uses a separate data directory from the personal build.
@@ -1197,6 +1197,22 @@ function setupIPC() {
             }
           break;
         }
+        case 'plan:move': {
+          const before = store.plan(String(p.id || ''));
+          const plan = (await extras.command('plan:move', p)).result;
+          result = plan;
+          // Its copy in Google Calendar is made again at the new time; the plan moves either way.
+          if (before?.googleEventId && google.enabled())
+            try {
+              await google.deletePlan(before);
+              store.linkPlan(plan.id, { googleEventId: '', googleCalendarId: '' });
+              result = store.linkPlan(plan.id, await google.addPlan(plan, store.task(plan.taskId)));
+              syncGoogle(true);
+            } catch (error) {
+              result = { ...store.plan(plan.id), googleError: error.message };
+            }
+          break;
+        }
         case 'plan:delete': {
           const plan = store.plan(String(p.id || ''));
           await extras.command('plan:delete', p);
@@ -1305,6 +1321,7 @@ function setupIPC() {
               p.goalDate ?? '',
               p.goalEndDate ?? '',
             );
+            const colour = pickPreferences({ pointColor: p.pointColor });
             const made = spaces.add(p.name);
             const saved = openSpace(made.id);
             if (goal.name)
@@ -1314,6 +1331,8 @@ function setupIPC() {
                 goalDate: goal.date,
                 goalEndDate: goal.endDate,
               });
+            // The colour it is marked in, where one was chosen with its name.
+            if (colour.pointColor) store.updatePreferences(colour);
             result = { id: made.id, saved };
           } else if (command === 'space:rename') result = spaces.rename(text(p.id, 100), p.name);
           else if (command === 'space:export') {

@@ -1,0 +1,690 @@
+/* The day on a phone: the date, the week to move through, and the day's plans one under another
+   as capsules on a line. Loaded only by the web build, and every rule sits under .phone. */
+.phone .day-main {
+  padding: 0;
+  scroll-padding-top: 150px;
+}
+.phone .day-main button:active:not(:disabled) {
+  background: none;
+}
+
+/* ---- The date and the week stay; the day scrolls under them ---- */
+.phone .day-head {
+  flex-wrap: wrap;
+  align-items: center;
+  height: 68px;
+  padding: 8px 12px 0 20px;
+}
+.phone .day-date h1 {
+  font-size: 26px;
+  line-height: 34px;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+}
+/* The title is a button: a small arrow after it says so, and the month opens from it. */
+.phone .day-date {
+  padding-right: 22px;
+}
+.phone .day-date .day-jump,
+.phone .day-date .day-jump:active {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  padding: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-3);
+}
+.phone .day-date h1 span {
+  margin-left: 4px;
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--text-3);
+}
+.phone .day-move {
+  margin: 0 0 0 auto;
+}
+/* The week below is flicked from side to side, so the arrows go; "오늘" shows only away from it. */
+.phone .day-move button {
+  display: none;
+}
+.phone .day-move button:not([aria-label], .here) {
+  display: block;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 16px;
+  background: var(--sel) !important;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.phone .day-meter {
+  flex: 1 0 100%;
+  order: 3;
+  margin: -2px 0 0;
+  padding: 0;
+}
+.phone .day-meter p {
+  font-size: 13px;
+  line-height: 20px;
+  text-align: left;
+  color: var(--text-2);
+}
+.phone .day-meter div {
+  display: none;
+}
+.phone .day-week {
+  position: sticky;
+  z-index: 5;
+  top: 68px;
+  gap: 0;
+  margin: 0;
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--main);
+}
+.phone .day-week button,
+.phone .day-week button.on {
+  display: grid;
+  justify-items: center;
+  height: auto;
+  padding: 0;
+  border-radius: 12px;
+  background: none !important;
+  text-align: center;
+}
+.phone .day-week span {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+.phone .day-week span b,
+.phone .day-week .off span b {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  border-radius: 50%;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+.phone .day-week .on span {
+  font-weight: 650;
+  color: var(--text);
+}
+.phone .day-week .on span b {
+  background: var(--text);
+  color: var(--main);
+}
+.phone .day-week .today:not(.on) span b {
+  color: var(--red);
+}
+.phone .day-week .today:not(.on) span {
+  color: var(--red);
+}
+.phone .day-week button:active span b {
+  background: var(--sel);
+}
+.phone .day-week button.on:active span b {
+  background: var(--text);
+}
+/* What each day went to, as a short row of the projects' colours under its number. */
+.phone .day-week i {
+  justify-content: center;
+  gap: 2px;
+  width: 30px;
+  height: 4px;
+  margin-top: 4px;
+}
+.phone .day-week u {
+  min-width: 4px;
+  border-radius: 2px;
+}
+.phone .day-tools {
+  display: none;
+}
+.phone .all-day {
+  margin: 12px 20px 0;
+}
+.phone .day-main > .day-scroll {
+  margin: 0;
+  padding: 26px 0 8px;
+  touch-action: pan-y;
+}
+
+/* ---- The line ---- */
+.pd-line {
+  --time: 46px;
+  --cap: 48px;
+  --track: color-mix(in oklab, var(--text) 9%, var(--main));
+  --track-past: color-mix(in oklab, var(--text) 24%, var(--main));
+  position: relative;
+}
+/* A day turned to comes in from the side it was turned from. */
+.pd-line.from-next {
+  animation: pd-turn 0.22s cubic-bezier(0.2, 0.7, 0.2, 1);
+  --from: 18px;
+}
+.pd-line.from-prev {
+  animation: pd-turn 0.22s cubic-bezier(0.2, 0.7, 0.2, 1);
+  --from: -18px;
+}
+@keyframes pd-turn {
+  from {
+    opacity: 0;
+    transform: translateX(var(--from));
+  }
+}
+.pd-row,
+.pd-gap,
+.pd-join {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--time) var(--cap) minmax(0, 1fr) 48px;
+  padding-right: 10px;
+}
+.pd-row {
+  align-items: center;
+  min-height: var(--h);
+}
+/* What ties one capsule to the next: a line down the middle of their column. */
+.pd-join,
+.pd-gap {
+  --line: var(--track);
+  /* Dashes with round ends, 4 by 7 with 5 between. */
+  --dash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='12'%3E%3Crect width='4' height='7' rx='2'/%3E%3C/svg%3E");
+}
+.pd-join.behind,
+.pd-gap.behind {
+  --line: var(--track-past);
+}
+.pd-join {
+  height: 10px;
+}
+.pd-join::before,
+.pd-gap::before,
+.pd-gap i.now {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--time) + var(--cap) / 2 - 2px);
+  width: 4px;
+}
+.pd-join::before {
+  background: var(--line);
+}
+/* Two at one time: the line between them says so. */
+.pd-join.clash {
+  align-items: center;
+  height: 30px;
+}
+.pd-join.clash::before {
+  background: var(--red);
+  opacity: 0.55;
+}
+.pd-join > span {
+  grid-column: 3 / -1;
+  padding-left: 10px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--red);
+}
+/* Nothing planned: the line thins to dashes and says how long the stretch is. */
+.pd-gap {
+  align-items: center;
+  height: var(--h, 44px);
+}
+.pd-gap::before,
+.pd-gap i.now {
+  top: 6px;
+  bottom: 6px;
+  background: var(--line);
+  -webkit-mask: var(--dash) top / 4px 12px repeat-y;
+  mask: var(--dash) top / 4px 12px repeat-y;
+}
+.pd-gap.end::before {
+  bottom: auto;
+  height: 31px;
+}
+.pd-gap > span {
+  grid-column: 3 / -1;
+  padding-left: 10px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-3);
+}
+/* The part of an empty stretch that is already behind, and the moment it is now. */
+.pd-gap i.now {
+  bottom: auto;
+  background: var(--track-past);
+}
+.pd-gap.now::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--time) + var(--cap) / 2 - 5px);
+  top: calc(var(--now, 0px) - 5px);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--red);
+  box-shadow: 0 0 0 3px var(--main);
+}
+.pd-gap.lead {
+  --now: 10px;
+  height: 52px;
+}
+.pd-gap.lead::before {
+  top: 22px;
+}
+.pd-gap.lead i.now {
+  display: none;
+}
+.pd-gap.lead .pd-here {
+  top: 10px;
+}
+/* Now, inside something under way: a notch on the capsule's edge beside the time. */
+.pd-tick {
+  position: absolute;
+  z-index: 1;
+  left: calc(var(--time) - 3px);
+  width: 9px;
+  height: 3px;
+  margin-top: -1.5px;
+  border-radius: 1.5px;
+  background: var(--red);
+  box-shadow: 0 0 0 2px var(--main);
+}
+
+/* ---- Times, beside the edges they belong to ---- */
+.pd-at,
+.pd-here {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--time) - 7px);
+  transform: translateY(-50%);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: right;
+  letter-spacing: -0.01em;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.pd-here {
+  font-weight: 700;
+  color: var(--red);
+}
+
+/* ---- A capsule: as long as its plan, filled as far as it has been worked on ---- */
+.pd-cap {
+  position: relative;
+  grid-column: 2;
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  width: var(--cap);
+  height: var(--h);
+  padding: 0;
+  border-radius: calc(var(--cap) / 2);
+  background: var(--track) !important;
+}
+.pd-cap b {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 700;
+  color: var(--ct, var(--text-2));
+}
+/* The colour, from the top down as far as the work has come. It holds the letter a second time,
+   in white and in the same place, and cuts it off at its own edge. */
+.pd-cap i {
+  position: absolute;
+  inset: 0 0 auto;
+  overflow: hidden;
+  background: var(--c);
+}
+.pd-cap i b {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  place-items: center;
+  height: var(--h);
+  color: #fff;
+}
+.pd-cap svg {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* Someone else's calendar: there, but not something to work through. */
+.pd-row.event .pd-cap {
+  background: none !important;
+  box-shadow: inset 0 0 0 1.5px var(--rule-2);
+}
+
+/* ---- What it is ---- */
+.pd-text {
+  grid-column: 3;
+  display: grid;
+  align-content: center;
+  gap: 1px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 2px 4px 2px 10px;
+  border-radius: 10px;
+  text-align: left;
+}
+.pd-text .w,
+.pd-text .s {
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: -0.005em;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pd-text b {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.pd-text .s strong {
+  font-weight: 600;
+  color: var(--ct, var(--text));
+}
+.pd-row.done .pd-text b {
+  color: var(--text-3);
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+.pd-row.done .pd-text .w {
+  color: var(--text-3);
+}
+button.pd-text:active {
+  background: var(--sel) !important;
+}
+
+/* ---- Done ---- */
+.pd-check {
+  grid-column: 4;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+}
+.pd-check i {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--c);
+  border-radius: 50%;
+  transition:
+    background-color 0.16s,
+    transform 0.16s;
+}
+.pd-check svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: -1px;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+}
+.pd-check[aria-checked='true'] i {
+  background: var(--c);
+}
+.pd-check[aria-checked='true'] svg {
+  opacity: 1;
+}
+.pd-check:active i {
+  transform: scale(0.88);
+}
+
+/* ---- Nothing yet ---- */
+.pd-line.empty {
+  padding: 56px 32px 40px;
+}
+.phone .pd-line .day-empty {
+  position: static;
+  font-size: 15px;
+  line-height: 22px;
+  text-align: center;
+  color: var(--text-2);
+}
+.phone .pd-line .day-empty b {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.pd-plan,
+.pd-plan:hover:not(:disabled) {
+  display: block;
+  height: 44px;
+  margin: 20px auto 0;
+  padding: 0 20px;
+  border-radius: 22px;
+  background: var(--text) !important;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--main);
+}
+.pd-plan:active {
+  opacity: 0.8;
+}
+/* Being worked on right now: the capsule wears a ring. */
+.pd-row.live .pd-cap {
+  box-shadow:
+    0 0 0 2px var(--main),
+    0 0 0 4px var(--c);
+}
+
+/* ---- What is under the line ---- */
+.phone .day-finished,
+.phone .day-records {
+  margin: 20px 20px 0;
+  padding: 0;
+}
+.phone .day-finished h2,
+.phone .day-records h2 {
+  margin-bottom: 4px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-2);
+}
+.phone .day-finished button,
+.phone .day-record > .open {
+  min-height: 48px;
+  font-size: 15px;
+}
+.phone .day-record > button {
+  min-height: 44px;
+}
+/* A record: what and where on the left, how long and when on the right. Its menu is a long press. */
+.phone .day-record > button:not(.open) {
+  display: none;
+}
+.phone .day-record > .open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 12px;
+  padding: 8px 0;
+}
+.phone .day-record .open > span {
+  grid-area: 1 / 1 / 3 / 2;
+}
+.phone .day-record .open > strong {
+  grid-area: 1 / 2;
+  justify-self: end;
+  font-size: 15px;
+  line-height: 22px;
+}
+.phone .day-record .open > time {
+  grid-area: 2 / 2;
+  display: block;
+  justify-self: end;
+  width: auto;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-3);
+}
+.phone .day-record b {
+  font-size: 15px;
+  line-height: 22px;
+}
+.phone .day-record small {
+  font-size: 13px;
+  line-height: 18px;
+}
+.phone .day-finished button span {
+  font-size: 13px;
+}
+.phone :is(.day-finished button, .day-record > .open):active {
+  background: var(--sel) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pd-check i {
+    transition: none;
+  }
+  .pd-line {
+    animation: none !important;
+  }
+}
+
+/* ---- A plan picked up by a finger and carried to another time ---- */
+/* Held: it comes off the page as a card. */
+.pd-row[data-hold] {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.pd-row.lifted {
+  z-index: 3;
+}
+.pd-row.lifted::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -8px 6px -8px calc(var(--time) - 10px);
+  border-radius: 24px;
+  background: var(--raised);
+  box-shadow: var(--raised-shadow);
+  animation: pd-lift 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes pd-lift {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+/* Carried: where it would land is an empty outline with its two times, and the plan itself rides
+   beside the finger. */
+.pd-row.slot::before {
+  display: none;
+}
+.pd-row.slot .pd-cap {
+  border: 2px solid color-mix(in oklab, var(--text) 16%, var(--main));
+  background: var(--main) !important;
+}
+.pd-row.slot .pd-cap > * {
+  visibility: hidden;
+}
+.pd-row.slot :is(.pd-text, .pd-check) {
+  visibility: hidden;
+}
+.pd-row.slot .pd-at {
+  font-weight: 750;
+  font-style: italic;
+  color: var(--text);
+}
+.pd-at.to {
+  top: auto;
+  bottom: 0;
+  transform: translateY(50%);
+}
+.pd-pill {
+  position: fixed;
+  z-index: 60;
+  top: -30px;
+  left: 100px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 116px);
+  height: 60px;
+  padding: 0 18px 0 8px;
+  border-radius: 30px;
+  background: var(--raised);
+  box-shadow: var(--raised-shadow);
+  pointer-events: none;
+  animation: pd-lift 0.14s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.pd-pill > i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--c);
+  font-style: normal;
+}
+.pd-pill > i b {
+  font-size: 17px;
+  font-weight: 700;
+  color: #fff;
+}
+.pd-pill > span {
+  min-width: 0;
+  display: grid;
+}
+.pd-pill small {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-2);
+}
+.pd-pill span > b {
+  overflow: hidden;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}

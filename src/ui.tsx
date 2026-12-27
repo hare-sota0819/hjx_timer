@@ -121,3 +121,16 @@ export function DraftNote({ reset }: { reset: () => void }) {
     </p>
   );
 }
+
+/** A large line with the one word it is about marked in the app's own colour. */
+export function Marked({ text, word }: { text: string; word?: string }) {
+  const at = word ? text.indexOf(word) : -1;
+  if (at < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, at)}
+      <mark className="pt">{word}</mark>
+      {text.slice(at + word!.length)}
+    </>
+  );
+}

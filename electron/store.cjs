@@ -659,9 +659,8 @@ class Store {
       .all(after, until)
       .map((row) => ({ ...row }));
   }
-  addPlan({ taskId, startAt, endAt }) {
-    const task = this.task(taskId);
-    if (!task || task.archived) throw new Error('업무를 찾을 수 없어요.');
+  /** Refuses a plan's times that are no times, too short or longer than a day. */
+  checkPlanTimes(startAt, endAt) {
     if (
       ![startAt, endAt].every(
         (value) => Number.isFinite(value) && value >= 0 && value <= 8640000000000000,
@@ -670,6 +669,11 @@ class Store {
       throw new Error('계획한 시간을 확인해 주세요.');
     if (endAt - startAt < 5 * 60000) throw new Error('계획은 5분 이상이어야 해요.');
     if (endAt - startAt > 24 * 3600000) throw new Error('계획은 하루를 넘길 수 없어요.');
+  }
+  addPlan({ taskId, startAt, endAt }) {
+    const task = this.task(taskId);
+    if (!task || task.archived) throw new Error('업무를 찾을 수 없어요.');
+    this.checkPlanTimes(startAt, endAt);
     const plan = {
       id: randomUUID(),
       taskId,
@@ -692,6 +696,13 @@ class Store {
     this.db
       .prepare('UPDATE plans SET googleEventId=?, googleCalendarId=? WHERE id=?')
       .run(googleEventId, googleCalendarId, id);
+    return this.plan(id);
+  }
+  /** Puts a plan at other times; what it is a plan of, and its copy in Google, stay as they are. */
+  movePlan(id, { startAt, endAt }) {
+    if (!this.plan(id)) throw new Error('계획을 찾을 수 없어요.');
+    this.checkPlanTimes(startAt, endAt);
+    this.db.prepare('UPDATE plans SET startAt=?, endAt=? WHERE id=?').run(startAt, endAt, id);
     return this.plan(id);
   }
   deletePlan(id) {

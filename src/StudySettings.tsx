@@ -4,6 +4,9 @@ import { isMac } from './platform';
 import { errors } from './utils';
 import { playSound } from './sound';
 import './features.css';
+import { isWeb } from './phone';
+import { Choice as ListChoice } from './PhoneField';
+import { PointPicker } from './Point';
 
 const api = window.focusdesk;
 type Patch = Partial<StudyPreferences>;
@@ -154,20 +157,13 @@ export function Choice<T extends string | number>({
         {label}
         {hint && <small>{hint}</small>}
       </span>
-      <select
-        aria-label={label}
+      <ListChoice
+        title={label}
         value={String(value)}
         disabled={disabled}
-        onChange={(event) =>
-          onChange(options.find(([option]) => String(option) === event.target.value)![0])
-        }
-      >
-        {options.map(([option, text]) => (
-          <option key={String(option)} value={String(option)}>
-            {text}
-          </option>
-        ))}
-      </select>
+        onChange={(next) => onChange(options.find(([option]) => String(option) === next)![0])}
+        options={options.map(([option, text]) => ({ value: String(option), label: text }))}
+      />
     </label>
   );
 }
@@ -255,23 +251,40 @@ export default function StudySettings({
   return (
     <>
       <Section page="screen" title="화면" label="화면">
-        <div className="setting-row">
-          <span>
-            테마
-            <small>시스템 설정을 고르면 컴퓨터의 밝은 모드와 어두운 모드를 따라가요.</small>
-          </span>
-          <div className="segmented" role="group" aria-label="테마">
-            {THEMES.map(([value, name]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={settings.theme === value}
-                onClick={() => update({ theme: value })}
-              >
-                {name}
-              </button>
-            ))}
+        {/* A phone follows its own setting. */}
+        {!isWeb && (
+          <div className="setting-row">
+            <span>
+              테마
+              <small>시스템 설정을 고르면 컴퓨터의 밝은 모드와 어두운 모드를 따라가요.</small>
+            </span>
+            <div className="segmented" role="group" aria-label="테마">
+              {THEMES.map(([value, name]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={settings.theme === value}
+                  onClick={() => update({ theme: value })}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
           </div>
+        )}
+        <div className="setting-row point-row">
+          <span>
+            강조색
+            <small>
+              {isWeb
+                ? '타이머와 지금 표시에 쓰는 색이에요.'
+                : '워크스페이스마다 따로 정할 수 있어요.'}
+            </small>
+          </span>
+          <PointPicker
+            value={settings.pointColor}
+            onChange={(pointColor) => update({ pointColor })}
+          />
         </div>
       </Section>
 
@@ -418,14 +431,16 @@ export default function StudySettings({
             />
           </label>
         )}
-        {number(
-          'idleMinutes',
-          '자리 비움 자동 일시정지 (0은 끔)',
-          0,
-          60,
-          '분',
-          '키보드와 마우스 입력이 없을 때 멈추고 그 시간을 기록에서 빼요. 책으로 공부할 때는 꺼 두세요.',
-        )}
+        {/* A phone has no keyboard or mouse to watch. */}
+        {!isWeb &&
+          number(
+            'idleMinutes',
+            '자리 비움 자동 일시정지 (0은 끔)',
+            0,
+            60,
+            '분',
+            '키보드와 마우스 입력이 없을 때 멈추고 그 시간을 기록에서 빼요. 책으로 공부할 때는 꺼 두세요.',
+          )}
         <Choice
           label="하루 시작 시각"
           hint="하루 시작 시각 전의 기록은 전날로 집계돼요."
@@ -437,8 +452,9 @@ export default function StudySettings({
           onChange={(value) => update({ dayStartHour: value })}
         />
         <p className="settings-description">
-          {isMac ? 'Mac이 잠들면' : 'PC가 절전 모드에 들어가면'} 측정은 자동 일시정지돼요. 앱 재시작
-          시 마지막 기록 지점에서 복구돼요.
+          {isWeb
+            ? '화면을 끄거나 다른 앱으로 가도 측정은 시계대로 이어져요.'
+            : `${isMac ? 'Mac이 잠들면' : 'PC가 절전 모드에 들어가면'} 측정은 자동 일시정지돼요. 앱 재시작 시 마지막 기록 지점에서 복구돼요.`}
         </p>
       </Section>
 

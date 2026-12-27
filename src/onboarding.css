@@ -292,18 +292,19 @@
   font-weight: 600;
   letter-spacing: -0.02em;
 }
+/* The time's block, as the bar has it before a session starts. */
 .guide-bar > div {
   flex: 1;
-}
-.guide-bar u {
-  display: block;
-  height: 4px;
-  border-radius: 2px;
-  background: linear-gradient(var(--c) 0 0) 0 / 0 no-repeat var(--bar-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 20px;
+  background: var(--bar-rail);
 }
 .guide-bar span {
-  display: block;
-  margin-top: 6px;
   font-size: 12px;
   line-height: 16px;
   color: var(--bar-2);
@@ -364,5 +365,315 @@
   .welcome-content h2 {
     font-size: 24px;
     line-height: 32px;
+  }
+}
+
+/* ---- The goal's days: this week to the goal's, the days still to go under one mark ---- */
+.goal-days {
+  max-width: 364px;
+  margin-top: 24px;
+}
+.goal-days p {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin: 0;
+}
+.goal-days p:first-child span {
+  padding-bottom: 4px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-3);
+}
+.goal-days p + p span {
+  position: relative;
+  z-index: 0;
+  display: grid;
+  place-items: center;
+  height: 40px;
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--text-3);
+}
+.goal-days b {
+  font-weight: 500;
+}
+/* The mark: one band along each week, its ends rounded as a pen's stroke ends. */
+.goal-days .on {
+  color: var(--point-ink);
+}
+.goal-days .on b {
+  font-weight: 650;
+}
+.goal-days .on::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 6px 0;
+  background: var(--point);
+}
+.goal-days .on:first-child::before,
+.goal-days .from::before {
+  border-radius: 7px 0 0 7px;
+}
+.goal-days .on:last-child::before,
+.goal-days .to::before {
+  border-radius: 0 7px 7px 0;
+}
+.goal-days .from:last-child::before,
+.goal-days .to:first-child::before,
+.goal-days .from.to::before {
+  border-radius: 7px;
+}
+/* The goal's own day: ink, where the mark stops. */
+.goal-days .to b {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--text);
+  color: var(--main);
+}
+.goal-days .from.to b {
+  background: none;
+  color: inherit;
+}
+/* Weeks left out. */
+.goal-days i {
+  display: block;
+  width: 4px;
+  height: 4px;
+  margin: 8px auto;
+  border-radius: 50%;
+  background: var(--text-3);
+  box-shadow:
+    0 -8px 0 var(--text-3),
+    0 8px 0 var(--text-3);
+}
+
+/* ---- A day, drawn the way the app draws one: a phone's first screen and a wide window's side ---- */
+.wd-row {
+  display: grid;
+  grid-template-columns: 40px 44px minmax(0, 1fr) 26px;
+  align-items: center;
+  column-gap: 12px;
+}
+.wd-row time {
+  align-self: start;
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+/* The capsule: grey until worked on, the colour down from the top as far as the work has come,
+   and its letter in white where the colour covers it. */
+.wd-row i {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 84px;
+  overflow: hidden;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--text) 9%, var(--main));
+  font-style: normal;
+}
+.wd-row i b {
+  font-size: 15px;
+  font-weight: 700;
+  color: color-mix(in srgb, var(--c) 70%, var(--text));
+}
+.wd-row i u {
+  display: none;
+}
+.wd-row i u:last-child {
+  position: absolute;
+  inset: 0 0 auto;
+  display: block;
+  height: var(--done);
+  overflow: hidden;
+  background: var(--c);
+  text-decoration: none;
+}
+.wd-row i u:last-child b {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  place-items: center;
+  height: 84px;
+  color: #fff;
+}
+.wd-row p {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  min-width: 0;
+}
+.wd-row small {
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+.wd-row strong {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.wd-row.done strong {
+  text-decoration: line-through;
+  color: var(--text-3);
+}
+/* What is being worked on now is marked, and the pen lies where the mark stops. */
+.wd-row strong:has(mark) {
+  position: relative;
+  justify-self: start;
+}
+.welcome-pen {
+  position: absolute;
+  left: calc(100% - 22px);
+  bottom: -4px;
+  width: 70px;
+  height: 112px;
+  overflow: visible;
+  pointer-events: none;
+}
+.pen-body {
+  fill: var(--text);
+}
+.pen-seam {
+  fill: var(--main);
+  opacity: 0.45;
+}
+.pen-band {
+  fill: var(--point);
+}
+.pen-tip {
+  fill: var(--point);
+  stroke: var(--text);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.wd-row em {
+  font-size: 13px;
+  line-height: 18px;
+  font-style: normal;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--c) 78%, var(--text));
+}
+.wd-row s {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--c);
+  border-radius: 50%;
+  text-decoration: none;
+  color: #fff;
+}
+.wd-row.done s {
+  background: var(--c);
+}
+
+/* ---- A wide window: the question on the left, and beside it the day the answers lead to,
+   as a window of the app that runs off the screen's edge ---- */
+.welcome-side {
+  display: none;
+}
+@media (min-width: 1000px) {
+  .onboarding-shell:has(.welcome-side) {
+    display: grid;
+    grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
+    grid-template-rows: 48px minmax(0, 1fr);
+  }
+  .onboarding-shell:has(.welcome-side) .welcome-form {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .welcome-side {
+    position: relative;
+    display: block;
+    grid-column: 2;
+    grid-row: 1 / 3;
+    overflow: hidden;
+    border-left: 1px solid var(--rule);
+    background: var(--side);
+  }
+  /* The window can still be dragged by its top edge. */
+  .welcome-side::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: 48px;
+    -webkit-app-region: drag;
+  }
+  .welcome-window {
+    position: absolute;
+    inset: clamp(72px, 17vh, 190px) -32px -32px clamp(40px, 5.5vw, 88px);
+    padding: 30px 64px 0 34px;
+    border-radius: 16px;
+    background: var(--main);
+    box-shadow: var(--shadow);
+  }
+  .ww-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-height: 36px;
+    margin: 0 0 6px;
+  }
+  .ww-head strong {
+    font-size: 26px;
+    line-height: 36px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .ww-head span {
+    font-size: 15px;
+    color: var(--text-2);
+  }
+  .ww-who {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 24px;
+    margin: 0;
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--text-2);
+  }
+  .ww-who b {
+    padding: 0 6px;
+    border-radius: 4px;
+    background: var(--point);
+    color: var(--point-ink);
+    font-weight: 700;
+  }
+  /* The day fills the window down to the screen's edge, whatever the screen's height. */
+  .welcome-window .welcome-day {
+    --tall: clamp(84px, 11.5vh, 128px);
+    display: grid;
+    gap: clamp(16px, 2.8vh, 32px);
+    margin-top: 22px;
+    padding-top: 26px;
+    border-top: 1px solid var(--rule);
+    -webkit-mask-image: linear-gradient(#000 66%, transparent 97%);
+    mask-image: linear-gradient(#000 66%, transparent 97%);
+  }
+  .welcome-window .wd-row {
+    grid-template-columns: 44px 48px minmax(0, 1fr) 28px;
+    column-gap: 16px;
+  }
+  .welcome-window .wd-row i {
+    height: var(--tall);
+    border-radius: 24px;
+  }
+  .welcome-window .wd-row i u:last-child b {
+    height: var(--tall);
+  }
+  .welcome-window .wd-row strong {
+    font-size: 18px;
+    line-height: 26px;
   }
 }

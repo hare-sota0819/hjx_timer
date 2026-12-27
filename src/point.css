@@ -1,0 +1,432 @@
+/* The app's own colour: a highlighter. It marks what is now and what the app itself says; a
+   project's colour marks what was done. On the app's light ground it is always an area with ink
+   on it, never a thin line, because so light a colour does not hold as a line on white; only on the timer's
+   dark bar may it be one. Loaded last, so it may restate a rule. */
+:root {
+  /* The inks a workspace can be marked in. Lime is the app's own; the others are for a workspace
+     that wants to be told apart. All of them carry ink on top. */
+  --point-lime: #cbfe42;
+  --point-yellow: #f7ec35;
+  --point-orange: #febb7a;
+  --point-pink: #ffa9d1;
+  --point-violet: #ccb1fe;
+  --point-sky: #82dcfe;
+  --point-mint: #86f8cf;
+  --point: var(--point-lime);
+  --point-ink: #161616;
+  /* What a bar of it fills along. */
+  --point-rail: color-mix(in oklab, var(--text) 15%, var(--main));
+  /* The unmarked part of the app's sign. */
+  --point-body: var(--text);
+  /* On the timer's dark bar: what the time's block is made of, the mark with its light off,
+     and the grey a break is marked in. */
+  --bar-rail: color-mix(in oklab, var(--bar-text) 11%, var(--bar));
+  --point-dim: color-mix(in oklab, var(--point) 34%, var(--bar));
+  --bar-rest: color-mix(in oklab, var(--bar-text) 30%, var(--bar));
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --point-lime: #c9fa45;
+    --point-yellow: #f3e93a;
+    --point-orange: #f7b475;
+    --point-pink: #f8a3cb;
+    --point-violet: #c5abf7;
+    --point-sky: #7dd4f6;
+    --point-mint: #80efc8;
+    --point-rail: color-mix(in oklab, var(--text) 18%, var(--main));
+    --point-body: #5a5a58;
+  }
+}
+html[data-point='yellow'] {
+  --point: var(--point-yellow);
+}
+html[data-point='orange'] {
+  --point: var(--point-orange);
+}
+html[data-point='pink'] {
+  --point: var(--point-pink);
+}
+html[data-point='violet'] {
+  --point: var(--point-violet);
+}
+html[data-point='sky'] {
+  --point: var(--point-sky);
+}
+html[data-point='mint'] {
+  --point: var(--point-mint);
+}
+::selection {
+  background: var(--point);
+  color: var(--point-ink);
+}
+
+/* ---- The marked word: the one word a large line is about ---- */
+mark.pt {
+  margin: 0 -0.08em;
+  padding: 0 0.13em;
+  border-radius: 3px;
+  background: linear-gradient(var(--point), var(--point)) no-repeat 0 62% / 100% 86%;
+  color: var(--point-ink);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* ---- The app's sign, as its icon has it: the time's block with a strip marked past its colon ---- */
+.welcome-mark::before,
+.welcome-titlebar span::before {
+  content: '';
+  display: inline-block;
+  width: 15px;
+  height: 15px;
+  margin-right: 6px;
+  border-radius: 4px;
+  background:
+    radial-gradient(circle at 37% 34%, var(--point-ink) 1.1px, transparent 1.7px),
+    radial-gradient(circle at 37% 66%, var(--point-ink) 1.1px, transparent 1.7px),
+    linear-gradient(var(--point), var(--point)) no-repeat 0 50% / 64% 60%,
+    var(--point-body);
+  vertical-align: -2px;
+}
+/* A day with nothing in it yet: the outline a plan lands in, and now at its top. */
+.pt-cap {
+  position: relative;
+  display: block;
+  width: 38px;
+  height: 66px;
+  margin: 6px auto 22px;
+  border: 2px dashed color-mix(in oklab, var(--text) 30%, var(--main));
+  border-radius: 19px;
+}
+.pt-cap::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -8px;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border: 2.5px solid var(--text);
+  border-radius: 50%;
+  background: var(--point);
+  box-shadow: 0 0 0 3px var(--main);
+}
+
+/* ---- First run: how far along ---- */
+.welcome-bar {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--point-rail);
+}
+.welcome-bar i {
+  border-radius: 4px;
+  background: var(--point);
+}
+.welcome-step .welcome-bar {
+  display: inline-block;
+  width: 96px;
+  margin-right: 10px;
+  overflow: hidden;
+  vertical-align: 0;
+}
+.welcome-step .welcome-bar i {
+  display: block;
+  height: 100%;
+  transition: width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+html[data-platform='web'] .welcome-step .welcome-bar {
+  display: none;
+}
+
+/* ---- Today ---- */
+/* The week: today's number sits on the mark whether or not it is the day shown; shown, it is
+   ringed in ink. Another day shown keeps the ink disc. */
+.day-week .today span b,
+.day-week .today:not(.on) span b {
+  margin-left: 1px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--point);
+  color: var(--point-ink);
+}
+.day-week .today:not(.on) span {
+  color: var(--text-2);
+}
+.phone .day-week .today span b,
+.phone .day-week .today:not(.on) span b {
+  margin: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--point);
+  color: var(--point-ink);
+}
+.phone .day-week .today.on span b {
+  box-shadow: inset 0 0 0 2px var(--text);
+}
+.phone .day-week .today:not(.on) span {
+  color: var(--text-3);
+}
+.phone .day-week button.today:active span b {
+  background: var(--point);
+}
+/* The month, and the month a date is picked from. */
+.month-day.today .month-date b {
+  background: var(--point);
+  color: var(--point-ink);
+}
+.cal-grid .today b {
+  background: var(--point);
+  color: var(--point-ink);
+}
+.cal-grid .today.on b {
+  box-shadow: inset 0 0 0 2px var(--text);
+}
+
+/* Now, on the day's line: the time marked, and a dot of the mark ringed in ink. */
+.day-now {
+  border-top-color: var(--text);
+}
+.day-now time {
+  top: -10px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--point);
+  color: var(--point-ink);
+}
+.day-now i {
+  top: -8px;
+  border: 2.5px solid var(--text);
+  background: var(--point);
+}
+.pd-here {
+  left: auto;
+  right: calc(100% - var(--time) + 7px);
+  width: auto;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--point);
+  color: var(--point-ink);
+}
+.pd-gap.now::after {
+  left: calc(var(--time) + var(--cap) / 2 - 6px);
+  top: calc(var(--now, 0px) - 6px);
+  width: 12px;
+  height: 12px;
+  border: 2.5px solid var(--text);
+  background: var(--point);
+}
+.pd-tick {
+  background: var(--text);
+}
+
+/* How much of the day's plan, and of the day's goal, is done. */
+.day-meter div {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--point-rail);
+}
+.day-meter div b {
+  border-radius: 3px;
+  background: var(--point);
+}
+.insights .goal-track,
+.phone .insights .goal-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--point-rail);
+}
+.insights .goal-track i {
+  border-radius: 3px;
+  background: var(--point);
+}
+.insights .goal-track u {
+  background: var(--text);
+}
+
+/* ---- Starting: the button that sets the marking going is the mark itself ---- */
+.timer-bar .bar-play,
+.timer-bar .bar-play:hover:not(:disabled),
+.phone .timer-bar.open :is(.bar-play, .bar-play:hover:not(:disabled)),
+.mini-play button,
+.mini-play button:hover:not(:disabled) {
+  background: var(--point);
+  color: var(--point-ink);
+}
+.task-sheet .task-panel .task-focus,
+.task-sheet .task-panel .task-focus:hover:not(:disabled) {
+  background: var(--point);
+  color: var(--point-ink) !important;
+}
+
+/* ---- The goal's countdown ---- */
+.goal-button b,
+.phone .goal-button b,
+.goal-preview b {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--point);
+  color: var(--point-ink);
+}
+
+/* The day's goal, reached. */
+.goal-bar em.done {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--point);
+  color: var(--point-ink);
+}
+
+/* Nothing to start yet: the button waits in the bar's own greys, not in a faded mark. */
+.timer-bar .bar-play:disabled,
+.mini-play button:disabled {
+  background: var(--bar-line);
+  color: var(--bar-2);
+  opacity: 1;
+}
+/* The guide's picture of the bar starts the same way. */
+.guide-bar > i {
+  background: var(--point);
+}
+.guide-bar svg {
+  fill: var(--point-ink);
+}
+/* The app's sign beside its name while it opens. */
+.loading h1::before {
+  content: '';
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
+  border-radius: 5px;
+  background:
+    radial-gradient(circle at 37% 34%, var(--point-ink) 1.3px, transparent 2px),
+    radial-gradient(circle at 37% 66%, var(--point-ink) 1.3px, transparent 2px),
+    linear-gradient(var(--point), var(--point)) no-repeat 0 50% / 64% 60%,
+    var(--point-body);
+  vertical-align: -2px;
+}
+/* Statistics: the newest bar is today's (or this week's). */
+.stats-bars > div:last-child > span {
+  justify-self: center;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--point);
+  color: var(--point-ink);
+}
+
+/* ---- The timer: one mark at a time. Before it starts and while it waits, the button to press
+   is the mark; while it runs, the mark is the time itself, and the button steps back. ---- */
+.timer-bar .bar-play.on,
+.timer-bar .bar-play.on:hover:not(:disabled),
+.phone .timer-bar.open :is(.bar-play.on, .bar-play.on:hover:not(:disabled)),
+.mini-play button.on,
+.mini-play button.on:hover:not(:disabled) {
+  background: var(--bar-rail);
+  color: var(--bar-text);
+}
+/* Nothing chosen yet: the way to choose ends in the same button the running bar does. */
+.phone .timer-bar:not(.open) .bar-none {
+  padding-right: 0;
+}
+.phone .timer-bar:not(.open) .bar-none::after {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background:
+    conic-gradient(from 240deg at 64% 50%, var(--point-ink) 0 60deg, transparent 0) 50% 50% / 17px
+      18px no-repeat,
+    var(--point);
+  transform: none;
+}
+
+/* ---- Choosing the colour: the inks in a row, the chosen one ringed in ink ---- */
+.point-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 4px;
+}
+.point-pick button {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--text) 16%, transparent);
+  cursor: pointer;
+}
+.point-pick button:hover {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--text) 40%, transparent);
+}
+.point-pick button[aria-pressed='true'] {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+.point-pick button:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 4px;
+}
+.point-pick [data-colour='lime'] {
+  --swatch: var(--point-lime);
+}
+.point-pick [data-colour='yellow'] {
+  --swatch: var(--point-yellow);
+}
+.point-pick [data-colour='orange'] {
+  --swatch: var(--point-orange);
+}
+.point-pick [data-colour='pink'] {
+  --swatch: var(--point-pink);
+}
+.point-pick [data-colour='violet'] {
+  --swatch: var(--point-violet);
+}
+.point-pick [data-colour='sky'] {
+  --swatch: var(--point-sky);
+}
+.point-pick [data-colour='mint'] {
+  --swatch: var(--point-mint);
+}
+/* In a form the row sits under its name, like a field, and is the size of one. */
+.field > .point-pick {
+  gap: 14px;
+  margin-top: 8px;
+  padding: 5px;
+}
+.field > .point-pick button {
+  width: 30px;
+  height: 30px;
+}
+.field > .point-pick button[aria-pressed='true'] {
+  outline-offset: 3px;
+}
+/* On a phone the row goes under its name, across the card, and a thumb gets more to press than
+   is drawn. */
+.phone .modal .point-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding-bottom: 16px;
+}
+.phone .point-row .point-pick {
+  justify-content: space-between;
+  gap: 0;
+  padding: 5px;
+}
+.phone .point-pick button {
+  position: relative;
+  width: 32px;
+  height: 32px;
+}
+.phone .point-pick button::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+.phone .point-pick button[aria-pressed='true'] {
+  outline-offset: 3px;
+}

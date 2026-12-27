@@ -20,12 +20,14 @@ const INDEX = 'spaces.json',
   OLD_FIRST_NAME = '기본 공간',
   MAX_SPACES = 50,
   MAX_BACKUP = 1024 ** 3;
-// Kept with the preferences, but a space's own: its goal, and the Apple lists its projects are
-// tied to. Every other preference is the app's and goes along from space to space.
+// Kept with the preferences, but a space's own: its goal, the colour it is marked in, and the
+// Apple lists its projects are tied to. Every other preference is the app's and goes along from
+// space to space.
 const OWN_PREFERENCES = [
   'goalName',
   'goalDate',
   'goalEndDate',
+  'pointColor',
   'appleEnabled',
   'reminderListId',
   'eventCalendarId',

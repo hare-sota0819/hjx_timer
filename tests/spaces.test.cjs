@@ -167,11 +167,17 @@ test('a new space starts empty; the settings go along and the goal and records s
   // A setting changed here is the app's: it is there again in the first space.
   store.updatePreferences({ theme: 'light' });
   store.setSetting('preferences', { ...store.getSetting('preferences'), goalName: '토익' });
+  // The colour it is marked in is its own too, like its goal.
+  store.updatePreferences({ pointColor: 'pink' });
   const project = store.addProject({ name: '영어' });
   store.addTask({ projectId: project.id, title: '단어' });
   spaces.open('main');
   assert.equal(spaces.store.getSetting('preferences').theme, 'light');
   assert.equal(spaces.store.getSetting('preferences').goalName, '기말고사');
+  assert.equal(spaces.store.getSetting('preferences').pointColor, undefined);
+  spaces.open(winter.id);
+  assert.equal(spaces.store.getSetting('preferences').pointColor, 'pink');
+  spaces.open('main');
   assert.deepEqual(
     spaces.store.projects().map((p) => p.name),
     ['공학수학'],

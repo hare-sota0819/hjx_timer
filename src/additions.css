@@ -53,6 +53,9 @@
   min-width: 184px;
   max-width: 280px;
 }
+.menu-title {
+  display: none;
+}
 .context-menu button {
   display: flex;
   align-items: center;

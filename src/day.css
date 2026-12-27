@@ -590,12 +590,12 @@
 }
 .day-spine {
   position: absolute;
-  left: 91px;
-  border-left: 2px dashed var(--spine);
+  left: 90px;
+  border-left: 4px solid var(--spine);
 }
 .day-spine.past {
   top: 0;
-  border-left: 2px solid var(--spine-past);
+  border-left: 4px solid color-mix(in oklab, var(--text) 26%, var(--main));
 }
 .day-item {
   position: absolute;
@@ -631,6 +631,28 @@
   background: var(--main);
   border: 1.5px solid var(--rule-2);
   cursor: default;
+}
+/* The project's first letter, in the middle of a capsule tall enough for it. Each stretch of
+   focus drawn over it carries the same letter in white, cut off at its own edge, so the letter
+   reads on the tint and on the full colour alike. */
+.day-letter {
+  position: absolute;
+  left: calc(72px + var(--lane));
+  width: 40px;
+  margin-top: -11px;
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 700;
+  text-align: center;
+  color: var(--ct);
+  pointer-events: none;
+}
+.day-act {
+  overflow: hidden;
+}
+.day-letter.over {
+  left: 0;
+  color: #fff;
 }
 .day-item.selected .day-cap {
   box-shadow:
@@ -1412,6 +1434,9 @@
   line-height: 16px;
   color: var(--bar-2);
 }
+.bar-open small em {
+  font-style: normal;
+}
 .bar-none {
   word-break: keep-all;
   font-size: 13px;
@@ -1444,40 +1469,69 @@
 .bar-play:not(.on) svg {
   transform: translateX(1px);
 }
-.timer-bar .timer-digits {
-  min-width: 82px;
-  text-align: left;
-  font-size: 30px;
-  line-height: 36px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  color: inherit;
-}
-.bar-line {
-  width: clamp(110px, 23.6vw, 340px);
+/* The time, on a block that is marked as far as the session has come. */
+.bar-time {
+  position: relative;
+  flex: none;
+  width: clamp(250px, 27vw, 400px);
+  height: 44px;
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--bar-rail);
 }
 .timer-progress {
-  height: 4px;
-  border-radius: 2px;
-  background: var(--bar-line);
+  position: absolute;
+  inset: 0;
 }
 .timer-progress b {
   display: block;
   height: 100%;
-  border-radius: 2px;
-  background: var(--c);
+  background: var(--point);
 }
-.bar-line p {
+/* Waiting: the mark is still there, with its light off. A break is marked in grey. */
+.bar-time.held .timer-progress b,
+.bar-time.free.held {
+  background: var(--point-dim);
+}
+.bar-time.rest .timer-progress b {
+  background: var(--bar-rest);
+}
+.bar-time.free.on {
+  background: var(--point);
+  color: var(--point-ink);
+}
+.bar-face {
+  position: relative;
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  margin-top: 6px;
+  gap: 16px;
+  height: 100%;
+  padding: 0 18px;
+  white-space: nowrap;
+}
+.bar-face strong {
+  font-size: 27px;
+  line-height: 44px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: inherit;
+}
+.bar-face small {
   font-size: 12px;
   line-height: 16px;
   color: var(--bar-2);
-  white-space: nowrap;
 }
-.bar-line.open p {
-  margin: 0;
+/* The same face in ink, cut off where the mark ends. */
+.bar-ink {
+  position: absolute;
+  inset: 0;
+  color: var(--point-ink);
+  clip-path: inset(0 calc(100% - var(--done)) 0 0);
+}
+.bar-ink small,
+.bar-time.free.on small {
+  color: color-mix(in oklab, var(--point-ink) 68%, var(--point));
 }
 .bar-options {
   justify-self: end;
@@ -1591,8 +1645,11 @@
   .timer-bar {
     grid-template-columns: minmax(0, 1fr) auto auto;
   }
-  .bar-line {
-    width: clamp(90px, 14vw, 200px);
+  .bar-time {
+    width: clamp(150px, 17vw, 230px);
+  }
+  .bar-face small {
+    display: none;
   }
 }
 @media (max-width: 1220px) {
@@ -1633,8 +1690,12 @@
   }
 }
 @media (max-width: 1080px) {
-  .bar-line {
-    display: none;
+  .bar-time {
+    width: auto;
+    min-width: 112px;
+  }
+  .bar-face {
+    justify-content: center;
   }
   .day-head {
     flex-wrap: wrap;
@@ -1768,9 +1829,14 @@
     flex-direction: row-reverse;
     gap: 14px;
   }
-  .timer-bar .timer-digits {
-    min-width: 0;
-    font-size: 24px;
+  .bar-time {
+    height: 40px;
+    min-width: 100px;
+    border-radius: 20px;
+  }
+  .bar-face strong {
+    font-size: 23px;
+    line-height: 40px;
   }
   .bar-options {
     grid-column: 1 / -1;

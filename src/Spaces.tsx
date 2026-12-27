@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, MoreHorizontal } from 'lucide-react';
-import type { DialogState, Snapshot, Space } from './types';
+import type { DialogState, PointColour, Snapshot, Space } from './types';
 import ContextMenu, { type MenuEntry, type MenuState } from './ContextMenu';
 import { Section } from './StudySettings';
 import { Modal } from './ui';
 import { OVERLAY, placeInWindow } from './overlay';
 import { errors, span } from './utils';
+import { PointPicker, tryPoint } from './Point';
 
 // Spaces: separate sets of projects and records inside the app, like folders in a library.
 // One is open at a time; the settings are the app's and go along from one to the next.
@@ -48,9 +49,12 @@ export function NewSpaceDialog({
   const [name, setName] = useState(''),
     [goal, setGoal] = useState(''),
     [date, setDate] = useState(''),
+    [colour, setColour] = useState<PointColour>('lime'),
     [busy, setBusy] = useState(false),
     [failure, setFailure] = useState('');
   const current = data.spaces.list.find((space) => space.current);
+  // A colour that is pressed shows on the app behind at once; closing puts the open one's back.
+  useEffect(() => () => tryPoint(null), []);
   return (
     <Modal title="새 워크스페이스" onClose={close}>
       <form
@@ -59,7 +63,12 @@ export function NewSpaceDialog({
           setBusy(true);
           setFailure('');
           api
-            .command<{ saved: boolean }>('space:add', { name, goalName: goal, goalDate: date })
+            .command<{ saved: boolean }>('space:add', {
+              name,
+              goalName: goal,
+              goalDate: date,
+              pointColor: colour,
+            })
             .then((result) =>
               done(
                 `‘${name.trim()}’ 워크스페이스에서 새로 시작해요.${result.saved ? ' 측정 중이던 세션은 저장했어요.' : ''}`,
@@ -108,6 +117,18 @@ export function NewSpaceDialog({
               onChange={(event) => setDate(event.target.value)}
             />
           </label>
+        </div>
+        <div className="field">
+          <span>
+            강조색 <small>설정에서 바꿀 수 있어요</small>
+          </span>
+          <PointPicker
+            value={colour}
+            onChange={(next) => {
+              setColour(next);
+              tryPoint(next);
+            }}
+          />
         </div>
         {data.timer && (
           <p className="form-hint">측정 중인 세션은 지금 워크스페이스에 저장하고 넘어가요.</p>
@@ -268,8 +289,8 @@ export function SpaceSettings({
   return (
     <Section page="spaces" title="워크스페이스" label="워크스페이스">
       <p className="settings-description">
-        프로젝트와 업무, 집중 기록, 목표를 워크스페이스별로 따로 담아요. 설정은 모든 워크스페이스가
-        함께 써요.
+        프로젝트와 업무, 집중 기록, 목표, 강조색을 워크스페이스별로 따로 담아요. 다른 설정은 모든
+        워크스페이스가 함께 써요.
       </p>
       {data.spaces.list.map((space) => (
         <div className="setting-row space-row" key={space.id}>

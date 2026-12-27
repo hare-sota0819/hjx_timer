@@ -50,6 +50,12 @@ const SPEC = {
   theme: { type: 'enum', values: ['system', 'light', 'dark'], fallback: 'system' },
   // The mini timer folds to a small mark while the pointer is away. Off keeps the bar open.
   miniFold: { type: 'bool', fallback: true },
+  // The colour the app marks with. A space's own: each can be marked in another.
+  pointColor: {
+    type: 'enum',
+    values: ['lime', 'yellow', 'orange', 'pink', 'violet', 'sky', 'mint'],
+    fallback: 'lime',
+  },
 };
 
 function valid(spec, value) {

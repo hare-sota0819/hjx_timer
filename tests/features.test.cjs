@@ -146,6 +146,11 @@ test('study preferences are validated, merged and filled with defaults', () => {
   assert.equal(defaults.idleMinutes, 0);
   assert.equal(defaults.theme, 'system');
   assert.deepEqual(pickPreferences({ theme: 'dark' }), { theme: 'dark' });
+  // The colour the app marks with: lime unless another of its inks is chosen.
+  assert.equal(defaults.pointColor, 'lime');
+  assert.deepEqual(pickPreferences({ pointColor: 'pink' }), { pointColor: 'pink' });
+  assert.throws(() => pickPreferences({ pointColor: '#ff0000' }), /설정 값/);
+  assert.equal(withDefaults({ pointColor: 'red' }).pointColor, 'lime');
   const f = fixture();
   f.store.updatePreferences({ breakMode: 'ratio', breakRatio: 4 });
   f.store.updatePreferences({ notifications: false });
@@ -807,6 +812,39 @@ test('time plans are stored per task, validated and removed with their project',
   f.store.deleteProject(f.project.id);
   assert.deepEqual(f.store.plans(), [], 'deleting a project removes its plans');
   f.store.close();
+});
+
+test('a plan is moved to other times, keeping what it is a plan of', async () => {
+  const f = extrasFixture();
+  const announced = () =>
+    f.log.filter((entry) => entry[0] === 'notify' && entry[1] === '계획한 시간');
+  const plan = (
+    await f.extras.command('plan:add', {
+      taskId: f.task.id,
+      startAt: f.now() + 30000,
+      endAt: f.now() + 30000 + 1800000,
+    })
+  ).result;
+  f.advance(30000);
+  f.extras.tick();
+  assert.equal(announced().length, 1);
+  const startAt = f.now() + 600000;
+  const moved = (
+    await f.extras.command('plan:move', { id: plan.id, startAt, endAt: startAt + 3600000 })
+  ).result;
+  assert.deepEqual(moved, { ...plan, startAt, endAt: startAt + 3600000 });
+  assert.deepEqual(f.store.plans(), [moved]);
+  f.advance(600000);
+  f.extras.tick();
+  assert.equal(announced().length, 2, 'announced again at its new time');
+  for (const bad of [
+    { id: 'missing', startAt, endAt: startAt + 3600000 },
+    { id: plan.id, startAt, endAt: startAt + 60000 },
+    { id: plan.id, startAt, endAt: startAt + 25 * 3600000 },
+    { id: plan.id, startAt: NaN, endAt: startAt },
+  ])
+    await assert.rejects(async () => f.extras.command('plan:move', bad));
+  assert.deepEqual(f.store.plans(), [moved], 'a refused move changes nothing');
 });
 
 test('a plan announces its start once, unless its task is already being timed', async () => {
