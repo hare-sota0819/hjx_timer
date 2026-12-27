@@ -324,7 +324,7 @@ export default function DayView({
       completionDay(task) === day && !plans.some((p) => p.taskId === task.id) && matches(task),
   );
 
-  const partButton = (part: Part, item: Item) => (
+  const partButton = (part: Part, item: Item, letter = '', middle = 0) => (
     <button
       key={part.key}
       tabIndex={-1}
@@ -339,7 +339,14 @@ export default function DayView({
       onContextMenu={(event) =>
         part.task && taskMenu(event, part.task, recordEntries(part.session))
       }
-    />
+    >
+      {/* The capsule's letter again, light, so it reads where this colour covers it. */}
+      {letter && (
+        <b className="day-letter over" style={{ top: px(middle - part.start) }} aria-hidden="true">
+          {letter}
+        </b>
+      )}
+    </button>
   );
   const itemMenu = (item: Item) => (event: MouseEvent) => {
     const { task, plan } = item;
@@ -406,6 +413,15 @@ export default function DayView({
     }
     const middle = item.kind === 'plan' ? (item.start + item.end) / 2 : (item.from + item.to) / 2;
     const open = itemMenu(item);
+    // A capsule with room for it carries its project's first letter (the task's, with no project).
+    // Not while the start button stands there.
+    const project = ctx.project(task),
+      letter =
+        item.kind === 'plan' &&
+        px(item.end - item.start) >= 36 &&
+        !(selected && task && !task.completed && current?.taskId !== task.id)
+          ? [...(project && !project.isInbox ? project.name : task?.title || '').trim()][0] || ''
+          : '';
     return (
       <div
         key={item.key}
@@ -431,7 +447,12 @@ export default function DayView({
             onContextMenu={open}
           />
         )}
-        {item.parts.map((part) => partButton(part, item))}
+        {letter && (
+          <b className="day-letter" style={{ top: px(middle - item.from) }} aria-hidden="true">
+            {letter}
+          </b>
+        )}
+        {item.parts.map((part) => partButton(part, item, letter, middle))}
         {selected && task && !task.completed && current?.taskId !== task.id && (
           <button
             className="day-start"

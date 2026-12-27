@@ -590,12 +590,12 @@
 }
 .day-spine {
   position: absolute;
-  left: 91px;
-  border-left: 2px dashed var(--spine);
+  left: 90px;
+  border-left: 4px solid var(--spine);
 }
 .day-spine.past {
   top: 0;
-  border-left: 2px solid var(--spine-past);
+  border-left: 4px solid color-mix(in oklab, var(--text) 26%, var(--main));
 }
 .day-item {
   position: absolute;
@@ -631,6 +631,28 @@
   background: var(--main);
   border: 1.5px solid var(--rule-2);
   cursor: default;
+}
+/* The project's first letter, in the middle of a capsule tall enough for it. Each stretch of
+   focus drawn over it carries the same letter in white, cut off at its own edge, so the letter
+   reads on the tint and on the full colour alike. */
+.day-letter {
+  position: absolute;
+  left: calc(72px + var(--lane));
+  width: 40px;
+  margin-top: -11px;
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 700;
+  text-align: center;
+  color: var(--ct);
+  pointer-events: none;
+}
+.day-act {
+  overflow: hidden;
+}
+.day-letter.over {
+  left: 0;
+  color: #fff;
 }
 .day-item.selected .day-cap {
   box-shadow:
