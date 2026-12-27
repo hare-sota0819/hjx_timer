@@ -235,7 +235,8 @@ html[data-platform='web'] .welcome-step .welcome-bar {
 }
 
 /* Nothing to start yet: the button waits in the bar's own greys, not in a faded mark. */
-.timer-bar .bar-play:disabled {
+.timer-bar .bar-play:disabled,
+.mini-play button:disabled {
   background: var(--bar-line);
   color: var(--bar-2);
   opacity: 1;
