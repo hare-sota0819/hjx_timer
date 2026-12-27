@@ -48,7 +48,9 @@ test('it answers as node:sqlite does', () => {
         .map((row) => ({ ...row })),
     );
     assert.throws(() => add.run(1, undefined, 1));
-    assert.throws(() => add.run(1, true, 1));
+    // node:sqlite refuses a boolean up to Node 22 and binds it as 1 or 0 from Node 24 on. The
+    // store never binds one, so only the stand-in is held to an answer here: it refuses.
+    if (DatabaseSync !== real.DatabaseSync) assert.throws(() => add.run(1, true, 1));
     assert.throws(() => add.run(1, 'x', 1, 1));
     assert.throws(() => db.prepare('SELECT nothing FROM nowhere'));
     db.exec('BEGIN');
