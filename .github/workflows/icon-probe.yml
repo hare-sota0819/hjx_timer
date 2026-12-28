@@ -31,7 +31,7 @@ jobs:
           [DllImport("shell32.dll")] public static extern void SHChangeNotify(int e, uint f, IntPtr a, IntPtr b); }
           '@
           New-Item -ItemType Directory C:\out | Out-Null
-          function Shot($n) { Start-Sleep 4; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; $g=[System.Drawing.Graphics]::FromImage($i); try { $g.CopyFromScreen(0,0,0,0,$i.Size); $i.Save("C:\out\$n.png") } catch { "shot $n failed: $_" }; "shot $n $($b.Width)x$($b.Height)" }
+          function Shot($n) { Start-Sleep 4; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; $g=[System.Drawing.Graphics]::FromImage($i); try { $g.CopyFromScreen(0,0,0,0,$i.Size); $i.Save("C:\out\$n.png"); $tb=$b.Height-48; $c=@{l0=0;m0=0;l1=0;m1=0}; for($y=0;$y -lt $b.Height;$y++){ if($y -ge 420 -and $y -lt $tb){continue}; $w=if($y -ge $tb){$b.Width}else{200}; for($x=0;$x -lt $w;$x++){ $q=$i.GetPixel($x,$y); $z=[int]($y -ge $tb); if($q.G -gt 200 -and $q.R -gt 150 -and $q.B -lt 130 -and $q.G-$q.B -gt 100){$c["l$z"]++}elseif($q.G -gt 140 -and $q.G-$q.R -gt 18 -and $q.G-$q.B -gt 0 -and $q.G-$q.B -lt 90 -and $q.R -gt 90 -and $q.B -gt 90){$c["m$z"]++} } }; "COUNT $n taskbar new=$($c.l1) old=$($c.m1) desktop new=$($c.l0) old=$($c.m0)" } catch { "shot $n failed: $_" }; "shot $n $($b.Width)x$($b.Height)" }
           "session $((Get-Process -Id $PID).SessionId); explorer: $(@(Get-Process explorer -ErrorAction SilentlyContinue).Count)"
           $ws=New-Object -ComObject WScript.Shell
           New-Item -ItemType Directory C:\pins | Out-Null
@@ -60,9 +60,3 @@ jobs:
           [Sh]::SHChangeNotify(0x08000000, 0x1000, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 6; Shot 7-assocchanged
           Get-ChildItem $pin -Filter *.lnk | % { $l=$ws.CreateShortcut($_.FullName); "$($_.Name) -> $($l.TargetPath) icon $($l.IconLocation)"; $l.IconLocation='C:\app\resources\app\assets\archive.ico,0'; $l.Save() }; Start-Sleep 6; Shot 8-lnk-icon
           [Sh]::SHChangeNotify(0x08000000, 0x1000, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 6; Shot 9-lnk-assoc
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: shots
-          path: C:\out
-          retention-days: 1
