@@ -255,7 +255,7 @@ export default function Onboarding({
   return (
     <div className="onboarding-shell">
       <header className="welcome-titlebar">
-        <span>archive</span>
+        <span>{__APP_NAME__}</span>
         <small>v{__APP_VERSION__.split('.')[1]}</small>
       </header>
       <form className="welcome-form" onSubmit={(event) => void next(event)}>
@@ -275,7 +275,7 @@ export default function Onboarding({
                 <ArrowLeft size={20} />
               </button>
             ) : (
-              <b className="welcome-mark">archive</b>
+              <b className="welcome-mark">{__APP_NAME__}</b>
             )}
             <div
               className="welcome-bar"

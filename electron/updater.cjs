@@ -5,18 +5,25 @@
 // macOS the app only says a newer version is out and opens its page. The user's data lives in the
 // app's data folder and is never touched.
 //
-// The Windows file is named archive-v<version>-windows-<arch>.zip. Versions up to 0.14.0 looked
-// for ...-win-<arch>.zip and replaced the app with a batch script that opened terminal windows;
-// with the new name they no longer find a file to apply and point to the download page instead.
+// The Windows file is named <program>-v<version>-windows-<arch>.zip, after the program inside it
+// (brand.cjs). Versions up to 0.14.0 looked for ...-win-<arch>.zip and replaced the app with a
+// batch script that opened terminal windows; with the new name they no longer find a file to
+// apply and point to the download page instead.
+//
+// A release may carry the program under another name than the one installed: that is how the app
+// is renamed. Such a release is taken when it is the only Windows file for this machine, and the
+// helper then removes the program's old file and starts the new one.
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { once } = require('node:events');
 const { Readable } = require('node:stream');
 const { unzip } = require('./unzip.cjs');
+const brand = require('./brand.cjs');
 
-const REPO = 'hare-sota0819/hjx_timer';
-const RELEASES = `https://github.com/${REPO}/releases`;
+const releasesOf = (repo) => `https://github.com/${repo}/releases`;
+const RELEASES = releasesOf(brand.repo);
+const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const parse = (value) => {
   const match = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(String(value || '').trim());
@@ -33,7 +40,7 @@ function compare(a, b) {
 
 /**
  * How the helper that puts the new version in place is started: on its own, so it outlives the
- * app, and as plain Node inside the new version's archive.exe. That program has no console, so
+ * app, and as plain Node inside the new version's own program. That program has no console, so
  * no window is opened, and the helper starts no console program either.
  */
 const helperOptions = (cwd) => ({
@@ -52,19 +59,35 @@ class Updater {
    * @param {string} options.target the app's folder, which the update replaces
    * @param {'auto' | 'manual' | 'none'} options.mode auto: download and apply (Windows);
    *   manual: only tell (macOS); none: never ask GitHub (development, tests without a fake)
+   * @param {string} [options.program] the installed program's name, without .exe
+   * @param {string} [options.repo] the GitHub repository whose releases are the updates
    */
   constructor({
     version,
     userData,
     target,
     mode,
+    program = brand.program,
+    repo = brand.repo,
     arch = process.arch,
     base = 'https://api.github.com',
     fetch = globalThis.fetch,
     spawn = null,
     onChange = () => {},
   }) {
-    Object.assign(this, { version, target, mode, arch, base, fetch, spawn, onChange });
+    Object.assign(this, {
+      version,
+      target,
+      mode,
+      program,
+      repo,
+      arch,
+      base,
+      fetch,
+      spawn,
+      onChange,
+    });
+    this.releases = releasesOf(repo);
     this.dir = path.join(userData, 'update');
     this.state = {
       mode,
@@ -73,10 +96,12 @@ class Updater {
       latest: '',
       progress: 0,
       error: '',
-      url: RELEASES,
+      url: this.releases,
       checkedAt: 0,
     };
     this.folder = '';
+    // The program's name in the version that is waiting; it differs when the app is renamed.
+    this.next = program;
     this.restore();
   }
   publicState() {
@@ -92,17 +117,19 @@ class Updater {
     try {
       const failed = path.join(this.dir, 'apply-failed.txt');
       const ready = JSON.parse(fs.readFileSync(path.join(this.dir, 'ready.json'), 'utf8'));
+      const next = brand.plain(ready.program) ? ready.program : this.program;
       if (
         this.mode === 'auto' &&
         compare(ready.version, this.version) > 0 &&
-        fs.existsSync(path.join(ready.folder, 'archive.exe'))
+        fs.existsSync(path.join(ready.folder, `${next}.exe`))
       ) {
         this.folder = ready.folder;
+        this.next = next;
         Object.assign(this.state, {
           status: 'ready',
           latest: ready.version,
           progress: 1,
-          url: `${RELEASES}/tag/v${ready.version}`,
+          url: `${this.releases}/tag/v${ready.version}`,
           error: fs.existsSync(failed)
             ? '지난번에 새 버전으로 바꾸지 못했어요. 다시 시작해 다시 시도해 주세요.'
             : '',
@@ -134,17 +161,17 @@ class Updater {
     }
   }
   /**
-   * The app's folder can be replaced only when it is the unpacked app (archive.exe next to
+   * The app's folder can be replaced only when it is the unpacked app (the program next to
    * resources/app) and this user may write to it.
    */
   writable() {
     try {
       if (
-        !fs.existsSync(path.join(this.target, 'archive.exe')) ||
+        !fs.existsSync(path.join(this.target, `${this.program}.exe`)) ||
         !fs.existsSync(path.join(this.target, 'resources', 'app', 'package.json'))
       )
         return false;
-      const probe = path.join(this.target, `.archive-update-${process.pid}`);
+      const probe = path.join(this.target, `.${brand.file}-update-${process.pid}`);
       fs.writeFileSync(probe, '');
       fs.rmSync(probe, { force: true });
       return true;
@@ -161,8 +188,8 @@ class Updater {
     if (['checking', 'downloading', 'ready'].includes(this.state.status)) return this.publicState();
     this.set({ status: 'checking', error: '' });
     try {
-      const response = await this.fetch(`${this.base}/repos/${REPO}/releases/latest`, {
-        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'archive-updater' },
+      const response = await this.fetch(`${this.base}/repos/${this.repo}/releases/latest`, {
+        headers: { Accept: 'application/vnd.github+json', 'User-Agent': `${brand.file}-updater` },
       });
       if (!response.ok)
         throw new Error(
@@ -173,15 +200,13 @@ class Updater {
       const release = await response.json();
       const latest = String(release.tag_name || '').replace(/^v/, '');
       if (!parse(latest)) throw new Error('GitHub의 버전 이름을 읽지 못했어요.');
-      const url = String(release.html_url || '').startsWith(`${RELEASES}/`)
+      const url = String(release.html_url || '').startsWith(`${this.releases}/`)
         ? release.html_url
-        : RELEASES;
+        : this.releases;
       const found = { latest, url, checkedAt: Date.now() };
       if (compare(latest, this.version) <= 0) return this.set({ ...found, status: 'latest' });
       if (this.mode === 'manual') return this.set({ ...found, status: 'available' });
-      const asset = (release.assets || []).find(
-        (item) => item.name === `archive-v${latest}-windows-${this.arch}.zip`,
-      );
+      const asset = this.pick(release.assets || [], latest);
       const sha = /^sha256:([0-9a-f]{64})$/.exec(asset?.digest || '')?.[1];
       // Without a file, its recorded hash, or a folder to write to, the page is the way.
       const why = !asset
@@ -199,12 +224,52 @@ class Updater {
     }
     return this.publicState();
   }
+  /**
+   * The release's file for this machine: the one named after the installed program, or, when the
+   * program has been given another name, the only one that is a Windows file for this machine.
+   */
+  pick(assets, version) {
+    const end = `-v${version}-windows-${this.arch}.zip`;
+    const named = assets.find((item) => item.name === `${this.program}${end}`);
+    if (named) return named;
+    const others = assets.filter(
+      (item) =>
+        typeof item.name === 'string' &&
+        item.name.endsWith(end) &&
+        brand.plain(item.name.slice(0, -end.length)),
+    );
+    return others.length === 1 ? others[0] : undefined;
+  }
+  /**
+   * The unpacked app inside a downloaded release: its one folder, the program in it, and the
+   * version it says it is. The program's name is the one the package gives, or the folder's.
+   */
+  unpacked(staged) {
+    const folders = fs
+      .readdirSync(staged, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+    if (folders.length !== 1) return null;
+    const folder = path.join(staged, folders[0]);
+    let described = {};
+    try {
+      described = JSON.parse(
+        fs.readFileSync(path.join(folder, 'resources', 'app', 'package.json'), 'utf8'),
+      );
+    } catch {
+      // Checked by the caller: no version, no update.
+    }
+    const named = new RegExp(`^(.+)-win32-${escaped(this.arch)}$`).exec(folders[0])?.[1];
+    const program = [described.program, named].find(brand.plain);
+    if (!program || !fs.existsSync(path.join(folder, `${program}.exe`))) return null;
+    return { folder, program, version: described.version };
+  }
   async download(version, asset, sha) {
     fs.rmSync(this.dir, { recursive: true, force: true });
     fs.mkdirSync(this.dir, { recursive: true });
     const zip = path.join(this.dir, asset.name);
     const response = await this.fetch(asset.browser_download_url, {
-      headers: { 'User-Agent': 'archive-updater' },
+      headers: { 'User-Agent': `${brand.file}-updater` },
     });
     if (!response.ok || !response.body)
       throw new Error(`새 버전을 내려받지 못했어요 (${response.status}).`);
@@ -234,21 +299,18 @@ class Updater {
     const staged = path.join(this.dir, `v${version}`);
     await unzip(zip, staged);
     fs.rmSync(zip, { force: true });
-    const folder = path.join(staged, `archive-win32-${this.arch}`);
-    let packaged = '';
-    try {
-      packaged = JSON.parse(
-        fs.readFileSync(path.join(folder, 'resources', 'app', 'package.json'), 'utf8'),
-      ).version;
-    } catch {
-      // Checked below.
-    }
-    if (!fs.existsSync(path.join(folder, 'archive.exe')) || packaged !== version) {
+    const found = this.unpacked(staged);
+    if (!found || found.version !== version) {
       fs.rmSync(this.dir, { recursive: true, force: true });
       throw new Error('내려받은 파일 안에 새 버전이 없어요.');
     }
-    fs.writeFileSync(path.join(this.dir, 'ready.json'), JSON.stringify({ version, folder }));
+    const { folder, program } = found;
+    fs.writeFileSync(
+      path.join(this.dir, 'ready.json'),
+      JSON.stringify({ version, folder, program }),
+    );
     this.folder = folder;
+    this.next = program;
     this.set({ status: 'ready', progress: 1, error: '' });
   }
   /**
@@ -259,9 +321,18 @@ class Updater {
     if (this.state.status !== 'ready' || !this.folder || this.applying) return null;
     const script = path.join(this.dir, 'apply.cjs');
     fs.copyFileSync(path.join(__dirname, 'apply-update.cjs'), script);
+    // The helper is told both names of the program: the one it puts in place and starts, and
+    // the one that is running now, which it waits for and, if the two differ, removes.
     const plan = {
-      command: path.join(this.folder, 'archive.exe'),
-      args: [script, this.folder, this.target, relaunch ? '1' : '0'],
+      command: path.join(this.folder, `${this.next}.exe`),
+      args: [
+        script,
+        this.folder,
+        this.target,
+        relaunch ? '1' : '0',
+        `${this.next}.exe`,
+        `${this.program}.exe`,
+      ],
       script,
     };
     if (this.spawn) {

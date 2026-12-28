@@ -6,6 +6,10 @@ const { Store } = require('../electron/store.cjs');
 const { Timer } = require('../electron/timer.cjs');
 const { pickPreferences, withDefaults } = require('../electron/prefs.cjs');
 const { createExtras } = require('../electron/extras.cjs');
+const brand = require('../electron/brand.cjs');
+
+// Vite fills the app's names in when it builds the interface; here they come from the same place.
+Object.assign(globalThis, { __APP_NAME__: brand.name, __APP_FILE__: brand.file });
 
 function fixture(options = {}) {
   const store = new Store(':memory:', { seed: false });
@@ -575,10 +579,10 @@ test('exports give spreadsheets a CSV and assistants a self-describing summary',
   assert.deepEqual(
     files.map((file) => file.name),
     [
-      'archive-sessions.csv',
-      'archive-summary.json',
-      'archive-summary.md',
-      'archive-export-README.md',
+      `${brand.file}-sessions.csv`,
+      `${brand.file}-summary.json`,
+      `${brand.file}-summary.md`,
+      `${brand.file}-export-README.md`,
     ],
   );
   for (const file of files) assert.match(file.name, /^[\w.-]{1,80}\.(csv|json|md)$/);

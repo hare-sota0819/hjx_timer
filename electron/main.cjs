@@ -35,9 +35,14 @@ const {
 const { createExtras } = require('./extras.cjs');
 const { withDefaults, pickPreferences } = require('./prefs.cjs');
 const { createFold, inside } = require('./mini.cjs');
-app.setName('archive');
+const brand = require('./brand.cjs');
+const { adopt, sweep } = require('./adopt.cjs');
+app.setName(brand.name);
+// Windows goes by this for the taskbar button, pins and starting at login. Electron would make
+// it up from the name; it is given so that it stays the same when the name changes.
+if (process.platform === 'win32') app.setAppUserModelId(brand.id);
 // The public app uses a separate data directory from the personal build.
-app.setPath('userData', path.join(app.getPath('appData'), 'archive'));
+app.setPath('userData', path.join(app.getPath('appData'), brand.data));
 if (process.env.FOCUSDESK_DATA_DIR) app.setPath('userData', process.env.FOCUSDESK_DATA_DIR);
 const testing = !!process.env.FOCUSDESK_TEST;
 // macOS keeps its menu-bar timer and the EventKit bridge. Windows (and Linux)
@@ -69,7 +74,26 @@ let pendingRecordImport = null;
 // Spaces that were written to a backup file since the app started, and where: a space can only
 // be deleted once its backup is there.
 const backups = new Map();
+/**
+ * Records kept under an earlier name of the app come along the first time this name starts. If
+ * they cannot be brought over the app closes instead of opening empty, which would look like
+ * everything was lost; they are still where they were, and the next start tries again.
+ */
+function carryOver() {
+  if (process.env.FOCUSDESK_DATA_DIR) return true;
+  try {
+    adopt({ root: app.getPath('appData'), to: brand.data, from: brand.before.data });
+    return true;
+  } catch (error) {
+    dialog.showErrorBox(
+      brand.name,
+      `예전 기록을 새 폴더로 가져오지 못해 앱을 닫아요. 기록은 원래 폴더에 그대로 있어요. 잠시 뒤 다시 실행해 주세요.\n\n${error?.message || error}`,
+    );
+    return false;
+  }
+}
 if (!app.requestSingleInstanceLock()) app.quit();
+else if (!carryOver()) app.exit(1);
 else {
   app.on('second-instance', (_event, argv) => {
     showMain();
@@ -103,6 +127,12 @@ else {
         version: app.getVersion(),
         userData: app.getPath('userData'),
         target: (testing && process.env.ARCHIVE_UPDATE_TARGET) || path.dirname(process.execPath),
+        // The program as it is installed. It is this version's own name unless the person has
+        // renamed the file, and then it is that file the update has to replace.
+        program:
+          app.isPackaged && !testing
+            ? path.basename(process.execPath, path.extname(process.execPath))
+            : brand.program,
         mode:
           !app.isPackaged && !fakeUpdates
             ? 'none'
@@ -160,6 +190,13 @@ else {
       createMain();
       createTray();
       extras.applyPrefs();
+      // What an earlier name of the app had downloaded is cleared once the helper that put this
+      // version in place has had time to close.
+      if (!process.env.FOCUSDESK_DATA_DIR)
+        setTimeout(
+          () => sweep({ root: app.getPath('appData'), to: brand.data, from: brand.before.data }),
+          5000,
+        ).unref();
       if (process.argv.includes('--show-widget')) showWidget();
       if (appleOn())
         apple
@@ -383,7 +420,7 @@ function createMain() {
     ...frame,
     ...restored,
     show: false,
-    title: 'archive',
+    title: brand.name,
     backgroundColor: paper(),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -804,7 +841,7 @@ function createTray() {
     image.setTemplateImage(true);
     tray = new Tray(image);
   } else tray = new Tray(iconFile);
-  tray.setToolTip('archive');
+  tray.setToolTip(brand.name);
   tray.on('click', showMain);
   updateTray();
 }
@@ -826,8 +863,8 @@ function updateTray() {
   else {
     // A tooltip does not refresh while it is open, so keep minute precision and only touch it when the text changes.
     const tip = t
-      ? `archive · ${(store.task(t.taskId)?.title || '업무').slice(0, 40)} · ${t.status === 'paused' ? '일시정지 · ' : ''}${t.mode === 'pomo' ? `${Math.ceil(sec / 60)}분 남음` : `${Math.floor(sec / 60)}분 경과`}`
-      : 'archive';
+      ? `${brand.name} · ${(store.task(t.taskId)?.title || '업무').slice(0, 40)} · ${t.status === 'paused' ? '일시정지 · ' : ''}${t.mode === 'pomo' ? `${Math.ceil(sec / 60)}분 남음` : `${Math.floor(sec / 60)}분 경과`}`
+      : brand.name;
     if (tip !== trayTip) {
       trayTip = tip;
       tray.setToolTip(tip);
@@ -839,7 +876,7 @@ function updateTray() {
   trayMenuState = menuState;
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: 'archive 열기', click: showMain },
+      { label: `${brand.name} 열기`, click: showMain },
       { label: '미니 타이머', click: showWidget },
       { type: 'separator' },
       {
@@ -849,7 +886,7 @@ function updateTray() {
       },
       { label: '세션 종료', enabled: !!t, click: () => stopSession() },
       { type: 'separator' },
-      { label: 'archive 종료', click: () => app.quit() },
+      { label: `${brand.name} 종료`, click: () => app.quit() },
     ]),
   );
 }
@@ -1249,7 +1286,7 @@ function setupIPC() {
           const stamp = new Date().toLocaleDateString('sv-SE');
           const chosen = await dialog.showSaveDialog(mainWindow, {
             title: '집중 기록 내보내기',
-            defaultPath: path.join(app.getPath('documents'), `archive-focus-${stamp}.json`),
+            defaultPath: path.join(app.getPath('documents'), `${brand.file}-focus-${stamp}.json`),
             filters: [{ name: '집중 기록', extensions: ['json'] }],
           });
           if (chosen.canceled || !chosen.filePath) return null;
@@ -1343,9 +1380,9 @@ function setupIPC() {
               title: '워크스페이스 내보내기',
               defaultPath: path.join(
                 app.getPath('documents'),
-                `archive-${fileName(space.name)}-${stamp}.zip`,
+                `${brand.file}-${fileName(space.name)}-${stamp}.zip`,
               ),
-              filters: [{ name: 'archive 워크스페이스', extensions: ['zip'] }],
+              filters: [{ name: `${brand.name} 워크스페이스`, extensions: ['zip'] }],
             });
             if (chosen.canceled || !chosen.filePath) return null;
             spaces.exportTo(space.id, chosen.filePath, { version: app.getVersion() });
@@ -1355,7 +1392,7 @@ function setupIPC() {
             const chosen = await dialog.showOpenDialog(mainWindow, {
               title: '워크스페이스 가져오기',
               properties: ['openFile'],
-              filters: [{ name: 'archive 워크스페이스', extensions: ['zip'] }],
+              filters: [{ name: `${brand.name} 워크스페이스`, extensions: ['zip'] }],
             });
             if (chosen.canceled || !chosen.filePaths.length) return null;
             result = await spaces.importFrom(chosen.filePaths[0]);

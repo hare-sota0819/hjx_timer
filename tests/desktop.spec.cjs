@@ -8,12 +8,16 @@ const { fakeGitHub } = require('./fake-github.cjs');
 const { fakeRelease } = require('./make-zip.cjs');
 const { spawn, execFileSync } = require('node:child_process');
 const { Updater } = require('../electron/updater.cjs');
+const brand = require('../electron/brand.cjs');
+// The program as this app names it, and the start of the folder a release keeps it in.
+const EXE = `${brand.program}.exe`,
+  PACKED = `${brand.program}-win32-`;
 // Apple Reminders/Calendar and their settings exist only in the macOS build.
 const isMac = process.platform === 'darwin';
 const settingsName = isMac ? '설정 및 연동' : '설정';
 const lastGuide = isMac
   ? { title: '미리알림과 캘린더를 연결해요', tab: 'Apple 연동', text: '저장하고 동기화' }
-  : { title: '창을 닫아도 기록은 이어져요', tab: '트레이·보관', text: 'archive 종료' };
+  : { title: '창을 닫아도 기록은 이어져요', tab: '트레이·보관', text: `${brand.name} 종료` };
 /** Dates go into the system's own date field, as in the original. */
 async function setDate(win, label, date) {
   await win.getByLabel(new RegExp(`^${label}`)).fill(date);
@@ -809,12 +813,12 @@ test('goal setup can be skipped and unfinished onboarding can be resumed without
 test('packaged macOS ZIP preserves signatures and Calendar entitlements and launches its native bridge', async () => {
   const { execFileSync } = require('node:child_process');
   const archive = path.resolve(
-    `release/archive-v${require('../package.json').version}-mac-arm64.zip`,
+    `release/${brand.program}-v${require('../package.json').version}-mac-arm64.zip`,
   );
   test.skip(!fs.existsSync(archive), 'Package first to verify the transfer archive');
   const extracted = fs.mkdtempSync(path.join(os.tmpdir(), 'focusdesk-extracted-'));
   execFileSync('/usr/bin/ditto', ['-x', '-k', archive, extracted]);
-  const bundle = path.join(extracted, 'archive.app');
+  const bundle = path.join(extracted, `${brand.program}.app`);
   execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', bundle]);
   const bridge = path.join(bundle, 'Contents/Resources/app/native/build/FocusdeskBridge');
   execFileSync('/usr/bin/codesign', ['--verify', '--strict', bridge]);
@@ -835,7 +839,7 @@ test('packaged macOS ZIP preserves signatures and Calendar entitlements and laun
       { encoding: 'utf8' },
     ),
   );
-  expect(info.CFBundleIdentifier).toBe('dev.archive.desktop');
+  expect(info.CFBundleIdentifier).toBe(brand.bundleId);
   expect(info.LSMinimumSystemVersion).toBe('14.0');
   expect(info.NSCalendarsFullAccessUsageDescription).toBeTruthy();
   const runtime = path.join(bundle, 'Contents/Resources/app');
@@ -862,7 +866,7 @@ test('packaged macOS ZIP preserves signatures and Calendar entitlements and laun
     },
   });
   try {
-    expect(await packed.evaluate(({ app }) => app.getName())).toBe('archive');
+    expect(await packed.evaluate(({ app }) => app.getName())).toBe(brand.name);
     expect(await packed.evaluate(({ app }) => app.getVersion())).toBe(
       require('../package.json').version,
     );
@@ -2434,7 +2438,7 @@ test('a new version is found, downloaded, offered in the header and put in place
   testWorkspace(dir);
   // The app's own folder, as unpacked from the release ZIP.
   const target = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-installed-'));
-  fs.writeFileSync(path.join(target, 'archive.exe'), 'exe');
+  fs.writeFileSync(path.join(target, EXE), 'exe');
   fs.mkdirSync(path.join(target, 'resources', 'app'), { recursive: true });
   fs.writeFileSync(path.join(target, 'resources', 'app', 'package.json'), '{}');
   const current = require('../package.json').version;
@@ -2475,10 +2479,7 @@ test('a new version is found, downloaded, offered in the header and put in place
     const header = win.getByRole('button', { name: '새 버전 99.0.0 적용' });
     await expect(header).toBeVisible();
     expect(
-      fs.readFileSync(
-        path.join(dir, 'update', 'v99.0.0', `archive-win32-${process.arch}`, 'archive.exe'),
-        'utf8',
-      ),
+      fs.readFileSync(path.join(dir, 'update', 'v99.0.0', `${PACKED}${process.arch}`, EXE), 'utf8'),
     ).toBe('exe 99.0.0');
     await settings.scrollIntoViewIfNeeded();
     await win.screenshot({ path: 'test-results/archive-update-settings.png' });
@@ -2644,7 +2645,11 @@ test('the calendar shows the month for planning and the settings window scrolls 
     );
     await settings.evaluate((element) => element.scrollTo(0, element.scrollHeight));
     await expect(settings.locator('.version')).toBeInViewport();
-    await expect(settings.locator('.version')).toHaveText(/^archive v\d+ · \d+\.\d+\.\d+$/);
+    await expect(settings.locator('.version')).toHaveText(
+      new RegExp(
+        `^${brand.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} v\\d+ · \\d+\\.\\d+\\.\\d+$`,
+      ),
+    );
     expect(Math.round((await settings.boundingBox()).height)).toBe(Math.round(box.height));
     expect(errors).toEqual([]);
   } finally {
@@ -3339,21 +3344,22 @@ test('Windows build hides Apple features, keeps header actions clear of the capt
 
 test('packaged Windows app contains only runtime files and starts with an empty workspace', async () => {
   const folder = fs.existsSync('release')
-    ? fs.readdirSync('release').find((name) => /^archive-win32-/.test(name))
+    ? fs.readdirSync('release').find((name) => name.startsWith(PACKED))
     : null;
   test.skip(!folder, 'Package first (npm run package or npm run package:win)');
   const app = path.resolve('release', folder),
     runtime = path.join(app, 'resources/app');
-  expect(fs.existsSync(path.join(app, 'archive.exe'))).toBe(true);
+  expect(fs.existsSync(path.join(app, EXE))).toBe(true);
   expect(fs.readdirSync(runtime).sort()).toEqual(['assets', 'dist', 'electron', 'package.json']);
   expect(fs.readdirSync(path.join(runtime, 'assets'))).toEqual(['archive.ico']);
   expect(fs.existsSync(path.join(runtime, 'electron/store.cjs'))).toBe(true);
-  expect(JSON.parse(fs.readFileSync(path.join(runtime, 'package.json'), 'utf8')).version).toBe(
-    require('../package.json').version,
-  );
+  const described = JSON.parse(fs.readFileSync(path.join(runtime, 'package.json'), 'utf8'));
+  expect(described.version).toBe(require('../package.json').version);
+  // An earlier version's updater reads the program's name here when it has been renamed.
+  expect(described.program).toBe(brand.program);
   if (process.platform !== 'win32') return; // A cross-built app can only be launched on Windows.
   const packed = await electron.launch({
-    executablePath: path.join(app, 'archive.exe'),
+    executablePath: path.join(app, EXE),
     args: [],
     env: {
       ...process.env,
@@ -3362,7 +3368,7 @@ test('packaged Windows app contains only runtime files and starts with an empty 
     },
   });
   try {
-    expect(await packed.evaluate(({ app }) => app.getName())).toBe('archive');
+    expect(await packed.evaluate(({ app }) => app.getName())).toBe(brand.name);
     const win = await packed.firstWindow();
     await win.waitForLoadState('domcontentloaded');
     await expect(win.getByRole('heading', { name: '사용자 명을 입력해주세요' })).toBeVisible();
@@ -3404,28 +3410,30 @@ const consoleHosts = /^(conhost|openconsole|windowsterminal|cmd|powershell|pwsh)
 test('on Windows the packaged app replaces itself with a new version and comes back, opening no console', async () => {
   test.skip(process.platform !== 'win32', 'The app replaces itself on Windows only');
   const folder = fs.existsSync('release')
-    ? fs.readdirSync('release').find((name) => /^archive-win32-/.test(name))
+    ? fs.readdirSync('release').find((name) => name.startsWith(PACKED))
     : null;
   test.skip(!folder, 'Package first (npm run package:win)');
   test.setTimeout(300000);
   const version = require('../package.json').version,
-    arch = folder.replace('archive-win32-', ''),
+    arch = folder.replace(PACKED, ''),
     packaged = path.resolve('release', folder);
   // The release as GitHub would serve it: the very ZIP the build made.
-  const zip = fs.readFileSync(path.resolve('release', `archive-v${version}-windows-${arch}.zip`));
+  const zip = fs.readFileSync(
+    path.resolve('release', `${brand.program}-v${version}-windows-${arch}.zip`),
+  );
   const github = await fakeGitHub({ version, zip, arch });
   // Folders with a space in their names, as a user's often have.
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'archive update data ')),
     target = fs.mkdtempSync(path.join(os.tmpdir(), 'archive installed '));
   // The installed app is an older version that is running: a real program started from its
   // folder, which quits after a few seconds.
-  fs.copyFileSync(process.execPath, path.join(target, 'archive.exe'));
+  fs.copyFileSync(process.execPath, path.join(target, EXE));
   fs.mkdirSync(path.join(target, 'resources', 'app'), { recursive: true });
   fs.writeFileSync(
     path.join(target, 'resources', 'app', 'package.json'),
     JSON.stringify({ version: '0.0.1' }),
   );
-  const old = spawn(path.join(target, 'archive.exe'), ['-e', 'setTimeout(() => {}, 5000)'], {
+  const old = spawn(path.join(target, EXE), ['-e', 'setTimeout(() => {}, 5000)'], {
     stdio: 'ignore',
   });
   const quit = new Promise((resolve) => old.once('exit', () => resolve(Date.now())));
@@ -3449,7 +3457,7 @@ test('on Windows the packaged app replaces itself with a new version and comes b
   };
   const app = () =>
     [...family.values()].filter(
-      (item) => item.exe.toLowerCase() === path.join(target, 'archive.exe').toLowerCase(),
+      (item) => item.exe.toLowerCase() === path.join(target, EXE).toLowerCase(),
     );
   try {
     const updater = new Updater({
@@ -3470,9 +3478,7 @@ test('on Windows the packaged app replaces itself with a new version and comes b
     await updater.check({ manual: true });
     expect(updater.state).toMatchObject({ status: 'ready', latest: version });
     const plan = updater.apply({ relaunch: true });
-    expect(plan.command).toBe(
-      path.join(data, 'update', `v${version}`, `archive-win32-${arch}`, 'archive.exe'),
-    );
+    expect(plan.command).toBe(path.join(data, 'update', `v${version}`, `${PACKED}${arch}`, EXE));
     expect(helper.pid).toBeGreaterThan(0);
     const done = new Promise((resolve) => helper.once('exit', () => resolve(Date.now())));
     // Watch every process that comes from the two folders until the new version is up.
@@ -3496,8 +3502,8 @@ test('on Windows the packaged app replaces itself with a new version and comes b
       .toBe(true);
     // It waited for the old version to quit before touching its folder.
     expect(await done).toBeGreaterThanOrEqual(await quit);
-    expect(fs.statSync(path.join(target, 'archive.exe')).size).toBe(
-      fs.statSync(path.join(packaged, 'archive.exe')).size,
+    expect(fs.statSync(path.join(target, EXE)).size).toBe(
+      fs.statSync(path.join(packaged, EXE)).size,
     );
     expect(fs.existsSync(path.join(target, 'resources', 'app', 'electron', 'main.cjs'))).toBe(true);
     // The new version runs as the app itself: it opens its own records, and once it is up the

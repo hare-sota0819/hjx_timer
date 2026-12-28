@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { Spaces } = require('../electron/spaces.cjs');
+const brand = require('../electron/brand.cjs');
 const { Store, SCHEMA_VERSION } = require('../electron/store.cjs');
 const { Timer } = require('../electron/timer.cjs');
 const { writeZip } = require('../electron/zip.cjs');
@@ -319,7 +320,7 @@ test('only a file the app wrote is taken in, and nothing is left behind by one t
         data: database((store) => store.db.exec(`PRAGMA user_version=${SCHEMA_VERSION + 1}`)),
       },
     ]),
-    /더 새로운 archive/,
+    new RegExp(`더 새로운 ${brand.name}`),
   );
   // A good one, with a name that cannot be used, still comes in under the stock name.
   fs.writeFileSync(

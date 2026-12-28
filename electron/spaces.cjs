@@ -10,6 +10,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { Store, SCHEMA_VERSION } = require('./store.cjs');
 const { writeZip } = require('./zip.cjs');
 const { unzip, entries } = require('./unzip.cjs');
+const brand = require('./brand.cjs');
 
 const INDEX = 'spaces.json',
   FIRST = 'focusdesk.sqlite',
@@ -425,7 +426,7 @@ class Spaces {
     // Whatever is wrong with the file, the user hears the same thing, unless there is more to say.
     const told = (message) => Object.assign(new Error(message), { told: true });
     const fail = () => {
-      throw told('archive에서 내보낸 워크스페이스 파일이 아니에요.');
+      throw told(`${brand.name}에서 내보낸 워크스페이스 파일이 아니에요.`);
     };
     if (this.index.spaces.length >= MAX_SPACES)
       throw new Error(`워크스페이스는 ${MAX_SPACES}개까지 만들 수 있어요.`);
@@ -471,7 +472,7 @@ class Spaces {
           fail();
         if (db.prepare('PRAGMA user_version').get().user_version > SCHEMA_VERSION)
           throw told(
-            '더 새로운 archive에서 내보낸 워크스페이스예요. 앱을 업데이트한 뒤 가져와 주세요.',
+            `더 새로운 ${brand.name}에서 내보낸 워크스페이스예요. 앱을 업데이트한 뒤 가져와 주세요.`,
           );
       } catch (error) {
         if (error.told) throw error;

@@ -218,7 +218,9 @@ npm run package
 - `electron/apple.cjs`, `native/Bridge.m`: Apple EventKit 연동(macOS 전용)
 - `electron/google.cjs`, `src/GoogleSettings.tsx`: Google 캘린더 로그인(OAuth·PKCE)과 일정 읽기·시간 계획 넣기, 설정 화면
 - `electron/updater.cjs`, `electron/unzip.cjs`, `src/UpdateSettings.tsx`: GitHub 릴리스 확인, 내려받기와 SHA-256 확인, 압축 풀기, 설정 화면
-- `electron/apply-update.cjs`: 앱이 꺼진 뒤 새 버전을 앱 폴더에 복사하고 다시 켜는 도우미. 새 버전의 `archive.exe`가 창 없이 실행합니다
+- `electron/apply-update.cjs`: 앱이 꺼진 뒤 새 버전을 앱 폴더에 복사하고 다시 켜는 도우미. 새 버전의 `archive.exe`가 창 없이 실행합니다. 새 버전의 프로그램 이름이 다르면 예전 프로그램 파일을 지우고 새 이름으로 켭니다
+- `electron/brand.cjs`: 앱 이름, 프로그램 파일 이름, 저장 폴더, 업데이트를 받는 저장소를 적어 둔 한 곳. 화면 글자·패키징·업데이트·테스트가 모두 여기서 읽습니다. 이름이나 저장소를 바꾸는 순서도 이 파일 머리에 적혀 있습니다
+- `electron/adopt.cjs`: 저장 폴더 이름이 바뀐 첫 실행에서 예전 폴더의 기록을 새 폴더로 복사합니다(예전 폴더는 그대로 둡니다)
 - `electron/main.cjs`, `src/platform.ts`: 운영체제별 창·트레이·알림과 화면 분기
 - `scripts/package.mjs`, `scripts/ensure-electron.mjs`: 배포 앱과 ZIP 생성, Electron 런타임 준비
 - `scripts/icon-win.mjs`: Windows 아이콘 생성
