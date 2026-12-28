@@ -603,6 +603,30 @@ test('exports are written only as plain report files into the chosen folder', as
   assert.equal(result.quiet, true);
   assert.equal(fs.readFileSync(path.join(dir, 'archive-sessions.csv'), 'utf8'), 'a,b\r\n');
   assert.deepEqual(fs.readdirSync(dir).sort(), ['archive-sessions.csv', 'archive-summary.md']);
+  // After the app was renamed, a file written anew replaces the one it wrote under its old name;
+  // other files there, and ones that only look alike, are the person's own and stay.
+  const earlier = `old${brand.file}`,
+    kept = [`${earlier}.csv`, `${earlier}-notes.txt`, `${earlier}-summary.md`];
+  for (const name of [`${earlier}-sessions.csv`, ...kept])
+    fs.writeFileSync(path.join(dir, name), 'older');
+  brand.before.file.unshift(earlier);
+  try {
+    await f.extras.command('export:auto', {
+      files: [{ name: `${brand.file}-sessions.csv`, content: 'c,d\r\n' }],
+    });
+  } finally {
+    brand.before.file.shift();
+  }
+  assert.equal(fs.existsSync(path.join(dir, `${earlier}-sessions.csv`)), false);
+  assert.equal(fs.readFileSync(path.join(dir, `${brand.file}-sessions.csv`), 'utf8'), 'c,d\r\n');
+  for (const name of kept) assert.equal(fs.readFileSync(path.join(dir, name), 'utf8'), 'older');
+  for (const name of fs.readdirSync(dir)) fs.rmSync(path.join(dir, name));
+  await f.extras.command('export:auto', {
+    files: [
+      { name: 'archive-sessions.csv', content: 'a,b\r\n' },
+      { name: 'archive-summary.md', content: '# 요약\n' },
+    ],
+  });
   for (const name of ['../escape.csv', 'notes.txt', 'a/b.csv', '.csv', ''])
     await assert.rejects(
       f.extras.command('export:auto', { files: [{ name, content: 'x' }] }),

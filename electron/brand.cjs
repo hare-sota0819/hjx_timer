@@ -7,8 +7,9 @@
 // what it will accept as an update: it looks in its own `repo` for a file named after its own
 // `program`, and starts that program again afterwards.
 //   1. In the old repository, under the old `program`: change `name`, `file`, `data` and `repo`,
-//      and list the old data folder in `before.data`. Everyone who updates now shows the new
-//      name, keeps their records, and asks the new repository from then on.
+//      and list the old data folder in `before.data` and the old `file` in `before.file`. Everyone
+//      who updates now shows the new name, keeps their records, and asks the new repository from
+//      then on.
 //   2. In the new repository: change `program`. The version from step 1 knows how to take a
 //      release whose program has another name.
 // `id` never changes.
@@ -33,9 +34,10 @@ const brand = {
   bundleId: 'dev.archive.desktop',
   /**
    * What the app was called before, newest first. `data`: folders whose records are taken along
-   * the first time a new `data` folder is started.
+   * the first time a new `data` folder is started. `file`: earlier starts of saved files' names;
+   * a file the app writes over and over is removed under those names once it is written anew.
    */
-  before: { data: [] },
+  before: { data: [], file: [] },
 };
 
 /** A name that can be a file's or a folder's on every system: plain, with no path in it. */
@@ -60,6 +62,11 @@ function check(value = brand) {
   if (!/^[A-Za-z0-9.-]+$/.test(value.bundleId)) fail('bundleId is written like dev.name.app');
   if (!Array.isArray(value.before?.data) || !value.before.data.every(plain))
     fail('before.data lists plain folder names');
+  if (
+    !Array.isArray(value.before?.file) ||
+    !value.before.file.every((name) => /^[\w.-]{1,40}$/.test(name))
+  )
+    fail('before.file lists earlier starts of file names');
   return value;
 }
 

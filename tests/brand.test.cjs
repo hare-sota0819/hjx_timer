@@ -20,7 +20,9 @@ test('the names are ones every system can use', () => {
   bad({ repo: 'https://github.com/owner/name' }, /repo/);
   bad({ id: 'has space' }, /id/);
   bad({ bundleId: 'under_score' }, /bundleId/);
-  bad({ before: { data: ['fine', '../up'] } }, /before/);
+  bad({ before: { data: ['fine', '../up'], file: [] } }, /before\.data/);
+  bad({ before: { data: [], file: ['two words'] } }, /before\.file/);
+  bad({ before: { data: [] } }, /before\.file/);
   bad({ before: {} }, /before/);
   assert.equal(plain('Two Words'), true);
   assert.equal(plain('archive-1.0_x'), true);
