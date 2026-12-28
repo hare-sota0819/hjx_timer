@@ -1,0 +1,68 @@
+# Temporary: finds out why Windows keeps showing the old icon after an update. Removed once answered.
+name: Icon probe
+on:
+  push:
+    branches: [claude/project-thread-rdg8vr]
+    paths: ['.github/workflows/icon-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Old and new version
+        shell: pwsh
+        run: |
+          gh release download v0.19.0 -R $env:GITHUB_REPOSITORY -p '*windows-x64.zip' -D C:\dl
+          gh release download v0.22.0 -R $env:GITHUB_REPOSITORY -p '*windows-x64.zip' -D C:\dl
+          tar -xf C:\dl\archive-v0.19.0-windows-x64.zip -C (New-Item -ItemType Directory C:\old).FullName
+          tar -xf C:\dl\archive-v0.22.0-windows-x64.zip -C (New-Item -ItemType Directory C:\new).FullName
+          Move-Item C:\old\archive-win32-x64 C:\app
+      - name: Probe
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type @'
+          using System; using System.Runtime.InteropServices;
+          public class Sh { [DllImport("shell32.dll", CharSet=CharSet.Unicode)] public static extern void SHChangeNotify(int e, uint f, string a, IntPtr b);
+          [DllImport("shell32.dll")] public static extern void SHChangeNotify(int e, uint f, IntPtr a, IntPtr b); }
+          '@
+          New-Item -ItemType Directory C:\out | Out-Null
+          function Shot($n) { Start-Sleep 4; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; $g=[System.Drawing.Graphics]::FromImage($i); try { $g.CopyFromScreen(0,0,0,0,$i.Size); $i.Save("C:\out\$n.png") } catch { "shot $n failed: $_" }; "shot $n $($b.Width)x$($b.Height)" }
+          "session $((Get-Process -Id $PID).SessionId); explorer: $(@(Get-Process explorer -ErrorAction SilentlyContinue).Count)"
+          $ws=New-Object -ComObject WScript.Shell
+          New-Item -ItemType Directory C:\pins | Out-Null
+          foreach ($p in 'C:\pins\archive.lnk', "$([Environment]::GetFolderPath('Desktop'))\archive.lnk") { $l=$ws.CreateShortcut($p); $l.TargetPath='C:\app\archive.exe'; $l.WorkingDirectory='C:\app'; $l.Save() }
+          @'
+          <?xml version="1.0" encoding="utf-8"?>
+          <LayoutModificationTemplate xmlns="http://schemas.microsoft.com/Start/2014/LayoutModification" xmlns:defaultlayout="http://schemas.microsoft.com/Start/2014/FullDefaultLayout" xmlns:start="http://schemas.microsoft.com/Start/2014/StartLayout" xmlns:taskbar="http://schemas.microsoft.com/Start/2014/TaskbarLayout" Version="1">
+            <CustomTaskbarLayoutCollection PinListPlacement="Replace"><defaultlayout:TaskbarLayout><taskbar:TaskbarPinList>
+              <taskbar:DesktopApp DesktopApplicationLinkPath="C:\pins\archive.lnk" />
+            </taskbar:TaskbarPinList></defaultlayout:TaskbarLayout></CustomTaskbarLayoutCollection>
+          </LayoutModificationTemplate>
+          '@ | Set-Content C:\pins\layout.xml -Encoding UTF8
+          foreach ($r in 'HKCU:','HKLM:') { $k="$r\Software\Policies\Microsoft\Windows\Explorer"; New-Item $k -Force | Out-Null; Set-ItemProperty $k LockedStartLayout 1 -Type DWord; Set-ItemProperty $k StartLayoutFile 'C:\pins\layout.xml' -Type ExpandString }
+          Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue; Start-Sleep 5
+          if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer }
+          Start-Sleep 20
+          $pin="$env:APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"
+          "pinned: $((Get-ChildItem $pin -ErrorAction SilentlyContinue).Name -join ', ')"
+          Shot 1-old
+          Copy-Item C:\new\archive-win32-x64\* C:\app -Recurse -Force
+          Start-Sleep 10; Shot 2-replaced
+          $env:FOCUSDESK_DATA_DIR='C:\data'; Start-Process C:\app\archive.exe -WorkingDirectory C:\app; Start-Sleep 12; Shot 3-running
+          Stop-Process -Name archive -Force; Shot 4-closed
+          $t=Measure-Command { Start-Process ie4uinit.exe '-show' -Wait }; "ie4uinit $($t.TotalMilliseconds) ms"; Start-Sleep 6; Shot 5-ie4uinit
+          [Sh]::SHChangeNotify(0x2000, 0x1005, 'C:\app\archive.exe', [IntPtr]::Zero); Get-ChildItem $pin,([Environment]::GetFolderPath('Desktop')) -Filter *.lnk | % { [Sh]::SHChangeNotify(0x2000, 0x1005, $_.FullName, [IntPtr]::Zero) }; Start-Sleep 6; Shot 6-updateitem
+          [Sh]::SHChangeNotify(0x08000000, 0x1000, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 6; Shot 7-assocchanged
+          Get-ChildItem $pin -Filter *.lnk | % { $l=$ws.CreateShortcut($_.FullName); "$($_.Name) -> $($l.TargetPath) icon $($l.IconLocation)"; $l.IconLocation='C:\app\resources\app\assets\archive.ico,0'; $l.Save() }; Start-Sleep 6; Shot 8-lnk-icon
+          [Sh]::SHChangeNotify(0x08000000, 0x1000, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 6; Shot 9-lnk-assoc
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots
+          path: C:\out
+          retention-days: 1
