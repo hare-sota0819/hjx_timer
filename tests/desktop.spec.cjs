@@ -1064,16 +1064,19 @@ test('study options, timer extras, the day queue, session edits, statistics and 
     await expect
       .poll(() => fs.readdirSync(exportDir).sort(), { timeout: 15000 })
       .toEqual([
-        'archive-export-README.md',
-        'archive-sessions.csv',
-        'archive-summary.json',
-        'archive-summary.md',
+        `${brand.file}-export-README.md`,
+        `${brand.file}-sessions.csv`,
+        `${brand.file}-summary.json`,
+        `${brand.file}-summary.md`,
       ]);
     expect(
-      fs.readFileSync(path.join(exportDir, 'archive-sessions.csv'), 'utf8').trim().split('\r\n'),
+      fs
+        .readFileSync(path.join(exportDir, `${brand.file}-sessions.csv`), 'utf8')
+        .trim()
+        .split('\r\n'),
     ).toHaveLength(3);
     const summary = JSON.parse(
-      fs.readFileSync(path.join(exportDir, 'archive-summary.json'), 'utf8'),
+      fs.readFileSync(path.join(exportDir, `${brand.file}-summary.json`), 'utf8'),
     );
     expect(summary.format).toBe('archive-study-summary');
     expect(summary.last7Days.sessionCount).toBe(2);
