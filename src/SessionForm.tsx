@@ -1,9 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { Clock, Flag, Folder, Hourglass, ListChecks, LoaderCircle } from 'lucide-react';
+import { Clock3, LoaderCircle } from 'lucide-react';
 import type { Session, Snapshot } from './types';
 import { dayKey, duration, errors, recordDay } from './utils';
-import { usePhone } from './phone';
-import { ChoiceRow, DateTimeRow } from './PhoneField';
 
 type SessionInput = { taskId: string; startedAt: number; endedAt: number };
 function localDateTime(date: Date) {
@@ -95,174 +93,92 @@ export default function SessionForm({
       setBusy(false);
     }
   }
-  const phone = usePhone();
-  const fields = phone ? (
-    <div className="field-rows">
-      <ChoiceRow
-        label="프로젝트"
-        title="프로젝트"
-        icon={<Folder size={20} />}
-        required
-        disabled={busy || !!session}
-        empty="프로젝트 없음"
-        value={projectId}
-        onChange={changeProject}
-        options={data.projects.map((project) => ({
-          value: project.id,
-          label: project.isInbox ? '미분류' : project.name,
-          color: project.color,
-          note: project.archived ? '보관됨' : '',
-        }))}
-      />
-      <ChoiceRow
-        label="업무"
-        title="업무"
-        icon={<ListChecks size={20} />}
-        required
-        disabled={busy || !!session || !data.tasks.some((task) => task.projectId === projectId)}
-        empty="업무 없음"
-        value={selectedTaskId}
-        onChange={(value) => {
-          setSelectedTaskId(value);
-          setError('');
-        }}
-        options={data.tasks
-          .filter((task) => task.projectId === projectId)
-          .map((task) => ({
-            value: task.id,
-            label: task.title,
-            note: task.archived ? '보관됨' : task.completed ? '완료' : '',
-          }))}
-      />
-      <DateTimeRow
-        label="시작"
-        title="시작 일시"
-        icon={<Clock size={20} />}
-        required
-        disabled={busy}
-        max={localDateTime(new Date())}
-        value={start}
-        onChange={(value) => {
-          setStart(value);
-          setError('');
-        }}
-      />
-      <DateTimeRow
-        label="종료"
-        title="종료 일시"
-        icon={<Flag size={20} />}
-        required
-        disabled={busy}
-        max={localDateTime(new Date())}
-        value={end}
-        onChange={(value) => {
-          setEnd(value);
-          setError('');
-        }}
-      />
-      <div className="field manual-session-duration" aria-live="polite">
+  return (
+    <form className="manual-session-form" onSubmit={(event) => void submit(event)}>
+      <label className="field">
+        <span>프로젝트</span>
+        <select
+          aria-label="프로젝트"
+          required
+          value={projectId}
+          disabled={busy || !!session}
+          onChange={(event) => changeProject(event.target.value)}
+        >
+          {!data.projects.length && <option value="">프로젝트 없음</option>}
+          {data.projects.map((project) => (
+            <option key={project.id} value={project.id}>
+              {project.isInbox ? '미분류' : project.name}
+              {project.archived ? ' · 보관됨' : ''}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>업무</span>
+        <select
+          aria-label="업무"
+          required
+          value={selectedTaskId}
+          disabled={busy || !!session || !data.tasks.some((task) => task.projectId === projectId)}
+          onChange={(event) => {
+            setSelectedTaskId(event.target.value);
+            setError('');
+          }}
+        >
+          {!data.tasks.some((task) => task.projectId === projectId) && (
+            <option value="">업무 없음</option>
+          )}
+          {data.tasks
+            .filter((task) => task.projectId === projectId)
+            .map((task) => (
+              <option key={task.id} value={task.id}>
+                {task.title}
+                {task.archived ? ' · 보관됨' : task.completed ? ' · 완료' : ''}
+              </option>
+            ))}
+        </select>
+      </label>
+      <div className="form-grid session-time-fields">
+        <label className="field">
+          <span>시작 일시</span>
+          <input
+            type="datetime-local"
+            required
+            min="1970-01-01T00:00"
+            max={localDateTime(new Date())}
+            value={start}
+            disabled={busy}
+            onChange={(event) => {
+              setStart(event.target.value);
+              setError('');
+            }}
+          />
+        </label>
+        <label className="field">
+          <span>종료 일시</span>
+          <input
+            type="datetime-local"
+            required
+            min="1970-01-01T00:00"
+            max={localDateTime(new Date())}
+            value={end}
+            disabled={busy}
+            onChange={(event) => {
+              setEnd(event.target.value);
+              setError('');
+            }}
+          />
+        </label>
+      </div>
+      <div className="manual-session-duration" aria-live="polite">
         <span>
-          <i className="field-row-icon" aria-hidden="true">
-            <Hourglass size={20} />
-          </i>
+          <Clock3 size={15} />
           집중 시간
         </span>
         <strong>
           {validDates && endedAt > startedAt ? duration((endedAt - startedAt) / 1000) : '—'}
         </strong>
       </div>
-    </div>
-  ) : null;
-  return (
-    <form className="manual-session-form" onSubmit={(event) => void submit(event)}>
-      {fields}
-      {!phone && (
-        <>
-          <label className="field">
-            <span>프로젝트</span>
-            <select
-              aria-label="프로젝트"
-              required
-              value={projectId}
-              disabled={busy || !!session}
-              onChange={(event) => changeProject(event.target.value)}
-            >
-              {!data.projects.length && <option value="">프로젝트 없음</option>}
-              {data.projects.map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.isInbox ? '미분류' : project.name}
-                  {project.archived ? ' · 보관됨' : ''}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>업무</span>
-            <select
-              aria-label="업무"
-              required
-              value={selectedTaskId}
-              disabled={
-                busy || !!session || !data.tasks.some((task) => task.projectId === projectId)
-              }
-              onChange={(event) => {
-                setSelectedTaskId(event.target.value);
-                setError('');
-              }}
-            >
-              {!data.tasks.some((task) => task.projectId === projectId) && (
-                <option value="">업무 없음</option>
-              )}
-              {data.tasks
-                .filter((task) => task.projectId === projectId)
-                .map((task) => (
-                  <option key={task.id} value={task.id}>
-                    {task.title}
-                    {task.archived ? ' · 보관됨' : task.completed ? ' · 완료' : ''}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <div className="form-grid">
-            <label className="field">
-              <span>시작 일시</span>
-              <input
-                type="datetime-local"
-                required
-                min="1970-01-01T00:00"
-                max={localDateTime(new Date())}
-                value={start}
-                disabled={busy}
-                onChange={(event) => {
-                  setStart(event.target.value);
-                  setError('');
-                }}
-              />
-            </label>
-            <label className="field">
-              <span>종료 일시</span>
-              <input
-                type="datetime-local"
-                required
-                min="1970-01-01T00:00"
-                max={localDateTime(new Date())}
-                value={end}
-                disabled={busy}
-                onChange={(event) => {
-                  setEnd(event.target.value);
-                  setError('');
-                }}
-              />
-            </label>
-          </div>
-          <div className="field manual-session-duration" aria-live="polite">
-            <span>집중 시간</span>
-            <strong>
-              {validDates && endedAt > startedAt ? duration((endedAt - startedAt) / 1000) : '—'}
-            </strong>
-          </div>
-        </>
-      )}
       <p className="form-hint">
         {session
           ? '끄는 걸 잊었거나 늦게 켠 기록의 시작·종료 시각을 고쳐 주세요. 고친 기록은 일시정지 구간 없이 한 구간으로 저장돼요.'

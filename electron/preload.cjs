@@ -12,12 +12,6 @@ contextBridge.exposeInMainWorld('focusdesk', {
     ipcRenderer.on('focusdesk:sound', listener);
     return () => ipcRenderer.removeListener('focusdesk:sound', listener);
   },
-  // The mini timer's window is told when it folds to its mark and when it opens.
-  onFold: (callback) => {
-    const listener = (_event, fold) => callback(fold);
-    ipcRenderer.on('focusdesk:fold', listener);
-    return () => ipcRenderer.removeListener('focusdesk:fold', listener);
-  },
   onNotice: (callback) => {
     const listener = (_event, message) => callback(message);
     ipcRenderer.on('focusdesk:notice', listener);

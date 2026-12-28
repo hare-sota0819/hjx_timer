@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import type { Project, Task, TemplateSummary } from './types';
 import { useDraft } from './draft';
-import { usePhone } from './phone';
-import { DateField } from './PhoneField';
 import { DraftNote, Modal } from './ui';
 import { shortDay, dayKey } from './utils';
 
@@ -32,7 +30,6 @@ export default function TemplateDialog({
   onLoad: (id: string) => Promise<unknown>;
   onDelete: (id: string) => Promise<unknown>;
 }) {
-  const phone = usePhone();
   const [name, setName] = useState(project.name.slice(0, 60)),
     [chosen, setChosen] = useState(templates[0]?.id || ''),
     // Deleting a saved make-up cannot be undone, so it is asked twice.
@@ -91,8 +88,7 @@ export default function TemplateDialog({
       >
         {templates.length === 0 ? (
           <p className="form-hint">
-            저장한 구성이 없어요. 프로젝트를 {phone ? '길게 눌러' : '우클릭해'} ‘구성 저장’을 누르면
-            여기에 생겨요.
+            저장한 구성이 없어요. 프로젝트를 우클릭해 ‘구성 저장’을 누르면 여기에 생겨요.
           </p>
         ) : (
           <>
@@ -120,7 +116,7 @@ export default function TemplateDialog({
                     <>
                       <button
                         type="button"
-                        className="text-button confirm"
+                        className="text-button"
                         disabled={busy}
                         aria-label={`${template.name} 구성 삭제 확인`}
                         onClick={() => {
@@ -195,7 +191,7 @@ export function DatesDialog({
   const dates = draft.value;
   const chosen = tasks.filter((task) => dates[task.id]?.start || dates[task.id]?.end).length;
   return (
-    <Modal title="날짜 정하기" size="form" onClose={close}>
+    <Modal title="날짜 정하기" onClose={close}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -224,20 +220,26 @@ export function DatesDialog({
               <b title={task.title}>{task.title}</b>
               <label>
                 <span>시작일</span>
-                <DateField
-                  title={`${task.title} 시작일`}
+                <input
+                  type="date"
+                  aria-label={`${task.title} 시작일`}
                   max={dates[task.id]?.end || undefined}
                   value={dates[task.id]?.start || ''}
-                  onChange={(start) => draft.set({ [task.id]: { ...dates[task.id], start } })}
+                  onChange={(event) =>
+                    draft.set({ [task.id]: { ...dates[task.id], start: event.target.value } })
+                  }
                 />
               </label>
               <label>
                 <span>마감일</span>
-                <DateField
-                  title={`${task.title} 마감일`}
+                <input
+                  type="date"
+                  aria-label={`${task.title} 마감일`}
                   min={dates[task.id]?.start || undefined}
                   value={dates[task.id]?.end || ''}
-                  onChange={(end) => draft.set({ [task.id]: { ...dates[task.id], end } })}
+                  onChange={(event) =>
+                    draft.set({ [task.id]: { ...dates[task.id], end: event.target.value } })
+                  }
                 />
               </label>
             </div>

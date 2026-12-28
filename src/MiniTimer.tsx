@@ -1,11 +1,5 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useState,
-  type CSSProperties,
-  type PointerEvent as ReactPointerEvent,
-} from 'react';
-import { Coffee, MoreHorizontal } from 'lucide-react';
+import { useEffect, useLayoutEffect, type PointerEvent as ReactPointerEvent } from 'react';
+import { MoreHorizontal, Pause, Play, Square } from 'lucide-react';
 import type { Snapshot } from './types';
 import { clock, countdownStep, elapsed, recordDay, secondsInDay, segments } from './utils';
 
@@ -40,42 +34,6 @@ function useZoom() {
     addEventListener('wheel', wheel, { passive: false });
     return () => removeEventListener('wheel', wheel);
   }, []);
-}
-
-/**
- * Whether the bar is folded to its mark, and how far along the bar the mark is drawn (it moves
- * in from an end that hangs off the screen). The main process decides, from where the pointer
- * is, and says so; here only what is drawn changes.
- */
-function useFold() {
-  const [fold, setFold] = useState<{ shift: number } | null>(null);
-  useEffect(() => api.onFold(setFold), []);
-  return fold;
-}
-/** The bar stays open while the keyboard is in it, and while it has an error to show. */
-function useHold(error: string) {
-  const [keys, setKeys] = useState(false);
-  useEffect(() => {
-    const down = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-        setKeys(false);
-      } else if (/^(Tab|Enter| |Arrow.+)$/.test(event.key)) setKeys(true);
-    };
-    const off = () => setKeys(false);
-    addEventListener('keydown', down);
-    addEventListener('pointerdown', off);
-    addEventListener('blur', off);
-    return () => {
-      removeEventListener('keydown', down);
-      removeEventListener('pointerdown', off);
-      removeEventListener('blur', off);
-    };
-  }, []);
-  const on = keys || !!error;
-  useEffect(() => {
-    void api.command('widget:hold', { on });
-  }, [on]);
 }
 
 const EDGES = ['n', 'e', 's', 'w', 'ne', 'se', 'sw', 'nw'] as const;
@@ -125,9 +83,6 @@ function Edges() {
 
 export default function MiniTimer({ data, now, error, command, clearError }: Props) {
   useZoom();
-  useHold(error);
-  const fold = useFold(),
-    folded = !!fold;
   const timer = data.timer;
   const task = data.tasks.find((item) => item.id === timer?.taskId);
   const project = data.projects.find((item) => item.id === task?.projectId);
@@ -145,7 +100,6 @@ export default function MiniTimer({ data, now, error, command, clearError }: Pro
   // With no session running, a break in progress takes over the readout.
   const rest = timer ? null : data.rest;
   const restSeconds = rest ? Math.max(0, rest.remainingSeconds - (now - rest.serverNow) / 1000) : 0;
-  const running = timer?.status === 'running';
   const today = recordDay(now);
   const completed = data.sessions.filter((session) => secondsInDay(session, today) > 0);
   const total =
@@ -157,22 +111,6 @@ export default function MiniTimer({ data, now, error, command, clearError }: Pro
     timer?.mode === 'pomo'
       ? countdownStep(timer.targetSeconds - measured, timer.targetSeconds).fraction
       : 0;
-  // How far the pomodoro or the break has come, for the mark along the time.
-  const done = `${
-    rest
-      ? (1 - restSeconds / Math.max(1, rest.seconds)) * 100
-      : timer?.mode === 'pomo'
-        ? (1 - remainingFraction) * 100
-        : 0
-  }%`;
-  const tone = rest ? ' rest' : running ? ' on' : timer ? ' held' : '';
-  const digits = rest
-    ? clock(restSeconds)
-    : !timer
-      ? '00:00'
-      : display === 'hidden'
-        ? '· · ·'
-        : clock(seconds);
   const timingLabel = !timer
     ? '준비'
     : timer.status === 'paused'
@@ -182,61 +120,8 @@ export default function MiniTimer({ data, now, error, command, clearError }: Pro
         : '경과 시간';
 
   return (
-    <div
-      className={`mini-timer-window${folded ? ' folded' : ''}`}
-      // Sent in screen units; the page is zoomed by the window's height.
-      style={{ '--shift': `${((fold?.shift || 0) * HEIGHT) / innerHeight}px` } as CSSProperties}
-    >
-      <div
-        className="mini-timer-bar pc"
-        style={{ '--pc': project?.color || 'var(--bar-2)' } as CSSProperties}
-        aria-label="미니 타이머"
-        inert={folded}
-      >
-        <div className="mini-play">
-          {timer?.mode === 'pomo' && (
-            <svg
-              className={`mini-pomo-circle${running ? '' : ' held'}`}
-              viewBox="0 0 28 28"
-              role="img"
-              aria-label={`남은 시간 ${Math.round(remainingFraction * 100)}%`}
-            >
-              <circle cx="14" cy="14" r="13" />
-              <circle
-                cx="14"
-                cy="14"
-                r="13"
-                pathLength={1}
-                strokeDasharray={`${1 - remainingFraction} 1`}
-              />
-            </svg>
-          )}
-          <button
-            className={running ? 'on' : undefined}
-            aria-label={running ? '일시정지' : '계속하기'}
-            title={running ? '일시정지' : '계속하기'}
-            disabled={!timer}
-            onClick={() => command(running ? 'timer:pause' : 'timer:resume')}
-          >
-            <svg className={running ? '' : 'play'} viewBox="0 0 16 16" aria-hidden="true">
-              {running ? <path d="M2 1h4v14H2zM10 1h4v14h-4z" /> : <path d="M3 0.5v15l12-7.5z" />}
-            </svg>
-          </button>
-          {/* What the folded bar shows: what is going on, without a number that moves. */}
-          <span className="mini-mark" aria-hidden="true">
-            {rest ? (
-              <Coffee />
-            ) : !timer ? (
-              <i className="idle" />
-            ) : running ? (
-              <i className="on" />
-            ) : (
-              <svg viewBox="0 0 16 16">
-                <path d="M3 2h3.5v12H3zM9.5 2H13v12H9.5z" />
-              </svg>
-            )}
-          </span>
-        </div>
+    <div className="mini-timer-window">
+      <div className="mini-timer-bar" aria-label="미니 타이머">
         <button
           className="mini-session"
           aria-label="메인 앱 열기"
@@ -252,31 +137,38 @@ export default function MiniTimer({ data, now, error, command, clearError }: Pro
             command('widget:tasks');
           }}
         >
-          {/* The time, on a block marked as far as it has come, as in the main window's bar. */}
-          <span
-            className={`mini-time${tone}${rest || timer?.mode === 'pomo' ? '' : ' free'}`}
-            style={{ '--done': done } as CSSProperties}
-          >
-            {(rest || timer?.mode === 'pomo') && <b style={{ width: done }} />}
-            <strong className="mini-session-time">{digits}</strong>
-            {running && timer?.mode === 'pomo' && (
-              <strong className="mini-ink" aria-hidden="true">
-                {digits}
-              </strong>
-            )}
-          </span>
-          <span className="mini-task-line">
-            <span className="mini-task-name">
-              {rest ? (rest.long ? '긴 휴식' : '휴식') : task?.title || '업무 선택'}
+          {timer?.mode === 'pomo' && (
+            <span
+              className="mini-pomo-circle"
+              role="img"
+              aria-label={`남은 시간 ${Math.round(remainingFraction * 100)}%`}
+              style={{
+                background: `conic-gradient(#ddf780 0deg ${remainingFraction * 360}deg, transparent ${remainingFraction * 360}deg 360deg)`,
+              }}
+            />
+          )}
+          <span className="mini-session-readout">
+            <strong className="mini-session-time">
+              {rest
+                ? clock(restSeconds)
+                : !timer
+                  ? '00:00'
+                  : display === 'hidden'
+                    ? '· · ·'
+                    : clock(seconds)}
+            </strong>
+            <span className="mini-task-line">
+              <span className="mini-task-name">
+                {rest ? (rest.long ? '긴 휴식' : '휴식') : task?.title || '업무 선택'}
+              </span>
+              {!rest && task && projectName && (
+                <span className="mini-project-name">{projectName}</span>
+              )}
             </span>
-            {!rest && task && projectName && (
-              <span className="mini-project-name">{projectName}</span>
-            )}
           </span>
         </button>
 
         <div className="mini-total" title="오늘 실제 집중한 시간 · 일시정지 시간 제외">
-          <span className="mini-metric-label">오늘</span>
           <strong>
             {hours > 0 && (
               <>
@@ -287,40 +179,37 @@ export default function MiniTimer({ data, now, error, command, clearError }: Pro
             {minutes}
             <span>m</span>
           </strong>
+          <span className="mini-metric-label">TODAY</span>
         </div>
 
-        {error && (
-          <button className="mini-error" role="alert" title={error} onClick={clearError}>
-            !
-          </button>
-        )}
         <div className="mini-controls">
+          <button
+            aria-label={timer?.status === 'running' ? '일시정지' : '계속하기'}
+            title={timer?.status === 'running' ? '일시정지' : '계속하기'}
+            disabled={!timer}
+            onClick={() => command(timer?.status === 'running' ? 'timer:pause' : 'timer:resume')}
+          >
+            {timer?.status === 'running' ? <Pause /> : <Play />}
+          </button>
           <button
             aria-label="세션 종료"
             title="세션 종료"
             disabled={!timer}
             onClick={() => command('timer:stop')}
           >
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <rect x="3" y="3" width="10" height="10" rx="1" />
-            </svg>
+            <Square />
           </button>
           <button aria-label="위젯 메뉴" title="위젯 메뉴" onClick={() => command('widget:menu')}>
             <MoreHorizontal />
           </button>
         </div>
+        {error && (
+          <button className="mini-error" role="alert" title={error} onClick={clearError}>
+            !
+          </button>
+        )}
       </div>
-      {folded ? (
-        // The pointer resting on the mark opens the bar; so do a click and a tap. From the
-        // keyboard, the first key that moves around opens it (see useHold).
-        <button
-          className="mini-unfold"
-          aria-label="미니 타이머 펼치기"
-          onClick={() => command('widget:open')}
-        />
-      ) : (
-        <Edges />
-      )}
+      <Edges />
     </div>
   );
 }

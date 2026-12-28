@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import type { Project, Session, Snapshot, SpaceRecords, Task } from './types';
+import { useEffect, useMemo, useState } from 'react';
+import { Copy, FileJson, FileSpreadsheet, Flame, FolderSync } from 'lucide-react';
+import type { Session, Snapshot } from './types';
 import {
   activeDays,
   aiMarkdown,
@@ -13,9 +14,7 @@ import {
   studyDay,
   summarize,
 } from './statistics';
-import { errors, hm, segments, shortDay, withColours } from './utils';
-import ViewHead from './ViewHead';
-import { SpacePicker } from './Spaces';
+import { errors, segments } from './utils';
 import './features.css';
 
 const api = window.focusdesk;
@@ -24,7 +23,6 @@ const RANGES = [
   { days: 30, label: '30일' },
   { days: 84, label: '12주' },
 ];
-const pc = (color: string) => ({ '--pc': color }) as CSSProperties;
 const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'];
 
 /** Keeps the auto-export folder current: it is rewritten shortly after records or tasks change. */
@@ -55,70 +53,25 @@ export function useAutoExport(data: Snapshot | null) {
 export default function Stats({
   data,
   now,
-  tools,
   onToast,
   onError,
 }: {
   data: Snapshot;
   now: number;
-  tools: ReactNode;
   onToast: (message: string) => void;
   onError: (message: string) => void;
 }) {
   const [range, setRange] = useState(7);
   const startHour = data.settings.dayStartHour,
     today = studyDay(now, startHour);
-  // The spaces that are counted: the open one comes with every snapshot, the others are read when
-  // they are chosen. They do not change while they are closed.
-  const { current: openId, stats: chosen, list: spaces } = data.spaces;
-  const [others, setOthers] = useState<SpaceRecords[]>([]);
-  const choose = (ids: string[]) =>
-    void api
-      .command<SpaceRecords[]>('space:stats', { ids })
-      .then(setOthers, (error) => onError(errors(error)));
-  useEffect(() => {
-    if (chosen.some((id) => id !== openId)) choose(chosen);
-    else setOthers([]);
-  }, [openId]);
-  // Several spaces as one: what they hold is told apart by the space it is in, and a project's
-  // name says which space it belongs to.
-  const scope = useMemo(() => {
-    if (chosen.length === 1 && chosen[0] === openId)
-      return { ...data, spaceOf: new Map<string, string>() };
-    const parts: SpaceRecords[] = spaces.flatMap((space) =>
-      !chosen.includes(space.id)
-        ? []
-        : space.id === openId
-          ? [{ ...space, projects: data.projects, tasks: data.tasks, sessions: data.sessions }]
-          : others.filter((other) => other.id === space.id).map(withColours),
-    );
-    const projects: Project[] = [],
-      tasks: Task[] = [],
-      sessions: Session[] = [],
-      spaceOf = new Map<string, string>();
-    for (const part of parts) {
-      const key = (id: string) => `${part.id}/${id}`;
-      for (const project of part.projects) {
-        projects.push({ ...project, id: key(project.id) });
-        spaceOf.set(key(project.id), part.name);
-      }
-      for (const task of part.tasks)
-        tasks.push({ ...task, id: key(task.id), projectId: key(task.projectId) });
-      for (const session of part.sessions)
-        sessions.push({ ...session, id: key(session.id), taskId: key(session.taskId) });
-    }
-    sessions.sort((a, b) => b.startedAt - a.startedAt);
-    return { projects, tasks, sessions, plans: [], spaceOf };
-  }, [data.sessions, data.tasks, data.projects, others, chosen.join('|'), openId]);
-  const several = scope.spaceOf.size > 0;
   // The session being timed counts too, refreshed once a minute. Exports stay limited to finished sessions.
   const minute = Math.floor(now / 60000) * 60000;
   const source = useMemo(() => {
     const parts = segments(data.timer, minute).filter((part) => part.end > part.start);
-    if (!data.timer || !parts.length || !chosen.includes(openId)) return scope;
+    if (!data.timer || !parts.length) return data;
     const live: Session = {
       id: 'live',
-      taskId: several ? `${openId}/${data.timer.taskId}` : data.timer.taskId,
+      taskId: data.timer.taskId,
       mode: data.timer.mode,
       targetSeconds: data.timer.targetSeconds,
       startedAt: parts[0].start,
@@ -128,8 +81,8 @@ export default function Stats({
       stepId: data.timer.stepId || '',
       stepTitle: '',
     };
-    return { ...scope, sessions: [live, ...scope.sessions] };
-  }, [scope, data.timer?.id, data.timer?.status, minute]);
+    return { ...data, sessions: [live, ...data.sessions] };
+  }, [data.sessions, data.tasks, data.projects, data.timer?.id, data.timer?.status, minute]);
   const view = useMemo(() => {
     const current = summarize(source, shiftDay(today, -(range - 1)), today, startHour),
       previous = summarize(
@@ -138,31 +91,30 @@ export default function Stats({
         shiftDay(today, -range),
         startHour,
       );
-    // One bar a day; twelve weeks read better as weekly totals than as 84 thin bars.
-    const size = range === 84 ? 7 : 1,
-      bars = Array.from({ length: range / size }, (_, index) => {
-        const from = current.days[index * size].day,
-          part = summarize(source, from, shiftDay(from, size - 1), startHour);
-        return {
-          label: shortDay(from),
-          seconds: part.totalSeconds,
-          // The same order in every bar, the period's biggest project at the bottom.
-          parts: current.byProject
-            .flatMap((project) => part.byProject.find((item) => item.id === project.id) || [])
-            .reverse(),
-        };
-      });
     const streakDays = streak(activeDays(source.sessions, startHour), today);
     return {
       current,
       previous,
-      bars,
       streakDays,
       grid: summarize(source, shiftDay(today, -83), today, startHour).days,
       notes: insights(current, previous, streakDays),
     };
   }, [source, range, today, startHour]);
-  const { current, bars, grid } = view;
+  const { current, grid } = view;
+  // Twelve weeks read better as weekly totals than as 84 thin bars.
+  const bars =
+    range === 84
+      ? Array.from({ length: 12 }, (_, week) => {
+          const days = current.days.slice(week * 7, week * 7 + 7);
+          return {
+            label: days[0].day.slice(5).replace('-', '.'),
+            seconds: days.reduce((sum, day) => sum + day.seconds, 0),
+          };
+        })
+      : current.days.map((day) => ({
+          label: day.day.slice(5).replace('-', '.'),
+          seconds: day.seconds,
+        }));
   const barMax = Math.max(1, ...bars.map((bar) => bar.seconds)),
     gridMax = Math.max(1, ...grid.map((day) => day.seconds)),
     heatMax = Math.max(1, ...current.heat.flat());
@@ -188,13 +140,11 @@ export default function Stats({
     ['세션', `${current.sessionCount}개`],
     ['평균 세션', formatDuration(current.averageSessionSeconds)],
     ['최장 세션', formatDuration(current.longestSessionSeconds)],
-    ['연속 기록', `${view.streakDays}일`],
   ];
   return (
     <div className="stats-view">
-      <ViewHead title="통계" tools={tools}>
-        {spaces.length > 1 && <SpacePicker spaces={spaces} chosen={chosen} onChange={choose} />}
-        <div className="segmented" role="group" aria-label="통계 기간">
+      <div className="stats-toolbar">
+        <div className="stats-ranges" role="group" aria-label="통계 기간">
           {RANGES.map((item) => (
             <button
               key={item.days}
@@ -205,7 +155,11 @@ export default function Stats({
             </button>
           ))}
         </div>
-      </ViewHead>
+        <span className="stats-streak">
+          <Flame size={13} />
+          {view.streakDays}일 연속
+        </span>
+      </div>
       <section className="stats-numbers" aria-label="기간 요약">
         {numbers.map(([label, value]) => (
           <div key={label}>
@@ -214,46 +168,45 @@ export default function Stats({
           </div>
         ))}
       </section>
-      <section aria-label="기간별 집중 시간">
+      {view.notes.length > 0 && (
+        <section className="stats-card" aria-label="한 줄 요약">
+          <h2>한 줄 요약</h2>
+          <ul className="stats-notes">
+            {view.notes.map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <section className="stats-card" aria-label="기간별 집중 시간">
         <h2>{range === 84 ? '주별 집중 시간' : '날짜별 집중 시간'}</h2>
-        <div
-          className={`stats-bars${bars.length > 12 ? ' many' : ''}${current.totalSeconds ? '' : ' none'}`}
-        >
+        <div className="stats-bars">
           {bars.map((bar, index) => (
             <div key={bar.label} title={`${bar.label} · ${formatDuration(bar.seconds)}`}>
-              <div>
-                {/* Thirty bars leave room for one figure: the longest day's. */}
-                {bar.seconds >= 60 && (bars.length <= 12 || bar.seconds === barMax) && (
-                  <b>{hm(bar.seconds)}</b>
-                )}
-                {bar.parts.map((part) => (
-                  <i
-                    key={part.id}
-                    className="pc"
-                    style={{ ...pc(part.color), height: `${(part.seconds / barMax) * 100}%` }}
-                  />
-                ))}
-              </div>
-              <span>
-                {bars.length <= 12 || (bars.length - 1 - index) % 5 === 0 ? bar.label : ''}
-              </span>
+              <i style={{ height: `${(bar.seconds / barMax) * 100}%` }} />
+              <span>{bars.length <= 12 || index % 5 === 0 ? bar.label : ''}</span>
             </div>
           ))}
         </div>
       </section>
       <div className="stats-columns">
-        <section aria-label="프로젝트별">
+        <section className="stats-card" aria-label="프로젝트별">
           <h2>프로젝트별</h2>
           {current.byProject.length ? (
             current.byProject.map((item) => (
-              <div className="stats-row pc" style={pc(item.color)} key={item.id}>
+              <div className="stats-row" key={item.id}>
                 <span>
+                  <i style={{ background: item.color }} />
                   {item.name}
-                  {several && <small>{scope.spaceOf.get(item.id)}</small>}
                 </span>
                 <b>{formatDuration(item.seconds)}</b>
                 <div>
-                  <em style={{ width: `${(item.seconds / current.totalSeconds) * 100}%` }} />
+                  <em
+                    style={{
+                      width: `${(item.seconds / current.totalSeconds) * 100}%`,
+                      background: item.color,
+                    }}
+                  />
                 </div>
               </div>
             ))
@@ -261,7 +214,7 @@ export default function Stats({
             <p className="quiet-empty">이 기간에 기록이 없어요.</p>
           )}
         </section>
-        <section aria-label="태그별">
+        <section className="stats-card" aria-label="태그별">
           <h2>태그별</h2>
           {current.byTag.length ? (
             current.byTag.slice(0, 8).map((item) => (
@@ -278,63 +231,47 @@ export default function Stats({
           )}
         </section>
       </div>
-      {view.notes.length > 0 && (
-        <section aria-label="한 줄 요약">
-          <h2>한 줄 요약</h2>
-          <ul className="stats-notes">
-            {view.notes.map((note) => (
-              <li key={note}>{note}</li>
-            ))}
-          </ul>
-        </section>
-      )}
-      <div className="stats-when">
-        <section aria-label="요일과 시간대">
-          <h2>
-            언제 집중했나 <small>요일 × 시간대</small>
-          </h2>
-          <div className="stats-heat">
-            {current.heat.map((row, weekday) => (
-              <div key={weekday}>
-                <span>{WEEKDAYS[weekday]}</span>
-                {row.map((seconds, hour) => (
-                  <i
-                    key={hour}
-                    data-level={level(seconds, heatMax)}
-                    title={`${WEEKDAYS[weekday]} ${hour}시 · ${formatDuration(seconds)}`}
-                  />
-                ))}
-              </div>
-            ))}
-            <div className="stats-heat-axis" aria-hidden="true">
-              <span />
-              {[0, 6, 12, 18].map((hour) => (
-                <span key={hour}>{hour}시</span>
+      <section className="stats-card" aria-label="요일과 시간대">
+        <h2>
+          언제 집중했나 <small>요일 × 시간대</small>
+        </h2>
+        <div className="stats-heat">
+          {current.heat.map((row, weekday) => (
+            <div key={weekday}>
+              <span>{WEEKDAYS[weekday]}</span>
+              {row.map((seconds, hour) => (
+                <i
+                  key={hour}
+                  data-level={level(seconds, heatMax)}
+                  title={`${WEEKDAYS[weekday]} ${hour}시 · ${formatDuration(seconds)}`}
+                />
               ))}
             </div>
-          </div>
-        </section>
-        <section aria-label="최근 12주">
-          <h2>최근 12주</h2>
-          <div className="stats-grid">
-            {Array.from({ length: gridOffset }, (_, index) => (
-              <i key={`pad${index}`} className="empty" />
-            ))}
-            {grid.map((day) => (
-              <i
-                key={day.day}
-                data-level={level(day.seconds, gridMax)}
-                title={`${day.day} · ${formatDuration(day.seconds)}`}
-              />
+          ))}
+          <div className="stats-heat-axis">
+            <span />
+            {Array.from({ length: 24 }, (_, hour) => (
+              <i key={hour}>{hour % 6 === 0 ? hour : ''}</i>
             ))}
           </div>
-          <p className="stats-grid-axis">
-            <span>{shortDay(grid[0].day)}</span>
-            <span>{shortDay(today)}</span>
-          </p>
-        </section>
-      </div>
-      <section className="stats-export" aria-label="내보내기">
+        </div>
+      </section>
+      <section className="stats-card" aria-label="최근 12주">
+        <h2>최근 12주</h2>
+        <div className="stats-grid">
+          {Array.from({ length: gridOffset }, (_, index) => (
+            <i key={`pad${index}`} className="empty" />
+          ))}
+          {grid.map((day) => (
+            <i
+              key={day.day}
+              data-level={level(day.seconds, gridMax)}
+              title={`${day.day} · ${formatDuration(day.seconds)}`}
+            />
+          ))}
+        </div>
+      </section>
+      <section className="stats-card stats-export" aria-label="내보내기">
         <h2>
           내보내기 <small>스프레드시트 · 스크립트 · AI용</small>
         </h2>
@@ -345,36 +282,38 @@ export default function Stats({
         <div className="stats-export-buttons">
           <button
             className="secondary"
-            onClick={() =>
-              void save(`${__APP_FILE__}-sessions-${today}.csv`, sessionsCsv(scope, startHour))
-            }
+            onClick={() => void save(`archive-sessions-${today}.csv`, sessionsCsv(data, startHour))}
           >
+            <FileSpreadsheet size={14} />
             세션 CSV
           </button>
           <button
             className="secondary"
             onClick={() =>
               void save(
-                `${__APP_FILE__}-summary-${today}.json`,
-                JSON.stringify(aiSummary(scope, data.settings, now), null, 2) + '\n',
+                `archive-summary-${today}.json`,
+                JSON.stringify(aiSummary(data, data.settings, now), null, 2) + '\n',
               )
             }
           >
+            <FileJson size={14} />
             AI용 JSON
           </button>
           <button
             className="secondary"
             onClick={() => {
-              void api.command('export:copy', { text: aiMarkdown(scope, data.settings, now) }).then(
+              void api.command('export:copy', { text: aiMarkdown(data, data.settings, now) }).then(
                 () => onToast('AI용 요약을 복사했어요.'),
                 (error) => onError(errors(error)),
               );
             }}
           >
+            <Copy size={14} />
             AI용 요약 복사
           </button>
         </div>
         <div className="stats-auto">
+          <FolderSync size={15} />
           <span>
             자동 내보내기
             <small>
