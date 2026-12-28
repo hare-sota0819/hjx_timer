@@ -15,15 +15,19 @@
 // `id` never changes.
 const brand = {
   /** Shown to the person: window title, tray, dialogs, guides. Also the system's name for the app. */
-  name: 'archive',
-  /** The program's file name (archive.exe, archive.app) and the start of each release file's name. */
+  name: 'Plammer',
+  /**
+   * The program's file name (archive.exe, archive.app) and the start of each release file's name.
+   * Still the old one: the versions people have take nothing else. It changes in the release
+   * after this one (step 2 above).
+   */
   program: 'archive',
   /** The start of the names of files saved for the person: exports and backups. */
-  file: 'archive',
+  file: 'plammer',
   /** The folder, inside the system's folder for app data, where the records are kept. */
-  data: 'archive',
+  data: 'Plammer',
   /** The GitHub repository whose releases are this app's updates. */
-  repo: 'hare-sota0819/hjx_timer',
+  repo: 'hare-sota0819/plammer',
   /**
    * How Windows knows the app: taskbar buttons, pins and the start-at-login entry go by it. It is
    * what Electron made of the first name, and stays as it is through a rename so that a pinned
@@ -37,7 +41,7 @@ const brand = {
    * the first time a new `data` folder is started. `file`: earlier starts of saved files' names;
    * a file the app writes over and over is removed under those names once it is written anew.
    */
-  before: { data: [], file: [] },
+  before: { data: ['archive'], file: ['archive'] },
 };
 
 /** A name that can be a file's or a folder's on every system: plain, with no path in it. */

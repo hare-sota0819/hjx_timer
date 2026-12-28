@@ -3342,6 +3342,71 @@ test('Windows build hides Apple features, keeps header actions clear of the capt
   }
 });
 
+test('started under its new name for the first time, the app opens the records it had under the old one', async () => {
+  const earlier = brand.before.data[0];
+  test.skip(!earlier, 'The app has had one name only');
+  // The system's folder for app data, with what the app left there under its earlier name.
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-rename-')),
+    before = path.join(root, earlier),
+    after = path.join(root, brand.data);
+  testWorkspace(before);
+  const base = { ...process.env, FOCUSDESK_TEST: '1' };
+  delete base.FOCUSDESK_DATA_DIR;
+  const launch = (env) => electron.launch({ args: [path.resolve('.')], env: { ...base, ...env } });
+  // Under the earlier name: something kept by the interface, and something the system encrypted
+  // for the app, as the Google sign-in is. Its key is in the folder too.
+  let run = await launch({ FOCUSDESK_DATA_DIR: before }),
+    secret = null;
+  try {
+    const win = await run.firstWindow();
+    await expect(win.getByText('Project Alpha').first()).toBeVisible();
+    await win.evaluate(() => localStorage.setItem('archive:rename-test', 'kept'));
+    secret = await run.evaluate(({ safeStorage }) =>
+      safeStorage.isEncryptionAvailable()
+        ? safeStorage.encryptString('a sign-in').toString('base64')
+        : null,
+    );
+  } finally {
+    await run.close();
+  }
+  // The system can encrypt on Windows; a hosted Linux machine has no keyring to do it with.
+  if (process.platform === 'win32') expect(secret).toBeTruthy();
+  const untouched = fs.readFileSync(path.join(before, 'focusdesk.sqlite'));
+  // The new name, on the same system folder.
+  run = await launch({ ARCHIVE_APP_DATA: root });
+  try {
+    const win = await run.firstWindow();
+    await expect(win.getByText('Project Alpha').first()).toBeVisible();
+    expect(path.resolve(await run.evaluate(({ app }) => app.getPath('userData')))).toBe(
+      path.resolve(after),
+    );
+    expect(await win.evaluate(() => localStorage.getItem('archive:rename-test'))).toBe('kept');
+    if (secret)
+      expect(
+        await run.evaluate(
+          ({ safeStorage }, text) => safeStorage.decryptString(Buffer.from(text, 'base64')),
+          secret,
+        ),
+      ).toBe('a sign-in');
+    // What is done from here on is kept in the new folder.
+    await win.evaluate(() =>
+      window.focusdesk.command('project:add', { name: 'Project Delta', color: '#8a74cb' }),
+    );
+    await expect(win.getByText('Project Delta').first()).toBeVisible();
+  } finally {
+    await run.close();
+  }
+  expect(fs.readFileSync(path.join(before, 'focusdesk.sqlite')).equals(untouched)).toBe(true);
+  // Started again, it opens its own records and does not take the old ones a second time.
+  run = await launch({ ARCHIVE_APP_DATA: root });
+  try {
+    const win = await run.firstWindow();
+    await expect(win.getByText('Project Delta').first()).toBeVisible();
+  } finally {
+    await run.close();
+  }
+});
+
 test('packaged Windows app contains only runtime files and starts with an empty workspace', async () => {
   const folder = fs.existsSync('release')
     ? fs.readdirSync('release').find((name) => name.startsWith(PACKED))

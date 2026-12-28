@@ -41,10 +41,12 @@ app.setName(brand.name);
 // Windows goes by this for the taskbar button, pins and starting at login. Electron would make
 // it up from the name; it is given so that it stays the same when the name changes.
 if (process.platform === 'win32') app.setAppUserModelId(brand.id);
+const testing = !!process.env.FOCUSDESK_TEST;
+// The rename test starts the app on a folder of its own in place of the system's one.
+if (testing && process.env.ARCHIVE_APP_DATA) app.setPath('appData', process.env.ARCHIVE_APP_DATA);
 // The public app uses a separate data directory from the personal build.
 app.setPath('userData', path.join(app.getPath('appData'), brand.data));
 if (process.env.FOCUSDESK_DATA_DIR) app.setPath('userData', process.env.FOCUSDESK_DATA_DIR);
-const testing = !!process.env.FOCUSDESK_TEST;
 // macOS keeps its menu-bar timer and the EventKit bridge. Windows (and Linux)
 // get native caption buttons, a tray icon and no Apple integration.
 const isMac = process.platform === 'darwin';

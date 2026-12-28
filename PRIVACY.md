@@ -1,10 +1,10 @@
-# archive 개인정보처리방침
+# Plammer 개인정보처리방침
 
-archive는 컴퓨터에서만 동작하는 집중 타이머 앱입니다. 운영자가 따로 두는 서버가 없고, 사용자의 데이터를 수집하거나 다른 곳으로 보내지 않습니다.
+Plammer(예전 이름 archive)는 컴퓨터에서만 동작하는 집중 타이머 앱입니다. 운영자가 따로 두는 서버가 없고, 사용자의 데이터를 수집하거나 다른 곳으로 보내지 않습니다.
 
 ## 컴퓨터에 저장되는 것
 
-- 프로젝트, 업무, 집중 기록, 시간 계획, 설정은 사용자의 컴퓨터에 있는 데이터 파일(Windows는 `%APPDATA%\archive`, macOS는 `~/Library/Application Support/archive`)에만 저장됩니다.
+- 프로젝트, 업무, 집중 기록, 시간 계획, 설정은 사용자의 컴퓨터에 있는 데이터 파일(Windows는 `%APPDATA%\Plammer`, macOS는 `~/Library/Application Support/Plammer`)에만 저장됩니다. 예전 이름으로 쓰던 기록은 처음 실행할 때 예전 폴더(`archive`)에서 이 폴더로 복사하고, 예전 폴더는 지우지 않습니다.
 - 기록 내보내기 기능은 사용자가 고른 위치에 파일을 만들 뿐, 어디로도 전송하지 않습니다.
 
 ## Google 캘린더 연동
@@ -29,6 +29,6 @@ macOS가 허용한 범위 안에서 그 Mac의 미리알림·캘린더와만 주
 
 ## 문의
 
-[GitHub 이슈](https://github.com/hare-sota0819/hjx_timer/issues) 또는 utormpt0819@gmail.com으로 연락해 주세요.
+[GitHub 이슈](https://github.com/hare-sota0819/plammer/issues) 또는 utormpt0819@gmail.com으로 연락해 주세요.
 
-최종 수정: 2026년 12월 2일
+최종 수정: 2026년 12월 28일
