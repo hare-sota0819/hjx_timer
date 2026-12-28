@@ -137,16 +137,7 @@ export type StudyPreferences = {
   googlePlans: boolean;
   /** Look for a new version now and then, and download it on Windows. */
   autoUpdate: boolean;
-  /** Light or dark, or whichever the computer is set to. */
-  theme: 'system' | 'light' | 'dark';
-  /** The mini timer folds to its mark while the pointer is away. */
-  miniFold: boolean;
-  /** The colour the app marks with in this workspace. */
-  pointColor: PointColour;
 };
-/** One of the app's own markers by name, or any colour as #rrggbb. */
-export type PointColour =
-  'lime' | 'yellow' | 'orange' | 'pink' | 'violet' | 'sky' | 'mint' | `#${string}`;
 export type Preferences = StudyPreferences & {
   username?: string;
   reminderLinks?: ReminderLink[];
@@ -171,37 +162,7 @@ export type Rest = {
   mode: 'pomo' | 'free';
   minutes: number;
 };
-/** One of the separate sets of records kept in the app, with what it holds in a few numbers. */
-export type Space = {
-  id: string;
-  name: string;
-  createdAt: number;
-  /** The one that is open. */
-  current: boolean;
-  projects: number;
-  tasks: number;
-  sessions: number;
-  seconds: number;
-  /** When its first record began and its last one ended. */
-  firstAt: number | null;
-  lastAt: number | null;
-  goalName: string;
-  goalDate: string;
-  goalEndDate: string;
-  /** Nothing in it at all: it can be deleted without a backup. */
-  empty: boolean;
-};
-/** The records of a space that is not open, as statistics over several spaces read them. */
-export type SpaceRecords = {
-  id: string;
-  name: string;
-  projects: Project[];
-  tasks: Task[];
-  sessions: Session[];
-};
 export type Snapshot = {
-  /** The spaces, the open one, and the ones statistics count. */
-  spaces: { current: string; stats: string[]; list: Space[] };
   projects: Project[];
   tasks: Task[];
   sessions: Session[];
@@ -268,8 +229,6 @@ export type API = {
   onState: (callback: (state: Snapshot) => void) => () => void;
   onNotice: (callback: (message: string) => void) => () => void;
   onSound: (callback: (kind: string) => void) => () => void;
-  /** Null while the mini timer's bar is open; folded, how far along the bar its mark is drawn. */
-  onFold: (callback: (fold: { shift: number } | null) => void) => () => void;
 };
 declare global {
   interface Window {
@@ -277,20 +236,7 @@ declare global {
   }
 }
 
-export type SettingsPage =
-  | 'screen'
-  | 'study'
-  | 'timer'
-  | 'rest'
-  | 'sound'
-  | 'goal'
-  | 'desktop'
-  | 'spaces'
-  | 'records'
-  | 'apple'
-  | 'google'
-  | 'update'
-  | 'about';
+export type SettingsPage = 'study' | 'detail' | 'apple' | 'google' | 'records' | 'update';
 /** The window opened over the workspace, if any. */
 export type DialogState =
   | { type: 'task'; task?: Task; projectId?: string }
@@ -307,7 +253,4 @@ export type DialogState =
   | { type: 'schedule'; task: Task }
   | { type: 'template'; mode: 'save' | 'load'; project: Project }
   | { type: 'dates'; taskIds: string[] }
-  // `back`: opened from the settings, which come back when it closes.
-  | { type: 'space'; back?: boolean }
-  | { type: 'spaceDelete'; space: Space }
   | null;

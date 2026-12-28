@@ -1,30 +1,24 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
-  BookOpen,
   Check,
-  ChevronRight,
-  CircleAlert,
+  ChevronsRight,
+  Coffee,
   Flag,
+  ListChecks,
   ListPlus,
-  ListTree,
+  ListX,
   Minus,
-  Play,
   Plus,
-  Repeat,
   X,
 } from 'lucide-react';
 import type { Snapshot, Task } from './types';
-import type { MenuEntry } from './ContextMenu';
 import { goalProgress, shiftDay, studyDay } from './statistics';
 import StepsEditor from './StepsEditor';
 import { dayQueue } from './queue';
 import { UNITS } from './ui';
-import { shortDay, shortDuration } from './utils';
-import { usePhone } from './phone';
-import { useHold } from './phone-drag';
-import { ChoiceRow } from './PhoneField';
+import { clock, shortDay, shortDuration } from './utils';
 import './features.css';
 
 type Run = <T = unknown>(name: string, payload?: unknown) => Promise<T | undefined>;
@@ -44,10 +38,11 @@ export function PriorityBadge({ task }: { task: Task }) {
   );
 }
 
-/** The selected task's own details: importance, amount, review count, flags and steps. */
+/** Under the timer buttons: break status, +5 minutes, and the selected task's own details. */
 export function TimerExtras({
   data,
   task,
+  now,
   day,
   run,
   seconds,
@@ -56,6 +51,7 @@ export function TimerExtras({
 }: {
   data: Snapshot;
   task: Task;
+  now: number;
   day: string;
   run: Run;
   /** Everything timed on a task so far, the running session included. */
@@ -64,15 +60,9 @@ export function TimerExtras({
   onNext: () => void;
   onToast: (message: string) => void;
 }) {
-  const timer = data.timer;
-  // On a phone every row starts with a small picture of what it is.
-  const phone = usePhone(),
-    lead = (icon: ReactNode) =>
-      phone ? (
-        <i className="row-icon" aria-hidden="true">
-          {icon}
-        </i>
-      ) : null;
+  const timer = data.timer,
+    rest = data.rest,
+    pending = data.pendingRest;
   // Steps stay out of sight until a task has some or the user asks for them.
   const [stepsFor, setStepsFor] = useState('');
   // The amount being set up: a total and what it counts.
@@ -107,33 +97,59 @@ export function TimerExtras({
       : 0;
   return (
     <div className="timer-extras">
+      {rest && (
+        <div className="rest-banner" role="status">
+          <Coffee size={14} />
+          <span>
+            {rest.long ? '긴 휴식' : '휴식'}{' '}
+            <b>{clock(Math.max(0, rest.remainingSeconds - (now - rest.serverNow) / 1000))}</b>
+          </span>
+          <button onClick={() => void run('break:skip')}>건너뛰기</button>
+        </div>
+      )}
+      {!rest && pending && (
+        <div className="rest-banner" role="status">
+          <Coffee size={14} />
+          <span>
+            {pending.long ? '긴 휴식' : '휴식'} {Math.round(pending.seconds / 60)}분
+          </span>
+          <button onClick={() => void run('break:start')}>시작</button>
+          <button aria-label="휴식 건너뛰기" onClick={() => void run('break:skip')}>
+            <X size={12} />
+          </button>
+        </div>
+      )}
+      {timer?.taskId === task.id && timer.mode === 'pomo' && (
+        <button className="wide-secondary" onClick={() => void run('timer:extend', { minutes: 5 })}>
+          <Plus size={13} />
+          5분 연장
+        </button>
+      )}
       <div className="task-progress" aria-label="업무 진행">
-        <div className="priority-row">
-          <span>{lead(<Flag size={20} />)}중요도</span>
-          <div className="segmented" role="group" aria-label="중요도">
-            {PRIORITIES.map((item) => (
-              <button
-                key={item.value}
-                aria-pressed={task.priority === item.value}
-                onClick={() => extras({ priority: item.value })}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
+        <div className="priority-toggle" role="group" aria-label="중요도">
+          <span>중요도</span>
+          {PRIORITIES.map((item) => (
+            <button
+              key={item.value}
+              aria-pressed={task.priority === item.value}
+              onClick={() => extras({ priority: item.value })}
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
         {/* With steps the steps say how far along the task is, so the amount gives way. */}
         {study && task.steps.length === 0 && (
           <div className="stepper">
-            <span>{lead(<BookOpen size={20} />)}분량</span>
-            {amount ? null : task.progressTotal > 0 ? (
+            <span>분량</span>
+            {task.progressTotal > 0 ? (
               <>
                 <button
                   aria-label="분량 하나 줄이기"
                   disabled={task.progressDone <= 0}
                   onClick={() => extras({ progressStep: -1 })}
                 >
-                  <Minus size={14} />
+                  <Minus size={11} />
                 </button>
                 <b>{task.progressDone}</b>
                 <i>/</i>
@@ -153,22 +169,24 @@ export function TimerExtras({
                   disabled={task.progressDone >= task.progressTotal}
                   onClick={() => extras({ progressStep: 1 })}
                 >
-                  <Plus size={14} />
+                  <Plus size={11} />
                 </button>
               </>
             ) : (
-              <button
-                className="amount-total"
-                aria-label="분량 정하기"
-                title="문제 수나 쪽수처럼 셀 수 있는 양을 정해 두고 어디까지 했는지 세요"
-                onClick={() => setAmount({ total: '', unit: task.progressUnit })}
-              >
-                + 문제·쪽 수
-              </button>
+              !amount && (
+                <button
+                  className="amount-total"
+                  aria-label="분량 정하기"
+                  title="문제 수나 쪽수처럼 셀 수 있는 양을 정해 두고 어디까지 했는지 세요"
+                  onClick={() => setAmount({ total: '', unit: task.progressUnit })}
+                >
+                  + 문제·쪽 수
+                </button>
+              )
             )}
             {amount && (
               <span
-                className="amount-setup field"
+                className="amount-setup"
                 onBlur={(event) => {
                   // Moving between the number and its unit is still setting it up.
                   if (!event.currentTarget.contains(event.relatedTarget as Node | null))
@@ -213,89 +231,54 @@ export function TimerExtras({
         )}
         {study && (
           <div className="stepper">
-            <span>{lead(<Repeat size={20} />)}회독</span>
+            <span>회독</span>
             <button
               aria-label="회독 하나 줄이기"
               disabled={task.reviewCount <= 0}
               onClick={() => extras({ reviewStep: -1 })}
             >
-              <Minus size={14} />
+              <Minus size={11} />
             </button>
             <b>{task.reviewCount}</b>
             <button aria-label="회독 하나 늘리기" onClick={() => extras({ reviewStep: 1 })}>
-              <Plus size={14} />
+              <Plus size={11} />
             </button>
           </div>
         )}
-        {phone ? (
-          // A thumb gets rows: two things to switch, and two ways on.
-          <div className="task-rows">
-            <label className="study-toggle">
-              <span>{lead(<ListPlus size={20} />)}오늘 큐에 담기</span>
-              <input
-                type="checkbox"
-                checked={queued}
-                disabled={task.completed}
-                onChange={() => {
-                  extras({ queueDay: queued ? '' : day });
-                  if (!queued) onToast('오늘 큐에 담았어요.');
-                }}
-              />
-            </label>
-            <label className="study-toggle">
-              <span>{lead(<CircleAlert size={20} />)}막힘</span>
-              <input
-                type="checkbox"
-                checked={task.stuck}
-                onChange={() => extras({ stuck: !task.stuck })}
-              />
-            </label>
-            {next && (
-              <button onClick={onNext}>
-                <span>{lead(<Play size={20} />)}다음 업무 시작</span>
-                <em>{next.title}</em>
-                <ChevronRight size={18} aria-hidden="true" />
-              </button>
-            )}
-            {!showSteps && (
-              <button onClick={() => setStepsFor(task.id)}>
-                <span>{lead(<ListTree size={20} />)}단계 나누기</span>
-                <ChevronRight size={18} aria-hidden="true" />
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="task-actions">
-            <button
-              className="chip"
-              aria-pressed={task.stuck}
-              onClick={() => extras({ stuck: !task.stuck })}
-            >
-              막힘
+        <div>
+          <button
+            className="chip"
+            aria-pressed={task.stuck}
+            onClick={() => extras({ stuck: !task.stuck })}
+          >
+            <Flag size={11} />
+            막힘
+          </button>
+          <button
+            className="chip"
+            aria-pressed={queued}
+            disabled={task.completed}
+            onClick={() => {
+              extras({ queueDay: queued ? '' : day });
+              if (!queued) onToast('오늘 큐에 담았어요.');
+            }}
+          >
+            {queued ? <ListX size={11} /> : <ListPlus size={11} />}
+            {queued ? '큐에서 빼기' : '오늘 큐에'}
+          </button>
+          {next && (
+            <button className="chip" title={`오늘 큐 다음 업무 · ${next.title}`} onClick={onNext}>
+              <ChevronsRight size={11} />
+              다음 업무 시작
             </button>
-            <button
-              className="chip"
-              aria-pressed={queued}
-              disabled={task.completed}
-              onClick={() => {
-                extras({ queueDay: queued ? '' : day });
-                if (!queued) onToast('오늘 큐에 담았어요.');
-              }}
-            >
-              {queued ? '큐에서 빼기' : '오늘 큐에'}
+          )}
+          {!showSteps && (
+            <button className="chip" onClick={() => setStepsFor(task.id)}>
+              <ListChecks size={11} />
+              단계 나누기
             </button>
-            {next && (
-              <button className="chip" title={`오늘 큐 다음 업무 · ${next.title}`} onClick={onNext}>
-                다음 업무 시작
-              </button>
-            )}
-            {!showSteps && (
-              <button className="chip" onClick={() => setStepsFor(task.id)}>
-                단계 나누기
-              </button>
-            )}
-          </div>
-        )}
+          )}
+        </div>
         {task.postponed > 0 && (
           <p className="task-postponed">
             {task.queueDay > day ? `${shortDay(task.queueDay)} 큐로 미뤄 둔 업무예요 · ` : ''}
@@ -311,25 +294,8 @@ export function TimerExtras({
               </b>
             </div>
             {/* Which step the next session counts toward; choosing one is optional. */}
-            {stepChoices.length > 0 && phone && (
-              <div className="field-rows step-choice">
-                <ChoiceRow
-                  label="지금 할 단계"
-                  title="지금 할 단계"
-                  value={chosenStep}
-                  onChange={(activeStep) => extras({ activeStep })}
-                  options={[
-                    { value: '', label: '고르지 않음' },
-                    ...stepChoices.map((item) => ({
-                      value: item.id,
-                      label: item.title.split('\n')[0],
-                    })),
-                  ]}
-                />
-              </div>
-            )}
-            {stepChoices.length > 0 && !phone && (
-              <label className="field step-choice">
+            {stepChoices.length > 0 && (
+              <label className="step-choice">
                 <span>지금 할 단계</span>
                 <select
                   aria-label="지금 할 단계"
@@ -374,7 +340,6 @@ export function DayPlan({
   sessions,
   onOpen,
   run,
-  menu,
 }: {
   data: Snapshot;
   day: string;
@@ -383,113 +348,16 @@ export function DayPlan({
   sessions: number;
   onOpen: (task: Task) => void;
   run: Run;
-  /** On a phone a row's small buttons give way to one that opens them as a menu. */
-  menu?: (event: MouseEvent, label: string, items: MenuEntry[]) => void;
 }) {
   const settings = data.settings,
     startHour = settings.dayStartHour;
   // With carry-over on, unfinished tasks from earlier days stay in today's queue. Optional
   // tasks are the exception: they are the ones meant to be dropped.
-  const stored = dayQueue(data, day, today);
-  // An order just made by hand shows at once; the store's own follows it.
-  const [placed, setPlaced] = useState<string[] | null>(null);
-  const queue = placed
-    ? [...stored].sort((a, b) => placed.indexOf(a.id) - placed.indexOf(b.id))
-    : stored;
+  const queue = dayQueue(data, day, today);
   const move = (index: number, step: number) => {
     const ids = queue.map((task) => task.id);
     [ids[index], ids[index + step]] = [ids[index + step], ids[index]];
     void run('queue:order', { ids });
-  };
-  // On a phone a row is held and carried to its place; the others step aside as it passes.
-  const list = useRef<HTMLDivElement>(null),
-    sortable = !!menu && day === today && queue.length > 1;
-  const rowsOf = () => [...(list.current?.querySelectorAll<HTMLElement>('.queue-row') ?? [])];
-  const boxes = useRef<{ top: number; height: number }[]>([]);
-  /** Where a row carried `dy` from place `index` would be put down. */
-  const landing = (index: number, dy: number) => {
-    const own = boxes.current[index],
-      middle = own.top + own.height / 2 + dy;
-    let to = index;
-    boxes.current.forEach((box, other) => {
-      if (other < index && middle < box.top + box.height / 2) to = Math.min(to, other);
-      if (other > index && middle > box.top + box.height / 2) to = Math.max(to, other);
-    });
-    return to;
-  };
-  const settle = () => {
-    list.current?.classList.remove('sorting');
-    for (const row of rowsOf()) row.style.transform = '';
-  };
-  useHold(
-    list,
-    '.queue-row',
-    {
-      lift: () => {
-        boxes.current = rowsOf().map((row) => ({ top: row.offsetTop, height: row.offsetHeight }));
-        list.current?.classList.add('sorting');
-      },
-      move: (row, dy) => {
-        const rows = rowsOf(),
-          index = rows.indexOf(row);
-        if (index < 0) return;
-        const own = boxes.current[index],
-          first = boxes.current[0],
-          last = boxes.current[rows.length - 1];
-        const y = Math.min(
-          last.top + last.height - own.top - own.height + 8,
-          Math.max(first.top - own.top - 8, dy),
-        );
-        const to = landing(index, y);
-        rows.forEach((other, at) => {
-          other.style.transform =
-            other === row
-              ? `translateY(${y}px)`
-              : at >= to && at < index
-                ? `translateY(${own.height}px)`
-                : at <= to && at > index
-                  ? `translateY(${-own.height}px)`
-                  : '';
-        });
-      },
-      drop: (row, dy) => {
-        const index = rowsOf().indexOf(row),
-          to = index < 0 ? index : landing(index, dy);
-        settle();
-        if (to === index) return;
-        const ids = queue.map((task) => task.id);
-        ids.splice(to, 0, ...ids.splice(index, 1));
-        setPlaced(ids);
-        void run('queue:order', { ids }).then(() => setPlaced(null));
-      },
-      rest: settle,
-    },
-    sortable,
-  );
-  const postpone = (task: Task) =>
-    void run('task:extras', { id: task.id, queueDay: shiftDay(today, 1), postpone: true });
-  const rowMenu = (task: Task, index: number) => (event: MouseEvent) => {
-    event.preventDefault();
-    menu?.(event, task.title, [
-      ...(day === today && queue.length > 1
-        ? [
-            { label: '위로 옮기기', disabled: index === 0, onSelect: () => move(index, -1) },
-            {
-              label: '아래로 옮기기',
-              disabled: index === queue.length - 1,
-              onSelect: () => move(index, 1),
-            },
-            null,
-          ]
-        : []),
-      ...(day === today && !task.completed
-        ? [{ label: '내일로 미루기', onSelect: () => postpone(task) }]
-        : []),
-      {
-        label: '큐에서 빼기',
-        onSelect: () => void run('task:extras', { id: task.id, queueDay: '' }),
-      },
-    ]);
   };
   const tasksCompleted = data.tasks.filter(
     (task) => task.completed && task.completedAt && studyDay(task.completedAt, startHour) === day,
@@ -531,7 +399,7 @@ export function DayPlan({
         </div>
       )}
       {(queue.length > 0 || settings.studyStyle === 'quota') && (
-        <div className="queue" ref={list}>
+        <div className="queue">
           <div className="queue-heading">
             <h2>{day === today ? '오늘 큐' : '이날 큐'}</h2>
             {/* The whole list is rarely finished, so the must-do count comes first. */}
@@ -542,18 +410,14 @@ export function DayPlan({
             {must.length > 0 && mustDone === must.length && <em>꼭 할 일 끝</em>}
             {day === today && next && !data.timer && (
               <button className="text-button" onClick={() => void start()}>
+                <ChevronsRight size={13} />
                 다음 업무 시작
               </button>
             )}
           </div>
           {queue.length ? (
             queue.map((task, index) => (
-              <div
-                className={`queue-row ${task.completed ? 'done' : ''}`}
-                key={task.id}
-                data-hold={sortable ? '' : undefined}
-                onContextMenu={menu && rowMenu(task, index)}
-              >
+              <div className={`queue-row ${task.completed ? 'done' : ''}`} key={task.id}>
                 <span>{task.completed ? <Check size={11} /> : index + 1}</span>
                 <button onClick={() => onOpen(task)}>
                   <strong>
@@ -600,24 +464,15 @@ export function DayPlan({
                     className="text-button"
                     aria-label={`${task.title} 내일로 미루기`}
                     title="내일 큐로 미루기"
-                    onClick={() => postpone(task)}
+                    onClick={() =>
+                      void run('task:extras', {
+                        id: task.id,
+                        queueDay: shiftDay(today, 1),
+                        postpone: true,
+                      })
+                    }
                   >
                     내일로
-                  </button>
-                )}
-                {menu && (
-                  <button
-                    className="queue-more"
-                    data-no-hold=""
-                    aria-label={`${task.title} 순서와 미루기`}
-                    aria-haspopup="menu"
-                    onClick={rowMenu(task, index)}
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <circle cx="5.5" cy="12" r="1.6" />
-                      <circle cx="12" cy="12" r="1.6" />
-                      <circle cx="18.5" cy="12" r="1.6" />
-                    </svg>
                   </button>
                 )}
                 <button
@@ -632,7 +487,7 @@ export function DayPlan({
             ))
           ) : (
             <p className="quiet-empty">
-              업무를 고르고 ‘오늘 큐에’를 누르면 여기에 순서대로 쌓여요.
+              업무를 고르고 타이머 아래 ‘오늘 큐에’를 누르면 여기에 순서대로 쌓여요.
             </p>
           )}
         </div>

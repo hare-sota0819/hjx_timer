@@ -1,4 +1,4 @@
-import type { Project, Task, Segment, Session, TimerState } from './types';
+import type { Task, Segment, Session, TimerState } from './types';
 export function dayKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
@@ -197,85 +197,4 @@ export function stepLabel(task: Task | undefined, stepId = '', saved = '') {
   if (!stepId && !saved) return '';
   const title = task?.steps.find((step) => step.id === stepId)?.title || saved;
   return title.split('\n')[0].trim();
-}
-
-// Violet, blue, green, amber, rose, slate. electron/colours.cjs holds the same six for the store.
-export const PROJECT_COLOURS = ['#8a74cb', '#4f83cc', '#2d9c75', '#d79127', '#ca6983', '#718295'];
-/**
- * Every project is drawn in a colour. One saved without any takes its turn through the palette,
- * in the order the projects were made, so it keeps the same colour until one is chosen for it.
- */
-export function withColours<T extends { projects: Project[] }>(source: T): T {
-  if (source.projects.every((project) => project.color)) return source;
-  const made = [...source.projects].sort(
-    (a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1),
-  );
-  return {
-    ...source,
-    projects: source.projects.map((project) =>
-      project.color
-        ? project
-        : { ...project, color: PROJECT_COLOURS[made.indexOf(project) % PROJECT_COLOURS.length] },
-    ),
-  };
-}
-
-/**
- * Where a capsule's letter stands: as near its middle as it can be with all of it on one side of
- * every edge between focus and plan, so no letter is cut across two colours. `filled` is the
- * stretches of focus and `room` the height the letter needs, all in the capsule's own pixels.
- * `on` is the stretch it stands on, -1 for the plan itself; null when it fits nowhere.
- */
-export function letterSpot(height: number, filled: [number, number][], room: number) {
-  const parts = filled
-    .map(([from, to], on) => ({ from: Math.max(0, from), to: Math.min(height, to), on }))
-    .filter((part) => part.to > part.from)
-    .sort((a, b) => a.from - b.from);
-  const free: typeof parts = [];
-  let end = 0;
-  for (const part of parts) {
-    free.push({ from: end, to: part.from, on: -1 });
-    end = Math.max(end, part.to);
-  }
-  free.push({ from: end, to: height, on: -1 });
-  let best: { y: number; on: number } | null = null;
-  for (const { from, to, on } of [...parts, ...free]) {
-    if (to - from < room) continue;
-    // Where the stretch has more than it needs, the letter keeps further off the edge.
-    const clear = Math.min((to - from) / 2, room * 0.75),
-      y = Math.min(to - clear, Math.max(from + clear, height / 2));
-    if (!best || Math.abs(y - height / 2) < Math.abs(best.y - height / 2)) best = { y, on };
-  }
-  return best;
-}
-/** A colour code as typed, with or without its # and in three digits or six; '' while it isn't one. */
-export function colourCode(text: string) {
-  const digits = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(text.trim())?.[1].toLowerCase();
-  if (!digits) return '';
-  return `#${digits.length === 3 ? [...digits].map((d) => d + d).join('') : digits}`;
-}
-/** A colour as its hue in degrees, and its strength and light from 0 to 1. */
-export type Hsv = { h: number; s: number; v: number };
-export function toHsv(code: string): Hsv {
-  const [r, g, b] = [1, 3, 5].map((at) => parseInt(code.slice(at, at + 2), 16) / 255),
-    v = Math.max(r, g, b),
-    range = v - Math.min(r, g, b);
-  const turn = !range
-    ? 0
-    : v === r
-      ? (g - b) / range + 6
-      : v === g
-        ? (b - r) / range + 2
-        : (r - g) / range + 4;
-  return { h: (turn * 60) % 360, s: v ? range / v : 0, v };
-}
-export function fromHsv({ h, s, v }: Hsv) {
-  return `#${[5, 3, 1]
-    .map((from) => {
-      const turn = (from + h / 60) % 6;
-      return Math.round((v - v * s * Math.max(0, Math.min(turn, 4 - turn, 1))) * 255)
-        .toString(16)
-        .padStart(2, '0');
-    })
-    .join('')}`;
 }

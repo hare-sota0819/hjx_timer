@@ -1,670 +1,467 @@
-/* The first run: one question at a time in a single column, and the guide it ends with. */
 .onboarding-shell {
   height: 100vh;
   display: flex;
   flex-direction: column;
-  background: var(--main);
+  background: #19191e;
   color: var(--text);
-  word-break: keep-all;
 }
 .welcome-titlebar {
-  flex: none;
+  height: 58px;
+  flex-shrink: 0;
   display: flex;
-  align-items: baseline;
-  gap: 6px;
-  height: 48px;
-  padding: 16px 24px 0;
-  font-size: 14px;
-  line-height: 20px;
-  font-weight: 650;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
   -webkit-app-region: drag;
-}
-:root[data-platform='darwin'] .welcome-titlebar {
-  padding-left: 84px;
+  letter-spacing: 1px;
+  font-size: 15px;
 }
 .welcome-titlebar small {
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--text-3);
+  letter-spacing: 0;
+  font-size: 10px;
+  color: var(--muted);
+}
+.welcome-layout {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 640px);
+  width: min(100%, 890px);
+  height: min(670px, calc(100vh - 94px));
+  margin: auto;
+  min-height: 0;
+  max-height: calc(100vh - 94px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+  background: #202026;
+}
+.welcome-sidebar {
+  padding: 34px 28px;
+  display: flex;
+  flex-direction: column;
+  background: #1c1d22;
+  border-right: 1px solid var(--line);
+}
+.welcome-mark {
+  width: 38px;
+  height: 38px;
+  background: conic-gradient(var(--mint) 0deg 280deg, #333e38 280deg);
+  border-radius: 50%;
+  margin-bottom: 24px;
+}
+.welcome-sidebar h1 {
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: -0.7px;
+}
+.welcome-sidebar > p {
+  font-size: 11px;
+  line-height: 1.9;
+  color: var(--muted);
+  margin: 13px 0 30px;
+}
+.welcome-sidebar ol {
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  margin-bottom: 30px;
+}
+.welcome-sidebar li {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  font-size: 11px;
+  color: #777581;
+}
+.welcome-sidebar li > span {
+  width: 21px;
+  height: 21px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #3b3942;
+  border-radius: 50%;
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+.welcome-sidebar li.current {
+  color: var(--text);
+}
+.welcome-sidebar li.current > span {
+  background: var(--mint);
+  border-color: var(--mint);
+  color: #23382d;
+}
+.welcome-sidebar li.finished {
+  color: var(--mint);
+}
+.welcome-sidebar > small {
+  margin-top: auto;
+  font-size: 10px;
+  line-height: 1.8;
+  color: #777581;
 }
 .welcome-form {
-  flex: 1;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  width: 100%;
-  padding-top: clamp(8px, 24vh - 100px, 150px);
+  min-width: 0;
 }
-/* The page scrolls at the window's edge while its words stay in the column. */
 .welcome-content {
-  min-height: 0;
-  padding: 0 max(24px, calc((100% - 520px) / 2)) 4px;
+  padding: 33px 36px 20px;
   overflow: auto;
+  flex: 1;
+  min-height: 0;
 }
 .welcome-step {
-  margin: 0 0 8px;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--text-2);
+  font-size: 9px;
+  letter-spacing: 1.5px;
+  color: #98939f;
+  margin: 0 0 26px;
 }
-.welcome-steps {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-.welcome-content h1,
-.welcome-content h2 {
-  font-size: 28px;
-  line-height: 36px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+.welcome-fields h1 {
+  font-size: 25px;
+  line-height: 1.5;
+  font-weight: 500;
+  letter-spacing: -0.8px;
   outline: none;
 }
-.welcome-fields > p,
-.welcome-content .guide-description {
-  margin: 10px 0 28px;
-  font-size: 15px;
-  line-height: 24px;
-  color: var(--text-2);
-}
-.welcome-fields > .form-hint {
-  margin: 0;
+.welcome-fields > p {
+  color: #a29da9;
   font-size: 12px;
-  line-height: 18px;
-  color: var(--text-3);
+  line-height: 1.9;
+  margin: 13px 0 30px;
 }
-.welcome-fields .username-input {
-  position: relative;
+.welcome-fields .field {
+  font-size: 11px;
+  margin-bottom: 21px;
 }
-.username-input > span {
-  position: absolute;
-  left: 10px;
-  top: 8px;
-  font-size: 14px;
-  line-height: 20px;
-  font-weight: 400;
-  color: var(--text-3);
-}
-.welcome-fields .username-input input {
-  padding-left: 27px;
-}
-/* The name where it will show: the top of the project list. */
-.welcome-fields .goal-preview {
-  justify-content: space-between;
-  gap: 16px;
-  padding: 0;
-  border: 0;
-  background: none;
-  font-size: 14px;
-  line-height: 20px;
-}
-.welcome-fields .goal-preview strong {
-  font-weight: 500;
-}
-.welcome-fields .goal-preview b {
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
-.welcome-modes {
-  border-top: 1px solid var(--rule);
-}
-.welcome-modes button {
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr);
-  gap: 2px 14px;
-  width: 100%;
-  padding: 14px 12px;
-  border-bottom: 1px solid var(--rule);
-  text-align: left;
-}
-.welcome-modes i {
-  width: 18px;
-  height: 18px;
-  margin-top: 2px;
-  border: 1.5px solid var(--text-3);
-  border-radius: 50%;
-}
-.welcome-modes [aria-pressed='true'] i {
-  border: 5.5px solid var(--text);
-}
-.welcome-modes strong {
-  font-size: 15px;
-  line-height: 22px;
-  font-weight: 600;
-}
-.welcome-modes span {
-  grid-column: 2;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--text-2);
-}
-.welcome-calendar {
-  margin: 0 0 20px;
-}
-.welcome-calendar .google-waiting {
-  padding: 0;
-  border: 0;
-  background: none;
-  font-size: 14px;
-  line-height: 22px;
-  color: var(--text);
-}
-.welcome-calendar .google-waiting small {
-  display: block;
-  margin-top: 4px;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--text-3);
-}
-.welcome-fields .welcome-connected {
+.username-input {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  font-size: 14px;
+  border: 1px solid #46434f;
+  background: #19171f;
+  border-radius: 8px;
+  padding-left: 14px;
 }
-.welcome-connected svg {
-  color: var(--ok);
+.username-input > span {
+  font-size: 18px;
+  color: var(--muted);
 }
-.welcome-connected b {
-  font-weight: 600;
+.welcome-fields .username-input input {
+  border: 0;
+  background: transparent;
+  font-size: 16px;
+  padding: 14px 10px;
+  min-width: 0;
 }
-.welcome-connected span {
-  color: var(--text-2);
+.username-input:focus-within {
+  outline: 2px solid var(--mint);
+  outline-offset: 3px;
 }
-.welcome-later {
-  margin-top: 12px;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--text-2);
+.welcome-fields .username-input input:focus {
+  outline: 0;
+  box-shadow: none;
+}
+.welcome-name-preview {
+  padding: 30px 8px;
+  color: var(--mint);
+  font-size: 34px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  letter-spacing: -1px;
 }
 .welcome-footer {
-  flex: none;
-  width: min(520px, 100% - 48px);
-  margin: 0 auto;
-  padding: 24px 0;
+  padding: 18px 36px 24px;
+  border-top: 1px solid var(--line);
+  background: #202026;
 }
 .welcome-footer > div {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
+  gap: 12px;
 }
 .welcome-footer .primary {
-  min-width: 96px;
+  margin-left: auto;
+  min-width: 95px;
 }
-.welcome-back {
-  margin: 0 auto 0 -10px;
+.welcome-footer .field-error {
+  margin: 0 0 12px;
 }
-
-/* ---- The guide, on its own in a dialog and as the last pages of the first run ---- */
-.guide-tabs {
-  margin-bottom: 24px;
+.welcome-back,
+.welcome-skip {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--muted);
+  padding: 8px 0;
 }
-.guide-page {
-  word-break: keep-all;
+.welcome-skip {
+  margin-left: auto;
 }
-.guide-page h2 {
-  outline: none;
-}
-.usage-guide .guide-page h2 {
-  font-size: 20px;
-  line-height: 28px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-.guide-description {
-  margin: 4px 0 20px;
-  font-size: 14px;
-  line-height: 22px;
-  color: var(--text-2);
+.welcome-skip + .primary {
+  margin-left: 0;
 }
 .guide-preview {
-  margin-bottom: 24px;
-  border-radius: 8px;
-  font-size: 14px;
-  line-height: 20px;
-}
-.guide-list {
-  padding: 10px 16px;
-  background: var(--side);
-}
-.guide-list > * {
+  height: 106px;
+  border: 1px solid #ffffff0a;
+  border-radius: 10px;
+  background: #191a1f;
+  margin-bottom: 22px;
   display: flex;
   align-items: center;
-  height: 32px;
+  justify-content: center;
+  gap: 20px;
+  color: var(--mint);
 }
-.guide-list p {
-  gap: 10px;
-  font-weight: 600;
+.guide-preview-0 {
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+  padding: 16px 28px;
 }
-.guide-list i {
-  width: 8px;
-  height: 18px;
-  border-radius: 4px;
-  background: var(--c);
-}
-.guide-list b {
-  margin-left: auto;
-  font-weight: 400;
-  color: var(--text-2);
-}
-.guide-list span {
-  height: 30px;
-  padding-left: 18px;
-  font-size: 13px;
-  color: var(--text-2);
-}
-.guide-list .done {
-  color: var(--text-3);
-  text-decoration: line-through;
-}
-.guide-bar {
+.guide-folder {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 14px 20px;
-  background: var(--bar);
-  color: var(--bar-text);
-}
-.guide-bar > i {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--bar-text);
-}
-.guide-bar svg {
-  width: 14px;
-  height: 14px;
-  margin-left: 1px;
-  fill: var(--bar);
-}
-.guide-bar strong {
-  font-size: 24px;
-  line-height: 32px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-/* The time's block, as the bar has it before a session starts. */
-.guide-bar > div {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  height: 40px;
-  padding: 0 16px;
-  border-radius: 20px;
-  background: var(--bar-rail);
-}
-.guide-bar span {
+  gap: 9px;
   font-size: 12px;
-  line-height: 16px;
-  color: var(--bar-2);
+  color: #d6d4dc;
+}
+.guide-folder > svg:last-child {
+  margin-left: auto;
+  color: var(--muted);
+}
+.guide-task {
+  margin-left: 8px;
+  padding-left: 20px;
+  border-left: 1px solid #46414f;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 10px;
+  color: var(--muted);
+}
+.guide-task > span {
+  width: 5px;
+  height: 5px;
+  background: var(--mint);
+  border-radius: 50%;
+}
+.guide-dial {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: conic-gradient(var(--mint) 0deg 275deg, transparent 275deg);
+}
+.guide-preview-1 b {
+  font-size: 29px;
+  font-weight: 500;
+  letter-spacing: -1px;
+  color: var(--text);
+}
+.guide-preview-1 span {
+  display: block;
+  font-size: 10px;
+  margin-top: 6px;
+  color: var(--muted);
+}
+.guide-service {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border: 1px solid #3a3c40;
+  border-radius: 8px;
+  font-size: 11px;
+  color: #d0d1d6;
+}
+.guide-intro {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--mint);
+}
+.guide-intro h2 {
+  font-size: 19px;
+  color: var(--text);
+  font-weight: 500;
+  letter-spacing: -0.5px;
+}
+.guide-description {
+  font-size: 11px;
+  line-height: 1.8;
+  color: var(--muted);
+  margin: 10px 0 20px;
 }
 .guide-steps {
-  display: grid;
-  gap: 16px;
-  margin: 0;
   padding: 0;
   list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 .guide-steps li {
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
 }
 .guide-steps li > span {
-  font-size: 14px;
-  line-height: 22px;
-  font-weight: 600;
-  color: var(--text-3);
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border: 1px solid #46424e;
+  border-radius: 6px;
+  color: var(--mint);
+  font-size: 10px;
 }
 .guide-steps h3 {
-  font-size: 14px;
-  line-height: 22px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.7;
+  margin-bottom: 4px;
 }
 .guide-steps p,
 .guide-tip {
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--text-2);
+  font-size: 11px;
+  line-height: 1.85;
+  color: var(--muted);
 }
 .guide-tip {
+  padding: 12px 14px;
+  background: #aac5b408;
+  border: 1px solid #aac5b415;
+  border-radius: 8px;
   margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid var(--rule);
 }
-.usage-guide .guide-next {
+.guide-tabs {
   display: flex;
-  margin: 20px 0 0 auto;
+  gap: 4px;
+  background: #191a1f;
+  padding: 4px;
+  border-radius: 7px;
+  margin-bottom: 20px;
+}
+.guide-tabs button {
+  flex: 1;
+  font-size: 11px;
+  color: var(--muted);
+  padding: 8px 6px;
+  border-radius: 4px;
+}
+.guide-tabs button[aria-pressed='true'] {
+  background: #35353d;
+  color: var(--text);
+}
+.guide-next {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  color: var(--mint);
+  width: 100%;
+  font-size: 11px;
+  margin-top: 18px;
+}
+.window-title.workspace-name {
+  -webkit-app-region: no-drag;
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: inherit;
+  font-size: 13px;
+  letter-spacing: 0.5px;
+  border-radius: 4px;
+  padding: 4px 7px;
+}
+.workspace-name:hover {
+  background: #ffffff07;
+}
+.sidebar-help {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--muted);
+  padding: 12px 7px;
+  width: 100%;
+  text-align: left;
+}
+.sidebar-help svg {
+  width: 15px;
+  height: 15px;
+}
+.project-empty-start {
+  width: 100%;
+  padding: 20px 10px;
+  border: 1px dashed #4b4554;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.9;
+  text-align: center;
+}
+.project-empty-start span {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  color: var(--mint);
+  margin-top: 8px;
 }
 @media (max-height: 780px) {
+  .welcome-layout {
+    height: calc(100vh - 80px);
+    max-height: calc(100vh - 80px);
+  }
   .welcome-form {
-    padding-top: 12px;
+    min-height: 0;
   }
-  .welcome-footer {
-    padding: 16px 0 20px;
+  .welcome-content {
+    padding: 24px 30px 18px;
   }
-  .welcome-content .guide-description {
-    margin: 6px 0 16px;
+  .welcome-sidebar {
+    padding: 24px;
   }
-  .guide-preview {
+  .welcome-sidebar > p {
+    margin-bottom: 22px;
+  }
+  .welcome-sidebar ol {
+    gap: 15px;
+  }
+  .welcome-sidebar h1 {
+    font-size: 20px;
+  }
+  .welcome-mark {
+    width: 30px;
+    height: 30px;
+    margin-bottom: 16px;
+  }
+  .welcome-step {
     margin-bottom: 18px;
   }
-}
-@media (max-width: 719px) {
-  .welcome-content h1,
-  .welcome-content h2 {
-    font-size: 24px;
-    line-height: 32px;
+  .guide-preview {
+    height: 84px;
+    margin-bottom: 17px;
   }
-}
-
-/* ---- The goal's days: this week to the goal's, the days still to go under one mark ---- */
-.goal-days {
-  max-width: 364px;
-  margin-top: 24px;
-}
-.goal-days p {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  margin: 0;
-}
-.goal-days p:first-child span {
-  padding-bottom: 4px;
-  text-align: center;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--text-3);
-}
-.goal-days p + p span {
-  position: relative;
-  z-index: 0;
-  display: grid;
-  place-items: center;
-  height: 40px;
-  font-size: 15px;
-  line-height: 20px;
-  color: var(--text-3);
-}
-.goal-days b {
-  font-weight: 500;
-}
-/* The mark: one band along each week, its ends rounded as a pen's stroke ends. */
-.goal-days .on {
-  color: var(--point-ink);
-}
-.goal-days .on b {
-  font-weight: 650;
-}
-.goal-days .on::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 6px 0;
-  background: var(--point);
-}
-.goal-days .on:first-child::before,
-.goal-days .from::before {
-  border-radius: 7px 0 0 7px;
-}
-.goal-days .on:last-child::before,
-.goal-days .to::before {
-  border-radius: 0 7px 7px 0;
-}
-.goal-days .from:last-child::before,
-.goal-days .to:first-child::before,
-.goal-days .from.to::before {
-  border-radius: 7px;
-}
-/* The goal's own day: ink, where the mark stops. */
-.goal-days .to b {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--text);
-  color: var(--main);
-}
-.goal-days .from.to b {
-  background: none;
-  color: inherit;
-}
-/* Weeks left out. */
-.goal-days i {
-  display: block;
-  width: 4px;
-  height: 4px;
-  margin: 8px auto;
-  border-radius: 50%;
-  background: var(--text-3);
-  box-shadow:
-    0 -8px 0 var(--text-3),
-    0 8px 0 var(--text-3);
-}
-
-/* ---- A day, drawn the way the app draws one: a phone's first screen and a wide window's side ---- */
-.wd-row {
-  display: grid;
-  grid-template-columns: 40px 44px minmax(0, 1fr) 26px;
-  align-items: center;
-  column-gap: 12px;
-}
-.wd-row time {
-  align-self: start;
-  font-size: 12px;
-  line-height: 16px;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-3);
-}
-/* The capsule: grey until worked on, the colour down from the top as far as the work has come,
-   with its letter clear of the colour's edge. */
-.wd-row i {
-  position: relative;
-  display: grid;
-  place-items: center;
-  height: 84px;
-  overflow: hidden;
-  border-radius: 22px;
-  background: color-mix(in srgb, var(--text) 9%, var(--main));
-  font-style: normal;
-}
-.wd-row i b {
-  position: relative;
-  font-size: 15px;
-  font-weight: 700;
-  color: color-mix(in srgb, var(--c) 70%, var(--text));
-}
-.wd-row i b.over {
-  color: var(--on);
-}
-.wd-row i u {
-  position: absolute;
-  inset: 0 0 auto;
-  height: var(--done);
-  background: var(--c);
-  text-decoration: none;
-}
-.wd-row p {
-  display: grid;
-  gap: 1px;
-  margin: 0;
-  min-width: 0;
-}
-.wd-row small {
-  font-size: 13px;
-  line-height: 18px;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-2);
-}
-.wd-row strong {
-  font-size: 16px;
-  line-height: 22px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-}
-.wd-row.done strong {
-  text-decoration: line-through;
-  color: var(--text-3);
-}
-/* What is being worked on now is marked, and the pen lies where the mark stops. */
-.wd-row strong:has(mark) {
-  position: relative;
-  justify-self: start;
-}
-.welcome-pen {
-  position: absolute;
-  left: calc(100% - 22px);
-  bottom: -4px;
-  width: 70px;
-  height: 112px;
-  overflow: visible;
-  pointer-events: none;
-}
-.pen-body {
-  fill: var(--text);
-}
-.pen-seam {
-  fill: var(--main);
-  opacity: 0.45;
-}
-.pen-band {
-  fill: var(--point);
-}
-.pen-tip {
-  fill: var(--point);
-  stroke: var(--text);
-  stroke-width: 2.5;
-  stroke-linejoin: round;
-}
-.wd-row em {
-  font-size: 13px;
-  line-height: 18px;
-  font-style: normal;
-  font-weight: 600;
-  color: color-mix(in srgb, var(--c) 78%, var(--text));
-}
-.wd-row s {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border: 2px solid var(--c);
-  border-radius: 50%;
-  text-decoration: none;
-  color: var(--on);
-}
-.wd-row.done s {
-  background: var(--c);
-}
-
-/* ---- A wide window: the question on the left, and beside it the day the answers lead to,
-   as a window of the app that runs off the screen's edge ---- */
-.welcome-side {
-  display: none;
-}
-@media (min-width: 1000px) {
-  .onboarding-shell:has(.welcome-side) {
-    display: grid;
-    grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
-    grid-template-rows: 48px minmax(0, 1fr);
+  .guide-steps {
+    gap: 11px;
   }
-  .onboarding-shell:has(.welcome-side) .welcome-form {
-    grid-column: 1;
-    grid-row: 2;
+  .guide-description {
+    margin-bottom: 15px;
   }
-  .welcome-side {
-    position: relative;
-    display: block;
-    grid-column: 2;
-    grid-row: 1 / 3;
-    overflow: hidden;
-    border-left: 1px solid var(--rule);
-    background: var(--side);
+  .welcome-fields h1 {
+    font-size: 23px;
   }
-  /* The window can still be dragged by its top edge. */
-  .welcome-side::before {
-    content: '';
-    position: absolute;
-    inset: 0 0 auto;
-    height: 48px;
-    -webkit-app-region: drag;
+  .welcome-footer {
+    padding: 16px 30px;
   }
-  .welcome-window {
-    position: absolute;
-    inset: clamp(72px, 17vh, 190px) -32px -32px clamp(40px, 5.5vw, 88px);
-    padding: 30px 64px 0 34px;
-    border-radius: 16px;
-    background: var(--main);
-    box-shadow: var(--shadow);
-  }
-  .ww-head {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    min-height: 36px;
-    margin: 0 0 6px;
-  }
-  .ww-head strong {
-    font-size: 26px;
-    line-height: 36px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-  }
-  .ww-head span {
-    font-size: 15px;
-    color: var(--text-2);
-  }
-  .ww-who {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 24px;
-    margin: 0;
-    font-size: 13px;
-    line-height: 20px;
-    color: var(--text-2);
-  }
-  .ww-who b {
-    padding: 0 6px;
-    border-radius: 4px;
-    background: var(--point);
-    color: var(--point-ink);
-    font-weight: 700;
-  }
-  /* The day fills the window down to the screen's edge, whatever the screen's height. */
-  .welcome-window .welcome-day {
-    --tall: clamp(84px, 11.5vh, 128px);
-    display: grid;
-    gap: clamp(16px, 2.8vh, 32px);
-    margin-top: 22px;
-    padding-top: 26px;
-    border-top: 1px solid var(--rule);
-    -webkit-mask-image: linear-gradient(#000 66%, transparent 97%);
-    mask-image: linear-gradient(#000 66%, transparent 97%);
-  }
-  .welcome-window .wd-row {
-    grid-template-columns: 44px 48px minmax(0, 1fr) 28px;
-    column-gap: 16px;
-  }
-  .welcome-window .wd-row i {
-    height: var(--tall);
-    border-radius: 24px;
-  }
-  .welcome-window .wd-row i u:last-child b {
-    height: var(--tall);
-  }
-  .welcome-window .wd-row strong {
-    font-size: 18px;
-    line-height: 26px;
+  .guide-tip {
+    margin-top: 15px;
   }
 }

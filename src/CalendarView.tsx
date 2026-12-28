@@ -1,16 +1,14 @@
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { CalendarEvent, Plan, Task } from './types';
 import type { Ctx } from './ctx';
 import { isMac } from './platform';
-import ViewHead from './ViewHead';
+import { IconButton } from './ui';
 import { dayKey, fromDay, hm, recordDay, secondsInDay, segments, timeOf } from './utils';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 // Lines a day shows before the rest fold into "+N".
 const LINES = 3;
-
-// Things that belong to no project (calendar events, the goal) are marked in grey.
-const pc = (color = '#8a8a88') => ({ '--pc': color }) as CSSProperties;
 
 type Item = {
   id: string;
@@ -37,15 +35,13 @@ const shiftDay = (key: string, by: number) => {
 
 /**
  * The month at a glance, for planning: each day's deadlines, time plans, calendar events and
- * the goal, under the focus time recorded that day. A day opens its timeline.
+ * the goal, with the focus time recorded that day shading the cell. A day opens its timeline.
  */
 export default function CalendarView({
   ctx,
-  tools,
   openDay,
 }: {
   ctx: Ctx;
-  tools: ReactNode;
   openDay: (day: string) => void;
 }) {
   const { data, day, today, now } = ctx;
@@ -130,25 +126,21 @@ export default function CalendarView({
     );
   };
 
-  // Focus recorded per day and project, the running session included.
-  const running = { taskId: data.timer?.taskId, segments: segments(data.timer, now) },
-    owner = new Map(data.tasks.map((task) => [task.id, task.projectId]));
-  const spent = new Map(
-    days.map((key) => {
-      const projects = new Map<string, number>();
-      for (const session of [...data.sessions, running]) {
-        const seconds = secondsInDay(session, key),
-          id = owner.get(session.taskId || '') || '';
-        if (seconds) projects.set(id, (projects.get(id) || 0) + seconds);
-      }
-      return [key, projects];
-    }),
-  );
+  // Focus recorded per day, the running session included, shading the cells like a heatmap.
+  const live_ = { segments: segments(data.timer, now) };
   const focus = new Map(
-    days.map((key) => [key, [...spent.get(key)!.values()].reduce((sum, value) => sum + value, 0)]),
+    days.map((key) => [
+      key,
+      data.sessions.reduce((sum, session) => sum + secondsInDay(session, key), 0) +
+        secondsInDay(live_, key),
+    ]),
   );
   const inMonth = days.filter((key) => monthOf(key) === month);
-  const most = Math.max(1, ...days.map((key) => focus.get(key) || 0));
+  const most = Math.max(0, ...inMonth.map((key) => focus.get(key) || 0));
+  const goal = settings.dailyGoalType === 'time' ? settings.dailyGoalTarget * 60 : 0;
+  // Against the day's goal when there is one, otherwise against the month's best day.
+  const level = (seconds: number) =>
+    seconds <= 0 ? 0 : Math.min(4, Math.max(1, Math.ceil((seconds / (goal || most || 1)) * 4)));
   const monthFocus = inMonth.reduce((sum, key) => sum + (focus.get(key) || 0), 0),
     monthDue = tasks.filter(
       (task) => task.dueDate && monthOf(task.dueDate) === month && !task.completed,
@@ -172,42 +164,43 @@ export default function CalendarView({
         }
       }}
     >
-      <ViewHead
-        title={
-          <>
-            <h1 className="sr-only">달력</h1>
-            <h2 className="month-title">
-              {year}년 {number}월
-            </h2>
-            <div className="day-move">
-              <button aria-label="이전 달" onClick={() => setMonth(shiftMonth(month, -1))}>
-                <svg viewBox="0 0 7 12" aria-hidden="true">
-                  <path d="M6 1 1 6l5 5" />
-                </svg>
-              </button>
-              <button onClick={() => setMonth(monthOf(today))}>이번 달</button>
-              <button aria-label="다음 달" onClick={() => setMonth(shiftMonth(month, 1))}>
-                <svg viewBox="0 0 7 12" aria-hidden="true">
-                  <path d="m1 1 5 5-5 5" />
-                </svg>
-              </button>
-            </div>
-            <p className="month-summary">
-              이달 집중 <b>{hm(monthFocus)}</b> · 남은 마감 <b>{monthDue}개</b>
-            </p>
-          </>
-        }
-        tools={tools}
-      >
-        <p className="month-legend" aria-hidden="true">
-          <i className="month-mark due" />
+      <div className="timeline-toolbar month-head">
+        <div className="date-navigation">
+          <IconButton label="이전 달" onClick={() => setMonth(shiftMonth(month, -1))}>
+            <ChevronLeft />
+          </IconButton>
+          <h2 className="month-title">
+            {year}년 {number}월
+          </h2>
+          <IconButton label="다음 달" onClick={() => setMonth(shiftMonth(month, 1))}>
+            <ChevronRight />
+          </IconButton>
+          <button className="today-button" onClick={() => setMonth(monthOf(today))}>
+            이번 달
+          </button>
+        </div>
+        <span className="month-summary">
+          이달 집중 <b>{hm(monthFocus)}</b> · 남은 마감 <b>{monthDue}개</b>
+        </span>
+      </div>
+      <div className="timeline-legend month-legend" aria-hidden="true">
+        <span>
+          <i className="month-key due" />
           마감
-          <i className="month-mark plan" />
+        </span>
+        <span>
+          <i className="month-key plan" />
           시간 계획
-          <i className="month-mark event" />
+        </span>
+        <span>
+          <i className="month-key event" />
           캘린더 일정
-        </p>
-      </ViewHead>
+        </span>
+        <span>
+          <i className="month-key heat" />
+          진할수록 오래 집중한 날
+        </span>
+      </div>
       <div className="month-grid" role="grid" aria-label={`${year}년 ${number}월`}>
         <div className="month-week" role="row">
           {WEEKDAYS.map((name) => (
@@ -228,6 +221,7 @@ export default function CalendarView({
                   key={key}
                   role="gridcell"
                   className={`month-day${monthOf(key) === month ? '' : ' other'}${key === today ? ' today' : ''}${key === day ? ' picked' : ''}`}
+                  data-level={level(seconds)}
                   data-day={key}
                 >
                   <button
@@ -239,18 +233,6 @@ export default function CalendarView({
                     <b>{date.getDate()}</b>
                     {seconds > 0 && <span className="month-focus">{hm(seconds)}</span>}
                   </button>
-                  <span className="month-bars" aria-hidden="true">
-                    {data.projects.map((project) => {
-                      const part = spent.get(key)!.get(project.id);
-                      return part ? (
-                        <i
-                          key={project.id}
-                          className="pc"
-                          style={{ ...pc(project.color), width: `${(part / most) * 100}%` }}
-                        />
-                      ) : null;
-                    })}
-                  </span>
                   <ul className="month-items">
                     {shown.map((item) => (
                       <li key={item.id}>
@@ -259,10 +241,10 @@ export default function CalendarView({
                           title={`${item.at !== undefined ? `${timeOf(item.at)} ` : ''}${item.label}${item.kind === 'start' ? ' 시작' : item.kind === 'due' ? ' 마감' : ''}`}
                           onClick={() => open(item, key)}
                         >
-                          {item.kind !== 'goal' && (
+                          {item.task && item.kind !== 'plan' && (
                             <i
-                              className={`month-mark pc ${item.kind}`}
-                              style={pc(item.task && ctx.project(item.task)?.color)}
+                              className="month-dot"
+                              style={{ background: ctx.project(item.task)?.color }}
                             />
                           )}
                           {item.at !== undefined && (
@@ -283,11 +265,7 @@ export default function CalendarView({
                   {items.length > 0 && (
                     <span className="month-dots" aria-hidden="true">
                       {items.slice(0, 4).map((item) => (
-                        <i
-                          key={item.id}
-                          className={`month-mark pc ${item.kind}`}
-                          style={pc(item.task && ctx.project(item.task)?.color)}
-                        />
+                        <i key={item.id} className={item.kind} />
                       ))}
                     </span>
                   )}

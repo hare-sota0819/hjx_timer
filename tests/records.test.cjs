@@ -142,17 +142,6 @@ test('unknown tasks are created without Apple links and stay deduplicated when e
   assert.equal(importRecords(source.store, exportRecords(target), []).added, 0);
 });
 
-test('a project that comes in from a file made before 0.21.0 takes the colour in place of its old one', (t) => {
-  const source = fixture(t),
-    target = new Store(':memory:', { seed: false });
-  t.after(() => target.close());
-  source.store.updateProject(source.project.id, { name: 'Research', color: '#9abbab', mark: '' });
-  session(source.store, source.task.id);
-  const doc = exportRecords(source.store);
-  importRecords(target, doc, mappings(previewRecords(target, doc)));
-  assert.equal(target.projects().find((p) => p.name === 'Research').color, '#2d9c75');
-});
-
 test('sessions deleted individually or through project deletion are not resurrected by repeat imports', (t) => {
   const source = fixture(t),
     target = new Store(':memory:', { seed: false });

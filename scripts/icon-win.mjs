@@ -1,5 +1,5 @@
 // Builds the Windows icon (assets/archive.ico) and the tray/window PNG used on
-// other platforms from the PNGs that scripts/icon.mjs draws for the macOS iconset.
+// other platforms from the PNGs that scripts/icon.m draws for the macOS iconset.
 // Uses only Node built-ins so it runs on any OS: node scripts/icon-win.mjs
 import fs from 'node:fs';
 import zlib from 'node:zlib';

@@ -1,7 +1,6 @@
 # Generated or downloaded
 node_modules/
 dist/
-dist-web/
 release/
 .cache/
 native/build/

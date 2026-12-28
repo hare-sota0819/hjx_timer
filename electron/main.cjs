@@ -19,7 +19,7 @@ const {
 const path = require('node:path');
 const fs = require('node:fs');
 const { randomUUID } = require('node:crypto');
-const { Spaces } = require('./spaces.cjs');
+const { Store } = require('./store.cjs');
 const { Timer } = require('./timer.cjs');
 const { AppleBridge } = require('./apple.cjs');
 const { GoogleCalendar } = require('./google.cjs');
@@ -33,20 +33,12 @@ const {
   MAX_BYTES,
 } = require('./records.cjs');
 const { createExtras } = require('./extras.cjs');
-const { withDefaults, pickPreferences } = require('./prefs.cjs');
-const { createFold, inside } = require('./mini.cjs');
-const brand = require('./brand.cjs');
-const { adopt, sweep } = require('./adopt.cjs');
-app.setName(brand.name);
-// Windows goes by this for the taskbar button, pins and starting at login. Electron would make
-// it up from the name; it is given so that it stays the same when the name changes.
-if (process.platform === 'win32') app.setAppUserModelId(brand.id);
-const testing = !!process.env.FOCUSDESK_TEST;
-// The rename test starts the app on a folder of its own in place of the system's one.
-if (testing && process.env.ARCHIVE_APP_DATA) app.setPath('appData', process.env.ARCHIVE_APP_DATA);
+const { withDefaults } = require('./prefs.cjs');
+app.setName('archive');
 // The public app uses a separate data directory from the personal build.
-app.setPath('userData', path.join(app.getPath('appData'), brand.data));
+app.setPath('userData', path.join(app.getPath('appData'), 'archive'));
 if (process.env.FOCUSDESK_DATA_DIR) app.setPath('userData', process.env.FOCUSDESK_DATA_DIR);
+const testing = !!process.env.FOCUSDESK_TEST;
 // macOS keeps its menu-bar timer and the EventKit bridge. Windows (and Linux)
 // get native caption buttons, a tray icon and no Apple integration.
 const isMac = process.platform === 'darwin';
@@ -57,8 +49,7 @@ const iconFile = path.join(
   process.platform === 'win32' ? 'archive.ico' : 'archive.png',
 );
 const appleOn = () => isMac && !!store.getSetting('preferences', {}).appleEnabled;
-let spaces,
-  store,
+let store,
   timer,
   apple,
   google,
@@ -73,29 +64,7 @@ let spaces,
 // Started at login: stay in the tray until the user opens the window.
 let startHidden = process.argv.includes('--hidden');
 let pendingRecordImport = null;
-// Spaces that were written to a backup file since the app started, and where: a space can only
-// be deleted once its backup is there.
-const backups = new Map();
-/**
- * Records kept under an earlier name of the app come along the first time this name starts. If
- * they cannot be brought over the app closes instead of opening empty, which would look like
- * everything was lost; they are still where they were, and the next start tries again.
- */
-function carryOver() {
-  if (process.env.FOCUSDESK_DATA_DIR) return true;
-  try {
-    adopt({ root: app.getPath('appData'), to: brand.data, from: brand.before.data });
-    return true;
-  } catch (error) {
-    dialog.showErrorBox(
-      brand.name,
-      `예전 기록을 새 폴더로 가져오지 못해 앱을 닫아요. 기록은 원래 폴더에 그대로 있어요. 잠시 뒤 다시 실행해 주세요.\n\n${error?.message || error}`,
-    );
-    return false;
-  }
-}
 if (!app.requestSingleInstanceLock()) app.quit();
-else if (!carryOver()) app.exit(1);
 else {
   app.on('second-instance', (_event, argv) => {
     showMain();
@@ -105,9 +74,7 @@ else {
     .whenReady()
     .then(() => {
       fs.mkdirSync(app.getPath('userData'), { recursive: true });
-      // The records are kept in spaces; `store` is always the one that is open.
-      spaces = new Spaces(app.getPath('userData'));
-      store = spaces.store;
+      store = new Store(path.join(app.getPath('userData'), 'focusdesk.sqlite'));
       apple = new AppleBridge(store, app.getAppPath());
       google = new GoogleCalendar(store, {
         userData: app.getPath('userData'),
@@ -129,12 +96,6 @@ else {
         version: app.getVersion(),
         userData: app.getPath('userData'),
         target: (testing && process.env.ARCHIVE_UPDATE_TARGET) || path.dirname(process.execPath),
-        // The program as it is installed. It is this version's own name unless the person has
-        // renamed the file, and then it is that file the update has to replace.
-        program:
-          app.isPackaged && !testing
-            ? path.basename(process.execPath, path.extname(process.execPath))
-            : brand.program,
         mode:
           !app.isPackaged && !fakeUpdates
             ? 'none'
@@ -192,13 +153,6 @@ else {
       createMain();
       createTray();
       extras.applyPrefs();
-      // What an earlier name of the app had downloaded is cleared once the helper that put this
-      // version in place has had time to close.
-      if (!process.env.FOCUSDESK_DATA_DIR)
-        setTimeout(
-          () => sweep({ root: app.getPath('appData'), to: brand.data, from: brand.before.data }),
-          5000,
-        ).unref();
       if (process.argv.includes('--show-widget')) showWidget();
       if (appleOn())
         apple
@@ -247,25 +201,19 @@ else {
 // The layout folds down to a single column, so the window may be made narrow enough to sit
 // beside another app.
 const MIN_SIZE = { width: 360, height: 420 };
-// The workspace is light or dark as chosen in settings, or as the system is: ink for the caption
-// buttons, paper behind the page. ARCHIVE_THEME=light or dark wins, e.g. for taking pictures of both.
-const ink = () => (nativeTheme.shouldUseDarkColors ? '#adadab' : '#666664');
-const paper = () => (nativeTheme.shouldUseDarkColors ? '#1d1d1d' : '#ffffff');
-// The strip along the top that moves the window; the caption buttons sit in it.
-const STRIP = 32;
+// The workspace is dark whatever the system is set to: ink for the caption buttons, paper behind
+// the page, and native menus and scroll bars to match.
+const ink = () => '#b8b5c6';
+const paper = () => '#18181d';
 function applyAppearance() {
-  const forced = process.env.ARCHIVE_THEME;
-  // Every window's page follows this, the mini timer's too.
-  nativeTheme.themeSource = ['light', 'dark'].includes(forced)
-    ? forced
-    : withDefaults(store.getSetting('preferences', {})).theme;
+  if (nativeTheme.themeSource !== 'dark') nativeTheme.themeSource = 'dark';
   syncChrome();
 }
 function syncChrome() {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.setBackgroundColor(paper());
     if (!isMac)
-      mainWindow.setTitleBarOverlay({ color: '#00000000', symbolColor: ink(), height: STRIP });
+      mainWindow.setTitleBarOverlay({ color: '#00000000', symbolColor: ink(), height: 57 });
   }
 }
 function snapshot() {
@@ -279,7 +227,6 @@ function snapshot() {
     google: google.publicState(),
     update: updater.publicState(),
     widgetVisible: !!widget && !widget.isDestroyed() && widget.isVisible(),
-    spaces: { current: spaces.index.current, stats: spaces.stats(), list: spaces.list() },
   };
 }
 // Google Calendar is read every five minutes, and at once after a change made in the app.
@@ -337,36 +284,6 @@ function stopSession() {
   }
   return session;
 }
-/**
- * Opens another space. A session being timed belongs to the space it was started in, so it is
- * saved there first, as it is when another task is chosen. Returns whether one was saved.
- */
-function openSpace(id) {
-  if (id === spaces.index.current) return false;
-  if (!spaces.find(id)) throw new Error('워크스페이스를 찾을 수 없어요.');
-  // What Apple's reminders bring in belongs to the space the sync began in.
-  if (apple.busy)
-    throw new Error('미리알림을 맞추는 중이에요. 끝난 뒤에 워크스페이스를 바꿔 주세요.');
-  const saved = !!(timer.state && stopSession());
-  extras.clearBreak();
-  pendingRecordImport = null;
-  spaces.open(id);
-  timer.load();
-  // Apple's lists and calendars are tied to a space; one that has none shows none.
-  if (appleOn())
-    apple
-      .sync()
-      .then(broadcast)
-      .catch(() => broadcast());
-  else apple.state = { ...apple.state, events: [], lastSync: null, error: null };
-  return saved;
-}
-/** A name that every file system takes, for the backup a space is written to. */
-const fileName = (name) =>
-  name
-    .replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')
-    .replace(/^[. ]+|[. ]+$/g, '')
-    .slice(0, 40) || 'space';
 function load(win, isWidget = false) {
   const dev = process.env.FOCUSDESK_DEV_URL;
   if (dev) win.loadURL(dev + (isWidget ? '?widget=1' : ''));
@@ -400,7 +317,7 @@ function createMain() {
         minWidth: Math.min(MIN_SIZE.width, area.width),
         minHeight: Math.min(MIN_SIZE.height, area.height),
         titleBarStyle: 'hidden',
-        titleBarOverlay: { color: '#00000000', symbolColor: ink(), height: STRIP },
+        titleBarOverlay: { color: '#00000000', symbolColor: ink(), height: 57 },
         icon: iconFile,
       };
   // Reopen where the window was left, unless that monitor is gone.
@@ -422,7 +339,7 @@ function createMain() {
     ...frame,
     ...restored,
     show: false,
-    title: brand.name,
+    title: 'archive',
     backgroundColor: paper(),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -472,13 +389,7 @@ function popupWidgetMenu(template) {
           : `${item.checked ? '✓ ' : ''}${item.label}${item.enabled === false ? ' (안내)' : ''}`,
     );
   lastWidgetMenu = flat(template);
-  if (testing) return;
-  // The pointer leaves the bar for the menu: the bar waits for the menu to close.
-  fold.hold('menu', true);
-  Menu.buildFromTemplate(template).popup({
-    window: widget,
-    callback: () => fold.hold('menu', false),
-  });
+  if (!testing) Menu.buildFromTemplate(template).popup({ window: widget });
 }
 const widgetHint = () =>
   timer.snapshot() ? '고르면 지금 세션을 저장하고 바로 시작해요' : '고르면 바로 시작해요';
@@ -621,65 +532,6 @@ function savedWidgetSize() {
     return widgetSize(saved.width, saved.height);
   return { ...WIDGET };
 }
-/**
- * Folding. While the pointer is away only the bar's left end is drawn: a mark, 42 wide for every
- * 40 of height. The window keeps its size and place, so nothing jumps when the bar opens under
- * the pointer; folded, it lets clicks through to whatever is under its see-through part.
- */
-const MARK = 42 / 40,
-  // Around the mark the window takes clicks again a little before the pointer arrives.
-  MARK_REACH = 12,
-  LOOK_MS = 50;
-const fold = createFold();
-let looking = null,
-  clickThrough = false,
-  // Tests put the pointer where they need it; until they do, nothing folds under them.
-  testPointer = null;
-const pointer = () => (testing ? testPointer : screen.getCursorScreenPoint());
-const foldingOn = () => withDefaults(store.getSetting('preferences', {})).miniFold;
-/** Where the mark is drawn for a bar: its left end, or the screen's edge if that end hangs off. */
-function markOf(bounds) {
-  const width = Math.round(bounds.height * MARK),
-    area = screen.getDisplayMatching(bounds).bounds;
-  return {
-    x: Math.min(Math.max(bounds.x, area.x), bounds.x + bounds.width - width),
-    y: bounds.y,
-    width,
-    height: bounds.height,
-  };
-}
-/** Tells the mini timer's page what to draw: the bar, or the mark and how far along the bar. */
-function drawFold() {
-  if (!widget || widget.isDestroyed()) return;
-  const bounds = widget.getBounds();
-  widget.webContents.send(
-    'focusdesk:fold',
-    fold.open ? null : { shift: markOf(bounds).x - bounds.x },
-  );
-}
-/** Opens the bar now and keeps it for a moment: it has just appeared, or was asked for. */
-function greetWidget() {
-  fold.greet();
-  drawFold();
-  lookAtPointer();
-}
-function lookAtPointer() {
-  if (!widget || widget.isDestroyed()) return;
-  const point = pointer(),
-    bounds = widget.getBounds(),
-    mark = markOf(bounds);
-  if (widget.isVisible() && fold.look(point, bounds, mark)) drawFold();
-  const through = !fold.open && !fold.folding && !inside(mark, point, MARK_REACH);
-  if (through === clickThrough) return;
-  clickThrough = through;
-  widget.setIgnoreMouseEvents(through);
-}
-function watchPointer() {
-  clearInterval(looking);
-  clickThrough = false;
-  fold.hold('pinned', !foldingOn());
-  looking = setInterval(lookAtPointer, LOOK_MS);
-}
 function saveWidgetBounds() {
   if (!widget || widget.isDestroyed()) return;
   store.setSetting('miniBounds', widget.getBounds());
@@ -687,8 +539,6 @@ function saveWidgetBounds() {
 function setWidgetBounds(bounds, save) {
   if (!widget || widget.isDestroyed()) return;
   widget.setBounds(reachable(bounds));
-  // Folded, the mark is drawn where the bar's left end is now.
-  drawFold();
   keepOnTop();
   if (save) saveWidgetBounds();
 }
@@ -706,8 +556,6 @@ function resizeWidget(edge, from, dx, dy, save) {
     ![from.x, from.y, from.width, from.height, dx, dy].every(Number.isFinite)
   )
     return;
-  // The bar stays open while an edge is dragged, wherever the pointer goes meanwhile.
-  fold.hold('resize', !save);
   let width = from.width,
     height = from.height;
   if (edge.includes('e')) width += dx;
@@ -744,7 +592,6 @@ function resetWidgetSize() {
 function showWidget() {
   if (widget && !widget.isDestroyed()) {
     widget.show();
-    greetWidget();
     keepOnTop();
     broadcast();
     return;
@@ -801,12 +648,8 @@ function showWidget() {
   widget.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   secure(widget);
   load(widget, true);
-  fold.greet();
-  watchPointer();
   widget.once('ready-to-show', () => {
     widget.showInactive();
-    // Open for a moment from when it can be seen; then it folds to its mark.
-    fold.greet();
     keepOnTop();
     broadcast();
   });
@@ -817,7 +660,6 @@ function showWidget() {
     const bounds = widget.getBounds(),
       kept = reachable(bounds);
     if (kept.x !== bounds.x || kept.y !== bounds.y) widget.setPosition(kept.x, kept.y);
-    drawFold();
     saveWidgetBounds();
     keepOnTop();
   });
@@ -827,9 +669,6 @@ function showWidget() {
   widget.on('closed', () => {
     clearInterval(topGuard);
     topGuard = null;
-    clearInterval(looking);
-    looking = null;
-    fold.reset();
     widget = null;
     broadcast();
   });
@@ -843,7 +682,7 @@ function createTray() {
     image.setTemplateImage(true);
     tray = new Tray(image);
   } else tray = new Tray(iconFile);
-  tray.setToolTip(brand.name);
+  tray.setToolTip('archive');
   tray.on('click', showMain);
   updateTray();
 }
@@ -865,8 +704,8 @@ function updateTray() {
   else {
     // A tooltip does not refresh while it is open, so keep minute precision and only touch it when the text changes.
     const tip = t
-      ? `${brand.name} · ${(store.task(t.taskId)?.title || '업무').slice(0, 40)} · ${t.status === 'paused' ? '일시정지 · ' : ''}${t.mode === 'pomo' ? `${Math.ceil(sec / 60)}분 남음` : `${Math.floor(sec / 60)}분 경과`}`
-      : brand.name;
+      ? `archive · ${(store.task(t.taskId)?.title || '업무').slice(0, 40)} · ${t.status === 'paused' ? '일시정지 · ' : ''}${t.mode === 'pomo' ? `${Math.ceil(sec / 60)}분 남음` : `${Math.floor(sec / 60)}분 경과`}`
+      : 'archive';
     if (tip !== trayTip) {
       trayTip = tip;
       tray.setToolTip(tip);
@@ -878,7 +717,7 @@ function updateTray() {
   trayMenuState = menuState;
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: `${brand.name} 열기`, click: showMain },
+      { label: 'archive 열기', click: showMain },
       { label: '미니 타이머', click: showWidget },
       { type: 'separator' },
       {
@@ -888,7 +727,7 @@ function updateTray() {
       },
       { label: '세션 종료', enabled: !!t, click: () => stopSession() },
       { type: 'separator' },
-      { label: `${brand.name} 종료`, click: () => app.quit() },
+      { label: 'archive 종료', click: () => app.quit() },
     ]),
   );
 }
@@ -1057,16 +896,6 @@ function setupIPC() {
             // Moving on to another task without opening the main window.
             { label: '업무 바꾸기', submenu: [...widgetProjects()] },
             { type: 'separator' },
-            {
-              label: '항상 펼쳐 두기',
-              type: 'checkbox',
-              checked: !foldingOn(),
-              click: () => {
-                store.updatePreferences({ miniFold: !foldingOn() });
-                fold.hold('pinned', !foldingOn());
-                broadcast();
-              },
-            },
             { label: '기본 크기로 되돌리기', click: resetWidgetSize },
             { label: '위젯 숨기기', click: () => widget?.close() },
           ]);
@@ -1105,24 +934,6 @@ function setupIPC() {
         case 'test:widget-menu':
           if (!testing) throw new Error('지원하지 않는 요청이에요.');
           return lastWidgetMenu;
-        // Tests stand in for the pointer: a point on the screen, or nothing for one that cannot
-        // be read. The answer says how the mini timer stands.
-        case 'test:pointer':
-          if (!testing) throw new Error('지원하지 않는 요청이에요.');
-          if ('x' in p || 'clear' in p)
-            testPointer = Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y } : null;
-          return { folded: !fold.open, clickThrough };
-        // The mark was clicked, or reached with the keyboard.
-        case 'widget:open':
-          if (event.sender.id !== widget?.webContents.id) break;
-          if (fold.openNow()) drawFold();
-          lookAtPointer();
-          return null;
-        // The page keeps the bar open while the keyboard is in it or it shows an error.
-        case 'widget:hold':
-          if (event.sender.id !== widget?.webContents.id) break;
-          fold.hold('page', !!p.on);
-          return null;
         case 'main:show':
           showMain();
           break;
@@ -1192,7 +1003,6 @@ function setupIPC() {
           result = store.updatePreferences(p);
           extras.applyPrefs();
           applyAppearance();
-          fold.hold('pinned', !foldingOn());
           if (p.autoUpdate === true && !testing) void updater.check();
           break;
         case 'apple:connect':
@@ -1236,22 +1046,6 @@ function setupIPC() {
             }
           break;
         }
-        case 'plan:move': {
-          const before = store.plan(String(p.id || ''));
-          const plan = (await extras.command('plan:move', p)).result;
-          result = plan;
-          // Its copy in Google Calendar is made again at the new time; the plan moves either way.
-          if (before?.googleEventId && google.enabled())
-            try {
-              await google.deletePlan(before);
-              store.linkPlan(plan.id, { googleEventId: '', googleCalendarId: '' });
-              result = store.linkPlan(plan.id, await google.addPlan(plan, store.task(plan.taskId)));
-              syncGoogle(true);
-            } catch (error) {
-              result = { ...store.plan(plan.id), googleError: error.message };
-            }
-          break;
-        }
         case 'plan:delete': {
           const plan = store.plan(String(p.id || ''));
           await extras.command('plan:delete', p);
@@ -1288,7 +1082,7 @@ function setupIPC() {
           const stamp = new Date().toLocaleDateString('sv-SE');
           const chosen = await dialog.showSaveDialog(mainWindow, {
             title: '집중 기록 내보내기',
-            defaultPath: path.join(app.getPath('documents'), `${brand.file}-focus-${stamp}.json`),
+            defaultPath: path.join(app.getPath('documents'), `archive-focus-${stamp}.json`),
             filters: [{ name: '집중 기록', extensions: ['json'] }],
           });
           if (chosen.canceled || !chosen.filePath) return null;
@@ -1342,83 +1136,6 @@ function setupIPC() {
         case 'records:cancel':
           pendingRecordImport = null;
           return null;
-        // Spaces are made, opened and removed from the main window only.
-        case 'space:open':
-        case 'space:add':
-        case 'space:rename':
-        case 'space:export':
-        case 'space:import':
-        case 'space:delete':
-        case 'space:stats': {
-          if (event.sender.id !== mainWindow?.webContents.id)
-            throw new Error('메인 앱에서 워크스페이스를 바꿔 주세요.');
-          if (command === 'space:open') result = { saved: openSpace(text(p.id, 100)) };
-          else if (command === 'space:add') {
-            // Checked before anything is made: a goal is optional, a wrong one is not.
-            const goal = store.validateGoal(
-              p.goalName ?? '',
-              p.goalDate ?? '',
-              p.goalEndDate ?? '',
-            );
-            const colour = pickPreferences({ pointColor: p.pointColor });
-            const made = spaces.add(p.name);
-            const saved = openSpace(made.id);
-            if (goal.name)
-              store.setSetting('preferences', {
-                ...store.getSetting('preferences', {}),
-                goalName: goal.name,
-                goalDate: goal.date,
-                goalEndDate: goal.endDate,
-              });
-            // The colour it is marked in, where one was chosen with its name.
-            if (colour.pointColor) store.updatePreferences(colour);
-            result = { id: made.id, saved };
-          } else if (command === 'space:rename') result = spaces.rename(text(p.id, 100), p.name);
-          else if (command === 'space:export') {
-            const space = spaces.find(text(p.id, 100));
-            if (!space) throw new Error('워크스페이스를 찾을 수 없어요.');
-            const stamp = new Date().toLocaleDateString('sv-SE');
-            const chosen = await dialog.showSaveDialog(mainWindow, {
-              title: '워크스페이스 내보내기',
-              defaultPath: path.join(
-                app.getPath('documents'),
-                `${brand.file}-${fileName(space.name)}-${stamp}.zip`,
-              ),
-              filters: [{ name: `${brand.name} 워크스페이스`, extensions: ['zip'] }],
-            });
-            if (chosen.canceled || !chosen.filePath) return null;
-            spaces.exportTo(space.id, chosen.filePath, { version: app.getVersion() });
-            backups.set(space.id, chosen.filePath);
-            return { name: space.name, path: chosen.filePath };
-          } else if (command === 'space:import') {
-            const chosen = await dialog.showOpenDialog(mainWindow, {
-              title: '워크스페이스 가져오기',
-              properties: ['openFile'],
-              filters: [{ name: `${brand.name} 워크스페이스`, extensions: ['zip'] }],
-            });
-            if (chosen.canceled || !chosen.filePaths.length) return null;
-            result = await spaces.importFrom(chosen.filePaths[0]);
-          } else if (command === 'space:delete') {
-            const id = text(p.id, 100),
-              backup = backups.get(id);
-            // The backup comes first, and has to be there still. Only a space with nothing in
-            // it goes without one.
-            if (
-              !spaces.list().find((space) => space.id === id)?.empty &&
-              (!backup || !fs.existsSync(backup))
-            )
-              throw new Error('먼저 이 워크스페이스를 ZIP 파일로 내보내 주세요.');
-            // Into the recycle bin, where the system keeps it a while longer.
-            await spaces.remove(id, testing ? undefined : (file) => shell.trashItem(file));
-            backups.delete(id);
-            result = null;
-          } else {
-            const chosen = spaces.setStats(p.ids);
-            broadcast();
-            return spaces.records(chosen);
-          }
-          break;
-        }
         default: {
           const extra = await extras.command(command, p);
           if (!extra) throw new Error('지원하지 않는 요청이에요.');
@@ -1454,7 +1171,7 @@ app.on('before-quit', () => {
   clearInterval(syncHandle);
 });
 app.on('will-quit', () => {
-  spaces?.close();
+  store?.close();
 });
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

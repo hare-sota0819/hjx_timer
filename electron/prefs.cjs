@@ -46,28 +46,12 @@ const SPEC = {
   // With Google Calendar connected, new time plans are copied into it unless the user unticks this.
   googlePlans: { type: 'bool', fallback: true },
   autoUpdate: { type: 'bool', fallback: true },
-  // Light or dark, or whichever the computer is set to.
-  theme: { type: 'enum', values: ['system', 'light', 'dark'], fallback: 'system' },
-  // The mini timer folds to a small mark while the pointer is away. Off keeps the bar open.
-  miniFold: { type: 'bool', fallback: true },
-  // The colour the app marks with. A space's own: each can be marked in another.
-  pointColor: {
-    type: 'enum',
-    values: ['lime', 'yellow', 'orange', 'pink', 'violet', 'sky', 'mint'],
-    // Or any other, as #rrggbb.
-    colour: true,
-    fallback: 'lime',
-  },
 };
 
 function valid(spec, value) {
   if (spec.type === 'bool') return typeof value === 'boolean';
   if (spec.type === 'int') return Number.isInteger(value) && value >= spec.min && value <= spec.max;
-  if (spec.type === 'enum')
-    return (
-      spec.values.includes(value) ||
-      (!!spec.colour && typeof value === 'string' && /^#[0-9a-f]{6}$/.test(value))
-    );
+  if (spec.type === 'enum') return spec.values.includes(value);
   return typeof value === 'string' && value.length <= spec.max;
 }
 

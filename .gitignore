@@ -1,6 +1,5 @@
 node_modules/
 dist/
-dist-web/
 release/
 native/build/
 .cache/
