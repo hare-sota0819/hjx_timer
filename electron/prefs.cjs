@@ -54,6 +54,8 @@ const SPEC = {
   pointColor: {
     type: 'enum',
     values: ['lime', 'yellow', 'orange', 'pink', 'violet', 'sky', 'mint'],
+    // Or any other, as #rrggbb.
+    colour: true,
     fallback: 'lime',
   },
 };
@@ -61,7 +63,11 @@ const SPEC = {
 function valid(spec, value) {
   if (spec.type === 'bool') return typeof value === 'boolean';
   if (spec.type === 'int') return Number.isInteger(value) && value >= spec.min && value <= spec.max;
-  if (spec.type === 'enum') return spec.values.includes(value);
+  if (spec.type === 'enum')
+    return (
+      spec.values.includes(value) ||
+      (!!spec.colour && typeof value === 'string' && /^#[0-9a-f]{6}$/.test(value))
+    );
   return typeof value === 'string' && value.length <= spec.max;
 }
 

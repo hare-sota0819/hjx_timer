@@ -82,7 +82,8 @@ test('create project/task, time a session, sync widget, persist after restart', 
       return s.projects.find((p) => p.name === 'Desktop test').color;
     }),
   ).toBe('#2d9c75');
-  // Any other colour: from the grid behind the +, or by its code. It stays in the row beside the six.
+  // Any other colour: from the field and the strip of hues behind the +, or by its code. It stays
+  // in the row beside the six.
   const saved = () =>
     page.evaluate(async () => {
       const s = await window.focusdesk.command('snapshot');
@@ -92,11 +93,26 @@ test('create project/task, time a session, sync widget, persist after restart', 
   await page.getByRole('button', { name: '직접 고르기', exact: true }).click();
   const code = page.getByLabel('색 코드');
   await expect(code).toHaveValue('#2d9c75');
-  await page.getByRole('button', { name: '밝은 청록', exact: true }).click();
-  await expect(code).toHaveValue('#27b8b4');
-  await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('button', { name: '밝은 하늘', exact: true })).toBeFocused();
-  await expect(code).toHaveValue('#29afe7');
+  const drag = async (name, from, to) => {
+    const box = await page.getByRole('slider', { name, exact: true }).boundingBox();
+    await page.mouse.move(box.x + box.width * from[0], box.y + box.height * from[1]);
+    await page.mouse.down();
+    // Past the edge is the edge.
+    await page.mouse.move(box.x + box.width * to[0], box.y + box.height * to[1], { steps: 4 });
+    await page.mouse.up();
+  };
+  await drag('색조', [0.1, 0.5], [0.5, 3]);
+  await drag('진하기와 밝기', [0.2, 0.2], [1.2, -0.2]);
+  await expect(code).toHaveValue(/^#00f[ef]ff$/);
+  await code.fill('#40bfbf');
+  // The arrows move it a hundredth, or ten with Shift; black keeps the hue it was made from.
+  await page.getByRole('slider', { name: '진하기와 밝기', exact: true }).focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(code).not.toHaveValue('#40bfbf');
+  for (let i = 0; i < 9; i++) await page.keyboard.press('Shift+ArrowDown');
+  await expect(code).toHaveValue('#000000');
+  for (let i = 0; i < 10; i++) await page.keyboard.press('Shift+ArrowUp');
+  await expect(code).toHaveValue(/^#5[0-9a-f]ffff$/);
   await code.fill('fd0');
   await code.press('Enter');
   await expect(code).toHaveValue('#ffdd00');
@@ -2724,7 +2740,7 @@ test("the accent colour is chosen from a row of colours, changes the window at o
     await win.getByRole('button', { name: settingsName, exact: true }).click();
     const settings = win.getByRole('dialog', { name: settingsName });
     const row = settings.getByRole('group', { name: '강조색', exact: true });
-    await expect(row.getByRole('button')).toHaveCount(7);
+    await expect(row.getByRole('button')).toHaveCount(8); // seven, and the way to any other
     await expect(row.getByRole('button', { name: '라임', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -2738,9 +2754,51 @@ test("the accent colour is chosen from a row of colours, changes the window at o
     );
     expect((await look(win))[1]).not.toBe(lime);
     expect((await state(win)).settings.pointColor).toBe('pink');
-    // Only one of the app's own colours is taken.
+    // Behind the + is any other colour, by dragging or by its code. What is written on it turns
+    // white on a deep one and ink on a light one, and on the dark bar a deep one is lifted.
+    const ink = (selector) =>
+      win.evaluate((at) => {
+        const style = getComputedStyle(document.querySelector(at));
+        return ['--point', '--point-ink'].map((name) => {
+          const probe = document.querySelector(at).appendChild(document.createElement('i'));
+          probe.style.color = `oklch(from ${style.getPropertyValue(name)} l 0 0)`;
+          const light = Number(/oklch\(([\d.]+)/.exec(getComputedStyle(probe).color)[1]);
+          probe.remove();
+          return light;
+        });
+      }, selector);
+    await row.getByRole('button', { name: '직접 고르기', exact: true }).click();
+    const code = settings.getByLabel('색 코드');
+    await expect(code).toHaveValue('#ffa9d1');
+    // Dragged, the app shows it at once and saves it when it is let go.
+    const field = await settings.getByRole('slider', { name: '진하기와 밝기' }).boundingBox();
+    await win.mouse.move(field.x + field.width * 0.9, field.y + 20);
+    await win.mouse.down();
+    await win.mouse.move(field.x + field.width * 0.8, field.y + 40, { steps: 3 });
+    await expect.poll(async () => (await look(win))[0]).toBe('own');
+    expect((await state(win)).settings.pointColor).toBe('pink');
+    const dragged = await code.inputValue();
+    expect(dragged).not.toBe('#ffa9d1');
+    await win.mouse.up();
+    await expect.poll(async () => (await state(win)).settings.pointColor).toBe(dragged);
+    await expect(code).toHaveValue(dragged);
+    await code.fill('#1b2a5b');
+    await expect.poll(async () => (await state(win)).settings.pointColor).toBe('#1b2a5b');
+    await expect(row.getByRole('button', { name: '#1b2a5b', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    const [page, onPage] = await ink('.goal-button, .day-main'),
+      [bar, onBar] = await ink('.timer-bar');
+    expect([page < 0.4, onPage, bar >= 0.58, onBar]).toEqual([true, 1, true, 1]);
+    await code.fill('#fff6c2');
+    await expect.poll(async () => (await ink('.timer-bar'))[1]).toBeLessThan(0.3);
+    // The code of one of the seven is that one.
+    await code.fill('#ffa9d1');
+    await expect.poll(async () => (await state(win)).settings.pointColor).toBe('pink');
+    // Nothing that is not a colour is taken.
     await expect(
-      win.evaluate(() => window.focusdesk.command('settings:update', { pointColor: '#ff0000' })),
+      win.evaluate(() => window.focusdesk.command('settings:update', { pointColor: 'red' })),
     ).rejects.toThrow(/설정 값/);
     await win.keyboard.press('Escape');
     // A new workspace is given its own: pressing one shows it behind the dialog at once, and
@@ -2762,11 +2820,13 @@ test("the accent colour is chosen from a row of colours, changes the window at o
     await expect.poll(async () => (await look(win))[0]).toBe('pink');
     made = await open();
     await made.getByLabel('워크스페이스 이름').fill('겨울방학');
-    await made.getByRole('button', { name: '하늘', exact: true }).click();
+    await made.getByRole('button', { name: '직접 고르기', exact: true }).click();
+    await made.getByLabel('색 코드').fill('#189d99');
+    await expect.poll(async () => (await look(win))[0]).toBe('own');
     await made.getByRole('button', { name: '만들기', exact: true }).click();
     await expect(space).toHaveText('겨울방학');
-    await expect.poll(async () => (await look(win))[0]).toBe('sky');
-    expect((await state(win)).settings.pointColor).toBe('sky');
+    await expect.poll(async () => (await state(win)).settings.pointColor).toBe('#189d99');
+    expect((await look(win))[0]).toBe('own');
     // One made without choosing is lime, whatever the one it was made from is marked in.
     made = await open();
     await made.getByLabel('워크스페이스 이름').fill('토익');

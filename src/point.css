@@ -55,6 +55,31 @@ html[data-point='sky'] {
 html[data-point='mint'] {
   --point: var(--point-mint);
 }
+/* A colour of the person's own choosing can be anything, so it is held to where it can be seen:
+   not so pale that it goes into the page, nor so deep that it goes into the dark one or the bar.
+   What is written on it is ink, or white once ink would not read. */
+html[data-point='own'] {
+  --point: oklch(from var(--point-own) min(l, 0.93) c h);
+  --point-ink: oklch(from var(--point) clamp(0.2, (0.63 - l) * 100000, 1) 0 0);
+}
+/* A thin bar of it needs more of a difference from its rail than a word's ground does. */
+html[data-point='own'] :is(.day-meter div b, .insights .goal-track i, .welcome-bar i) {
+  background: oklch(from var(--point-own) min(l, 0.8) c h);
+}
+@media (prefers-color-scheme: dark) {
+  html[data-point='own'] :is(.day-meter div b, .insights .goal-track i, .welcome-bar i) {
+    background: var(--point);
+  }
+  html[data-point='own'] {
+    --point: oklch(from var(--point-own) clamp(0.58, l, 0.93) c h);
+  }
+}
+html[data-point='own'] :is(.timer-bar, .mini-timer-bar, .guide-bar, .point-look i) {
+  --point: oklch(from var(--point-own) clamp(0.58, l, 0.93) c h);
+  --point-ink: oklch(from var(--point) clamp(0.2, (0.63 - l) * 100000, 1) 0 0);
+  --point-dim: color-mix(in oklab, var(--point) 34%, var(--bar));
+  --point-soft: 86%;
+}
 ::selection {
   background: var(--point);
   color: var(--point-ink);
@@ -391,6 +416,59 @@ html[data-platform='web'] .welcome-step .welcome-bar {
 .point-pick [data-colour='mint'] {
   --swatch: var(--point-mint);
 }
+.point-pick .color-more,
+.point-pick .color-more:hover {
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  box-shadow: none;
+  color: var(--text);
+}
+/* The rest of the colours open under the whole row, as wide as it. */
+.point-row {
+  flex-wrap: wrap;
+}
+.point-row .color-own {
+  flex: 0 0 100%;
+  margin-top: 4px;
+}
+/* The chosen marker at work: on a word, and on the timer's bar with the time half gone. */
+.point-look {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.point-look b {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--point);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 650;
+  color: var(--point-ink);
+}
+.point-look i {
+  display: block;
+  width: 96px;
+  height: 32px;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--bar);
+  font-style: normal;
+}
+.point-look u {
+  display: block;
+  width: 62px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--point);
+  font-size: 14px;
+  line-height: 24px;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  color: var(--point-ink);
+}
 /* In a form the row sits under its name, like a field, and is the size of one. */
 .field > .point-pick {
   gap: 14px;
@@ -421,6 +499,11 @@ html[data-platform='web'] .welcome-step .welcome-bar {
   position: relative;
   width: 32px;
   height: 32px;
+}
+/* With a colour of one's own beside the seven there are nine to fit. */
+.phone .point-row .point-pick:has(> :nth-child(9)) button {
+  width: 28px;
+  height: 28px;
 }
 .phone .point-pick button::after {
   content: '';

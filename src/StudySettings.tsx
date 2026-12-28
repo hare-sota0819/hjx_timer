@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { SettingsPage, Snapshot, StudyPreferences } from './types';
 import { isMac } from './platform';
 import { errors } from './utils';
@@ -6,7 +6,7 @@ import { playSound } from './sound';
 import './features.css';
 import { isWeb } from './phone';
 import { Choice as ListChoice } from './PhoneField';
-import { PointPicker } from './Point';
+import { PointPicker, tryPoint } from './Point';
 
 const api = window.focusdesk;
 type Patch = Partial<StudyPreferences>;
@@ -227,6 +227,8 @@ export default function StudySettings({
   const update = (patch: Patch) => {
     void api.command('settings:update', patch).catch((error) => onError(errors(error)));
   };
+  // Closed in the middle of a drag, the colour goes back to the saved one.
+  useEffect(() => () => tryPoint(null), []);
   // Number fields are keyed by their saved value so a preset or another window refreshes what is typed.
   const number = (
     key: keyof StudyPreferences,
@@ -283,7 +285,14 @@ export default function StudySettings({
           </span>
           <PointPicker
             value={settings.pointColor}
-            onChange={(pointColor) => update({ pointColor })}
+            onChange={(pointColor) => {
+              // The picker shows it already; it is let go of once it is saved, or could not be.
+              if (pointColor === settings.pointColor) return tryPoint(null);
+              api.command('settings:update', { pointColor }).catch((error) => {
+                tryPoint(null);
+                onError(errors(error));
+              });
+            }}
           />
         </div>
       </Section>

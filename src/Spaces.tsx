@@ -122,13 +122,7 @@ export function NewSpaceDialog({
           <span>
             강조색 <small>설정에서 바꿀 수 있어요</small>
           </span>
-          <PointPicker
-            value={colour}
-            onChange={(next) => {
-              setColour(next);
-              tryPoint(next);
-            }}
-          />
+          <PointPicker value={colour} onChange={setColour} />
         </div>
         {data.timer && (
           <p className="form-hint">측정 중인 세션은 지금 워크스페이스에 저장하고 넘어가요.</p>

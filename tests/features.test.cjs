@@ -155,7 +155,11 @@ test('study preferences are validated, merged and filled with defaults', () => {
   // The colour the app marks with: lime unless another of its inks is chosen.
   assert.equal(defaults.pointColor, 'lime');
   assert.deepEqual(pickPreferences({ pointColor: 'pink' }), { pointColor: 'pink' });
-  assert.throws(() => pickPreferences({ pointColor: '#ff0000' }), /설정 값/);
+  assert.deepEqual(pickPreferences({ pointColor: '#ff0000' }), { pointColor: '#ff0000' });
+  for (const wrong of ['red', '#f00', '#FF0000', '#ff00001', 'url(x)'])
+    assert.throws(() => pickPreferences({ pointColor: wrong }), /설정 값/);
+  // Only the colour takes a code; other choices stay a list.
+  assert.throws(() => pickPreferences({ theme: '#ff0000' }), /설정 값/);
   assert.equal(withDefaults({ pointColor: 'red' }).pointColor, 'lime');
   const f = fixture();
   f.store.updatePreferences({ breakMode: 'ratio', breakRatio: 4 });
@@ -1370,6 +1374,17 @@ test("a project's make-up is saved under a name and added to another project", a
   );
 });
 
+test('a colour comes back from its hue, strength and light as it went in', async () => {
+  const { toHsv, fromHsv } = await import('../src/utils.ts');
+  for (let n = 0; n < 0x1000000; n += 65521) {
+    const code = `#${n.toString(16).padStart(6, '0')}`;
+    assert.equal(fromHsv(toHsv(code)), code);
+  }
+  assert.deepEqual(toHsv('#ff0000'), { h: 0, s: 1, v: 1 });
+  assert.deepEqual(toHsv('#000000'), { h: 0, s: 0, v: 0 });
+  assert.equal(fromHsv({ h: 240, s: 1, v: 1 }), '#0000ff');
+});
+
 test('a capsule letter stays whole on one side of every edge between focus and plan', async () => {
   const { letterSpot } = await import('../src/utils.ts');
   // Nothing done, or all of it: the middle.
@@ -1390,15 +1405,10 @@ test('a capsule letter stays whole on one side of every edge between focus and p
 });
 
 test('a colour code is read with or without its #, in three digits or six', async () => {
-  const source = fs.readFileSync(path.join(__dirname, '../src/ProjectColour.tsx'), 'utf8');
   const { colourCode } = await import('../src/utils.ts');
   assert.equal(colourCode('#FFD400'), '#ffd400');
   assert.equal(colourCode(' 4f83cc '), '#4f83cc');
   assert.equal(colourCode('#fd0'), '#ffdd00');
   for (const wrong of ['', '#', '#ffd4', 'ffd40', 'red', '#ggg000'])
     assert.equal(colourCode(wrong), '');
-  // The grid: five rows of twelve colours, no two alike, each a code the app can store.
-  const cells = source.match(/COLOUR_GRID = \[([^\]]+)\]/)[1].match(/#[0-9a-f]{6}/g);
-  assert.equal(cells.length, 60);
-  assert.equal(new Set(cells).size, 60);
 });
