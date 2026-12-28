@@ -503,6 +503,13 @@ form > .form-hint:first-child,
 }
 .color-code input {
   width: 104px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--rule-2);
+  border-radius: 6px;
+  background: var(--field);
+  font-size: 14px;
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 /* What else can be done with a project, under its name and colour. */

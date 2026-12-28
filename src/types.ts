@@ -144,7 +144,9 @@ export type StudyPreferences = {
   /** The colour the app marks with in this workspace. */
   pointColor: PointColour;
 };
-export type PointColour = 'lime' | 'yellow' | 'orange' | 'pink' | 'violet' | 'sky' | 'mint';
+/** One of the app's own markers by name, or any colour as #rrggbb. */
+export type PointColour =
+  'lime' | 'yellow' | 'orange' | 'pink' | 'violet' | 'sky' | 'mint' | `#${string}`;
 export type Preferences = StudyPreferences & {
   username?: string;
   reminderLinks?: ReminderLink[];
