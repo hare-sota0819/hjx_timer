@@ -228,6 +228,8 @@ test('the timer bar uses a second-stepped line/manual minutes; projects archive,
     )
     .toBeLessThan(60);
   await page.getByRole('button', { name: '일시정지', exact: true }).click();
+  // The bar stands still once the pause has come back from the timer, not the moment it is asked for.
+  await expect(page.getByRole('button', { name: '시작', exact: true })).toBeVisible();
   const frozen = await page.locator('.timer-progress b').getAttribute('style');
   await page.screenshot({ path: 'test-results/focusdesk-timer-line.png' });
   expect(await page.locator('.timer-progress b').getAttribute('style')).toBe(frozen);
