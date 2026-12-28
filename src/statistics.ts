@@ -440,20 +440,20 @@ export function aiMarkdown(source: Source, settings: Preferences, now: number) {
   return lines.join('\n') + '\n';
 }
 
-export const EXPORT_README = `# archive 내보내기 파일
+export const EXPORT_README = `# ${__APP_NAME__} 내보내기 파일
 
-archive 앱이 만든 공부 기록 파일입니다. 사람이 보는 통계는 앱의 통계 화면에 있고,
+${__APP_NAME__} 앱이 만든 공부 기록 파일입니다. 사람이 보는 통계는 앱의 통계 화면에 있고,
 이 폴더의 파일은 스프레드시트·스크립트·AI 비서가 읽기 위한 것입니다.
 
-- archive-sessions.csv: 끝난 집중 세션이 한 줄에 하나씩 있습니다.
+- ${__APP_FILE__}-sessions.csv: 끝난 집중 세션이 한 줄에 하나씩 있습니다.
   study_day(집계 날짜), start, end, focus_seconds, focus_minutes,
   mode(pomo 뽀모도로 / free 자율 측정 / manual 직접 입력·수정), project, task, tags,
   task_completed, session_id, step(세션에서 고른 단계, 없으면 빈칸)
-- archive-summary.json: 최근 7일·30일 집계와 업무 목록입니다. 시간은 모두 초 단위이고,
+- ${__APP_FILE__}-summary.json: 최근 7일·30일 집계와 업무 목록입니다. 시간은 모두 초 단위이고,
   업무의 startDate는 시작일, dueDate는 마감일이며 정하지 않았으면 null입니다.
   업무의 priority는 must(꼭) / normal(보통) / optional(여유되면), postponedCount는 미룬 횟수입니다.
   byHourOfDay는 0시~23시, byWeekday는 mon~sun 합계입니다.
-- archive-summary.md: 같은 내용을 사람이 읽기 쉽게 줄인 요약입니다. AI에게 그대로 붙여 넣을 수 있습니다.
+- ${__APP_FILE__}-summary.md: 같은 내용을 사람이 읽기 쉽게 줄인 요약입니다. AI에게 그대로 붙여 넣을 수 있습니다.
 
 집계 날짜(study day)는 설정의 "하루 시작 시각"을 따릅니다. 예를 들어 4시로 두면
 새벽 2시 기록은 전날로 들어갑니다. 파일은 기록이 바뀔 때마다 통째로 다시 씁니다.
@@ -462,12 +462,12 @@ archive 앱이 만든 공부 기록 파일입니다. 사람이 보는 통계는 
 /** Every file written by "자동 내보내기". */
 export function exportFiles(source: Source, settings: Preferences, now: number) {
   return [
-    { name: 'archive-sessions.csv', content: sessionsCsv(source, settings.dayStartHour) },
+    { name: `${__APP_FILE__}-sessions.csv`, content: sessionsCsv(source, settings.dayStartHour) },
     {
-      name: 'archive-summary.json',
+      name: `${__APP_FILE__}-summary.json`,
       content: JSON.stringify(aiSummary(source, settings, now), null, 2) + '\n',
     },
-    { name: 'archive-summary.md', content: aiMarkdown(source, settings, now) },
-    { name: 'archive-export-README.md', content: EXPORT_README },
+    { name: `${__APP_FILE__}-summary.md`, content: aiMarkdown(source, settings, now) },
+    { name: `${__APP_FILE__}-export-README.md`, content: EXPORT_README },
   ];
 }

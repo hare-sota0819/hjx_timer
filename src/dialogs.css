@@ -436,44 +436,64 @@ form > .form-hint:first-child,
 .color-own {
   margin-top: 12px;
 }
-.color-grid {
-  display: grid;
-  grid-template-columns: repeat(12, 1fr);
-  border-radius: 8px;
+.color-field,
+.color-hue {
+  position: relative;
   touch-action: none;
+  cursor: crosshair;
 }
-.color-grid button {
-  height: 28px;
-  min-width: 0;
-  padding: 0;
-  border-radius: 0;
+.color-field {
+  height: 168px;
+  border-radius: 8px;
+  background-image:
+    linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent);
 }
-.color-grid button:first-child {
-  border-top-left-radius: 8px;
+.color-hue {
+  height: 12px;
+  margin: 18px 0;
+  border-radius: 6px;
+  background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+  cursor: pointer;
 }
-.color-grid button:nth-child(12) {
-  border-top-right-radius: 8px;
+/* The strip is thin to look at, not to press. */
+.color-hue::before {
+  content: '';
+  position: absolute;
+  inset: -12px 0;
 }
-.color-grid button:nth-last-child(12) {
-  border-bottom-left-radius: 8px;
+.color-field i,
+.color-hue i {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  margin: -11px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 22%),
+    0 1px 3px rgb(0 0 0 / 30%);
+  pointer-events: none;
 }
-.color-grid button:last-child {
-  border-bottom-right-radius: 8px;
+.color-hue i {
+  top: 50%;
 }
-.color-grid button:focus-visible,
-.color-grid [aria-pressed='true'] {
-  z-index: 1;
-  border-radius: 5px;
+.color-field:focus-visible,
+.color-hue:focus-visible {
+  outline: none;
+}
+.color-field:focus-visible i,
+.color-hue:focus-visible i {
   outline: 2px solid var(--text);
-  outline-offset: 0;
-  box-shadow: inset 0 0 0 2px var(--dialog, var(--main));
+  outline-offset: 3px;
 }
 .color-code {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   margin-top: 12px;
+  white-space: nowrap;
 }
 .color-look {
   display: flex;
@@ -494,6 +514,21 @@ form > .form-hint:first-child,
   background: var(--c);
   color: var(--on);
 }
+.color-code .color-drop {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  min-width: 0;
+  margin-left: auto;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--text-2);
+}
+/* No phone's browser has a dropper; a narrow window on a computer can do without. */
+.phone .color-code .color-drop {
+  display: none;
+}
 .color-code label {
   display: flex;
   align-items: center;
@@ -503,6 +538,13 @@ form > .form-hint:first-child,
 }
 .color-code input {
   width: 104px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--rule-2);
+  border-radius: 6px;
+  background: var(--field);
+  font-size: 14px;
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 /* What else can be done with a project, under its name and colour. */

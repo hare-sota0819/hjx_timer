@@ -98,9 +98,11 @@ jobs:
 
       - name: Check the architectures
         run: |
+          # The program the files are named after (electron/brand.cjs).
+          program=$(node -p "require('./electron/brand.cjs').program")
           for arch in arm64 x64; do
-            test -f "release/archive-v$(node -p "require('./package.json').version")-mac-$arch.zip"
+            test -f "release/$program-v$(node -p "require('./package.json').version")-mac-$arch.zip"
           done
-          lipo -archs release/archive-darwin-arm64/archive.app/Contents/MacOS/archive | grep -qx arm64
-          lipo -archs release/archive-darwin-x64/archive.app/Contents/MacOS/archive | grep -qx x86_64
-          lipo -archs release/archive-darwin-x64/archive.app/Contents/Resources/app/native/build/FocusdeskBridge | grep -q x86_64
+          lipo -archs "release/$program-darwin-arm64/$program.app/Contents/MacOS/$program" | grep -qx arm64
+          lipo -archs "release/$program-darwin-x64/$program.app/Contents/MacOS/$program" | grep -qx x86_64
+          lipo -archs "release/$program-darwin-x64/$program.app/Contents/Resources/app/native/build/FocusdeskBridge" | grep -q x86_64

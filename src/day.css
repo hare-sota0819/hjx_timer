@@ -1533,7 +1533,7 @@
 }
 .bar-ink small,
 .bar-time.free.on small {
-  color: color-mix(in oklab, var(--point-ink) 68%, var(--point));
+  color: color-mix(in oklab, var(--point-ink) var(--point-soft, 68%), var(--point));
 }
 .bar-options {
   justify-self: end;

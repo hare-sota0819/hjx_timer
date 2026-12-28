@@ -1,5 +1,6 @@
 // Builds ZIP files for the tests: stored or deflated entries, as release archives hold.
 const zlib = require('node:zlib');
+const brand = require('../electron/brand.cjs');
 
 const TABLE = Array.from({ length: 256 }, (_, n) => {
   let c = n;
@@ -58,17 +59,25 @@ function makeZip(files) {
   return Buffer.concat([...locals, directory, end]);
 }
 
-/** A release archive of a pretend app at the given version. */
-const fakeRelease = (version, arch = process.arch) =>
+/**
+ * A release archive of a pretend app at the given version. `program` gives the program another
+ * name than this app's, as a renamed release would; `described: false` leaves that name out of
+ * the package's own description, as releases before the rename have it.
+ */
+const fakeRelease = (
+  version,
+  arch = process.arch,
+  { program = brand.program, described = true, exe = `exe ${version}`, stored = true } = {},
+) =>
   makeZip([
-    { name: `archive-win32-${arch}/` },
-    { name: `archive-win32-${arch}/archive.exe`, data: `exe ${version}`, stored: true },
+    { name: `${program}-win32-${arch}/` },
+    { name: `${program}-win32-${arch}/${program}.exe`, data: exe, stored },
     {
-      name: `archive-win32-${arch}/resources/app/package.json`,
-      data: JSON.stringify({ name: 'archive', version }),
+      name: `${program}-win32-${arch}/resources/app/package.json`,
+      data: JSON.stringify({ name: 'archive', ...(described ? { program } : {}), version }),
     },
     {
-      name: `archive-win32-${arch}/resources/app/dist/index.html`,
+      name: `${program}-win32-${arch}/resources/app/dist/index.html`,
       data: '<!doctype html>'.repeat(200),
     },
   ]);

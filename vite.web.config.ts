@@ -2,8 +2,13 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import type { Plugin } from 'postcss';
 
+// The app's names are kept in one place, electron/brand.cjs; the interface gets them from here.
+const brand: { name: string; file: string } = createRequire(import.meta.url)(
+  './electron/brand.cjs',
+);
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 /** Whether a selector says :hover outside any brackets, as in `a:hover:not(:disabled)`. */
@@ -42,7 +47,11 @@ const hoverNeedsPointer: Plugin = {
 export default defineConfig({
   root: at('./web'),
   base: './',
-  define: { __APP_VERSION__: JSON.stringify(version) },
+  define: {
+    __APP_VERSION__: JSON.stringify(version),
+    __APP_NAME__: JSON.stringify(brand.name),
+    __APP_FILE__: JSON.stringify(brand.file),
+  },
   plugins: [react()],
   css: { postcss: { plugins: [hoverNeedsPointer] } },
   resolve: {

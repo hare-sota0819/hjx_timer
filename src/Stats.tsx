@@ -346,7 +346,7 @@ export default function Stats({
           <button
             className="secondary"
             onClick={() =>
-              void save(`archive-sessions-${today}.csv`, sessionsCsv(scope, startHour))
+              void save(`${__APP_FILE__}-sessions-${today}.csv`, sessionsCsv(scope, startHour))
             }
           >
             세션 CSV
@@ -355,7 +355,7 @@ export default function Stats({
             className="secondary"
             onClick={() =>
               void save(
-                `archive-summary-${today}.json`,
+                `${__APP_FILE__}-summary-${today}.json`,
                 JSON.stringify(aiSummary(scope, data.settings, now), null, 2) + '\n',
               )
             }

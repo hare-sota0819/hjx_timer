@@ -360,7 +360,7 @@ export default function App() {
   if (!data)
     return (
       <div className="loading">
-        <h1>archive</h1>
+        <h1>{__APP_NAME__}</h1>
         <p>{error || '워크스페이스를 여는 중…'}</p>
       </div>
     );
@@ -815,7 +815,7 @@ export default function App() {
             },
           ]),
       null,
-      { heading: `@${data.settings.username || 'archive'}` },
+      { heading: `@${data.settings.username || __APP_NAME__}` },
       { label: '사용자 명 수정', onSelect: () => ctx.open({ type: 'profile' }) },
     ],
   };
@@ -2930,7 +2930,7 @@ function SettingsDialog({
           <div className="setting-row">
             <span>버전</span>
             <p className="version">
-              archive v{__APP_VERSION__.split('.')[1]} · {__APP_VERSION__}
+              {__APP_NAME__} v{__APP_VERSION__.split('.')[1]} · {__APP_VERSION__}
             </p>
           </div>
         </Section>

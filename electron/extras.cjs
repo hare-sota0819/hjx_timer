@@ -4,6 +4,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { randomUUID } = require('node:crypto');
 const { withDefaults } = require('./prefs.cjs');
+const brand = require('./brand.cjs');
 
 const SHORTCUTS = {
   toggle: 'CommandOrControl+Alt+Shift+P',
@@ -319,8 +320,17 @@ function createExtras({
         // The folder may live on a drive that is unplugged; skip quietly until it is back.
         if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory())
           return { result: null, quiet: true };
-        for (const file of p.files.map(exportFile))
+        for (const file of p.files.map(exportFile)) {
           writeFile(path.join(dir, file.name), file.content);
+          // Under a name the app had before, the same file would be an older copy that nothing
+          // writes any more, and easy to mistake for this one.
+          if (file.name.startsWith(`${brand.file}-`))
+            for (const earlier of brand.before.file)
+              if (earlier !== brand.file)
+                fs.rmSync(path.join(dir, `${earlier}${file.name.slice(brand.file.length)}`), {
+                  force: true,
+                });
+        }
         return { result: { dir }, quiet: true };
       }
       default:

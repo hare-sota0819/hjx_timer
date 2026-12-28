@@ -2,6 +2,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash, randomBytes } = require('node:crypto');
+const brand = require('./brand.cjs');
 
 // Google Calendar for any desktop: the events are shown beside the day's focus records, and a time
 // plan can be copied into a calendar. Sign-in is OAuth for installed apps: the system browser,
@@ -237,11 +238,11 @@ class GoogleCalendar {
           }
           const ok = url.searchParams.get('state') === state && url.searchParams.get('code');
           const page = (title, body) =>
-            `<!doctype html><meta charset="utf-8"><title>archive</title><body style="font:16px/1.6 system-ui,sans-serif;padding:48px;color:#111"><h1 style="font-size:20px">${title}</h1><p>${body}</p></body>`;
+            `<!doctype html><meta charset="utf-8"><title>${brand.name}</title><body style="font:16px/1.6 system-ui,sans-serif;padding:48px;color:#111"><h1 style="font-size:20px">${title}</h1><p>${body}</p></body>`;
           response.writeHead(ok ? 200 : 400, { 'Content-Type': 'text/html; charset=utf-8' });
           response.end(
             ok
-              ? page('archive에 연결했어요', '이 창을 닫고 앱으로 돌아가세요.')
+              ? page(`${brand.name}에 연결했어요`, '이 창을 닫고 앱으로 돌아가세요.')
               : page('연결하지 못했어요', '앱에서 다시 시도해 주세요.'),
           );
           if (ok) resolve(url.searchParams.get('code'));
@@ -498,7 +499,7 @@ class GoogleCalendar {
       method: 'POST',
       body: {
         summary: task.title,
-        description: [task.notes, 'archive에서 만든 시간 계획'].filter(Boolean).join('\n\n'),
+        description: [task.notes, `${brand.name}에서 만든 시간 계획`].filter(Boolean).join('\n\n'),
         start: { dateTime: new Date(plan.startAt).toISOString() },
         end: { dateTime: new Date(plan.endAt).toISOString() },
         extendedProperties: { private: { archivePlanId: plan.id } },

@@ -3,6 +3,10 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
+import { createRequire } from 'node:module';
+
+// The app's names: the program and its release files are named after brand.program.
+const brand = createRequire(import.meta.url)('../electron/brand.cjs');
 
 // The target defaults to this machine: `darwin-arm64` on a Mac, `win32-<arch>` on
 // Windows. `--target=win32-x64` cross-builds the Windows app from macOS or Linux, and
@@ -18,14 +22,16 @@ if (platform === 'darwin' && process.platform !== 'darwin')
 
 // Stage only runtime files. Personal data, source history, tests and local
 // configuration must never be picked up by the desktop packager.
-const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-package-'));
+const stage = fs.mkdtempSync(path.join(os.tmpdir(), `${brand.file}-package-`));
 const metadata = JSON.parse(fs.readFileSync('package.json', 'utf8'));
 fs.writeFileSync(
   path.join(stage, 'package.json'),
   JSON.stringify(
     {
       name: metadata.name,
-      productName: metadata.productName,
+      productName: brand.name,
+      // The updater of an earlier version reads the program's name here when it has changed.
+      program: brand.program,
       version: metadata.version,
       description: metadata.description,
       main: metadata.main,
@@ -69,22 +75,26 @@ if (platform === 'win32') {
     prune: false,
     electronVersion: JSON.parse(fs.readFileSync('node_modules/electron/package.json', 'utf8'))
       .version,
-    name: 'archive',
+    name: brand.program,
     icon: path.resolve('assets/archive.ico'),
     platform,
     arch,
     appVersion: metadata.version,
-    win32metadata: { CompanyName: 'archive', FileDescription: 'archive', ProductName: 'archive' },
+    win32metadata: {
+      CompanyName: brand.name,
+      FileDescription: brand.name,
+      ProductName: brand.name,
+    },
     asar: false,
   });
   const folder = path.basename(result[0]),
     runtime = path.join(result[0], 'resources', 'app');
   if (
-    !fs.existsSync(path.join(result[0], 'archive.exe')) ||
+    !fs.existsSync(path.join(result[0], `${brand.program}.exe`)) ||
     fs.readdirSync(runtime).sort().join() !== 'assets,dist,electron,package.json'
   )
     throw new Error(`Unexpected contents in ${result[0]}`);
-  const archive = path.resolve(`release/archive-v${metadata.version}-windows-${arch}.zip`);
+  const archive = path.resolve(`release/${brand.program}-v${metadata.version}-windows-${arch}.zip`);
   fs.rmSync(archive, { force: true });
   // Windows bundles bsdtar, which writes ZIP archives; macOS and Linux have zip.
   if (process.platform === 'win32')
@@ -99,7 +109,7 @@ if (platform === 'win32') {
       stdio: 'inherit',
     });
   // The build is unsigned: Windows SmartScreen asks for confirmation on first launch.
-  console.log(`App: ${path.join(result[0], 'archive.exe')}\nTransfer ZIP: ${archive}`);
+  console.log(`App: ${path.join(result[0], `${brand.program}.exe`)}\nTransfer ZIP: ${archive}`);
   process.exit(0);
 }
 
@@ -116,9 +126,9 @@ const result = await packager({
   prune: false,
   electronVersion: JSON.parse(fs.readFileSync('node_modules/electron/package.json', 'utf8'))
     .version,
-  name: 'archive',
+  name: brand.program,
   icon: path.resolve('assets/Focusdesk.icns'),
-  appBundleId: 'dev.archive.desktop',
+  appBundleId: brand.bundleId,
   platform: 'darwin',
   arch,
   appVersion: metadata.version,
@@ -146,7 +156,9 @@ const result = await packager({
         'com.apple.security.cs.disable-library-validation',
         // EventKit needs this entitlement with Hardened Runtime, in addition
         // to usage descriptions and the user's macOS privacy approval.
-        ...(['archive.app', 'archive', 'FocusdeskBridge'].includes(path.basename(filePath))
+        ...([`${brand.program}.app`, brand.program, 'FocusdeskBridge'].includes(
+          path.basename(filePath),
+        )
           ? ['com.apple.security.personal-information.calendars']
           : []),
       ],
@@ -154,8 +166,8 @@ const result = await packager({
   },
   asar: false,
 });
-const bundle = path.resolve(result[0], 'archive.app');
-const archive = path.resolve(`release/archive-v${metadata.version}-mac-${arch}.zip`);
+const bundle = path.resolve(result[0], `${brand.program}.app`);
+const archive = path.resolve(`release/${brand.program}-v${metadata.version}-mac-${arch}.zip`);
 execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', '--verbose=2', bundle], {
   stdio: 'inherit',
 });

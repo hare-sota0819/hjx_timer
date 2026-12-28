@@ -8,12 +8,16 @@ const { fakeGitHub } = require('./fake-github.cjs');
 const { fakeRelease } = require('./make-zip.cjs');
 const { spawn, execFileSync } = require('node:child_process');
 const { Updater } = require('../electron/updater.cjs');
+const brand = require('../electron/brand.cjs');
+// The program as this app names it, and the start of the folder a release keeps it in.
+const EXE = `${brand.program}.exe`,
+  PACKED = `${brand.program}-win32-`;
 // Apple Reminders/Calendar and their settings exist only in the macOS build.
 const isMac = process.platform === 'darwin';
 const settingsName = isMac ? '설정 및 연동' : '설정';
 const lastGuide = isMac
   ? { title: '미리알림과 캘린더를 연결해요', tab: 'Apple 연동', text: '저장하고 동기화' }
-  : { title: '창을 닫아도 기록은 이어져요', tab: '트레이·보관', text: 'archive 종료' };
+  : { title: '창을 닫아도 기록은 이어져요', tab: '트레이·보관', text: `${brand.name} 종료` };
 /** Dates go into the system's own date field, as in the original. */
 async function setDate(win, label, date) {
   await win.getByLabel(new RegExp(`^${label}`)).fill(date);
@@ -78,7 +82,8 @@ test('create project/task, time a session, sync widget, persist after restart', 
       return s.projects.find((p) => p.name === 'Desktop test').color;
     }),
   ).toBe('#2d9c75');
-  // Any other colour: from the grid behind the +, or by its code. It stays in the row beside the six.
+  // Any other colour: from the field and the strip of hues behind the +, or by its code. It stays
+  // in the row beside the six.
   const saved = () =>
     page.evaluate(async () => {
       const s = await window.focusdesk.command('snapshot');
@@ -88,11 +93,26 @@ test('create project/task, time a session, sync widget, persist after restart', 
   await page.getByRole('button', { name: '직접 고르기', exact: true }).click();
   const code = page.getByLabel('색 코드');
   await expect(code).toHaveValue('#2d9c75');
-  await page.getByRole('button', { name: '밝은 청록', exact: true }).click();
-  await expect(code).toHaveValue('#27b8b4');
-  await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('button', { name: '밝은 하늘', exact: true })).toBeFocused();
-  await expect(code).toHaveValue('#29afe7');
+  const drag = async (name, from, to) => {
+    const box = await page.getByRole('slider', { name, exact: true }).boundingBox();
+    await page.mouse.move(box.x + box.width * from[0], box.y + box.height * from[1]);
+    await page.mouse.down();
+    // Past the edge is the edge.
+    await page.mouse.move(box.x + box.width * to[0], box.y + box.height * to[1], { steps: 4 });
+    await page.mouse.up();
+  };
+  await drag('색조', [0.1, 0.5], [0.5, 3]);
+  await drag('진하기와 밝기', [0.2, 0.2], [1.2, -0.2]);
+  await expect(code).toHaveValue(/^#00f[ef]ff$/);
+  await code.fill('#40bfbf');
+  // The arrows move it a hundredth, or ten with Shift; black keeps the hue it was made from.
+  await page.getByRole('slider', { name: '진하기와 밝기', exact: true }).focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(code).not.toHaveValue('#40bfbf');
+  for (let i = 0; i < 9; i++) await page.keyboard.press('Shift+ArrowDown');
+  await expect(code).toHaveValue('#000000');
+  for (let i = 0; i < 10; i++) await page.keyboard.press('Shift+ArrowUp');
+  await expect(code).toHaveValue(/^#5[0-9a-f]ffff$/);
   await code.fill('fd0');
   await code.press('Enter');
   await expect(code).toHaveValue('#ffdd00');
@@ -208,6 +228,8 @@ test('the timer bar uses a second-stepped line/manual minutes; projects archive,
     )
     .toBeLessThan(60);
   await page.getByRole('button', { name: '일시정지', exact: true }).click();
+  // The bar stands still once the pause has come back from the timer, not the moment it is asked for.
+  await expect(page.getByRole('button', { name: '시작', exact: true })).toBeVisible();
   const frozen = await page.locator('.timer-progress b').getAttribute('style');
   await page.screenshot({ path: 'test-results/focusdesk-timer-line.png' });
   expect(await page.locator('.timer-progress b').getAttribute('style')).toBe(frozen);
@@ -809,12 +831,12 @@ test('goal setup can be skipped and unfinished onboarding can be resumed without
 test('packaged macOS ZIP preserves signatures and Calendar entitlements and launches its native bridge', async () => {
   const { execFileSync } = require('node:child_process');
   const archive = path.resolve(
-    `release/archive-v${require('../package.json').version}-mac-arm64.zip`,
+    `release/${brand.program}-v${require('../package.json').version}-mac-arm64.zip`,
   );
   test.skip(!fs.existsSync(archive), 'Package first to verify the transfer archive');
   const extracted = fs.mkdtempSync(path.join(os.tmpdir(), 'focusdesk-extracted-'));
   execFileSync('/usr/bin/ditto', ['-x', '-k', archive, extracted]);
-  const bundle = path.join(extracted, 'archive.app');
+  const bundle = path.join(extracted, `${brand.program}.app`);
   execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', bundle]);
   const bridge = path.join(bundle, 'Contents/Resources/app/native/build/FocusdeskBridge');
   execFileSync('/usr/bin/codesign', ['--verify', '--strict', bridge]);
@@ -835,7 +857,7 @@ test('packaged macOS ZIP preserves signatures and Calendar entitlements and laun
       { encoding: 'utf8' },
     ),
   );
-  expect(info.CFBundleIdentifier).toBe('dev.archive.desktop');
+  expect(info.CFBundleIdentifier).toBe(brand.bundleId);
   expect(info.LSMinimumSystemVersion).toBe('14.0');
   expect(info.NSCalendarsFullAccessUsageDescription).toBeTruthy();
   const runtime = path.join(bundle, 'Contents/Resources/app');
@@ -862,7 +884,7 @@ test('packaged macOS ZIP preserves signatures and Calendar entitlements and laun
     },
   });
   try {
-    expect(await packed.evaluate(({ app }) => app.getName())).toBe('archive');
+    expect(await packed.evaluate(({ app }) => app.getName())).toBe(brand.name);
     expect(await packed.evaluate(({ app }) => app.getVersion())).toBe(
       require('../package.json').version,
     );
@@ -1060,16 +1082,19 @@ test('study options, timer extras, the day queue, session edits, statistics and 
     await expect
       .poll(() => fs.readdirSync(exportDir).sort(), { timeout: 15000 })
       .toEqual([
-        'archive-export-README.md',
-        'archive-sessions.csv',
-        'archive-summary.json',
-        'archive-summary.md',
+        `${brand.file}-export-README.md`,
+        `${brand.file}-sessions.csv`,
+        `${brand.file}-summary.json`,
+        `${brand.file}-summary.md`,
       ]);
     expect(
-      fs.readFileSync(path.join(exportDir, 'archive-sessions.csv'), 'utf8').trim().split('\r\n'),
+      fs
+        .readFileSync(path.join(exportDir, `${brand.file}-sessions.csv`), 'utf8')
+        .trim()
+        .split('\r\n'),
     ).toHaveLength(3);
     const summary = JSON.parse(
-      fs.readFileSync(path.join(exportDir, 'archive-summary.json'), 'utf8'),
+      fs.readFileSync(path.join(exportDir, `${brand.file}-summary.json`), 'utf8'),
     );
     expect(summary.format).toBe('archive-study-summary');
     expect(summary.last7Days.sessionCount).toBe(2);
@@ -2434,7 +2459,7 @@ test('a new version is found, downloaded, offered in the header and put in place
   testWorkspace(dir);
   // The app's own folder, as unpacked from the release ZIP.
   const target = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-installed-'));
-  fs.writeFileSync(path.join(target, 'archive.exe'), 'exe');
+  fs.writeFileSync(path.join(target, EXE), 'exe');
   fs.mkdirSync(path.join(target, 'resources', 'app'), { recursive: true });
   fs.writeFileSync(path.join(target, 'resources', 'app', 'package.json'), '{}');
   const current = require('../package.json').version;
@@ -2475,10 +2500,7 @@ test('a new version is found, downloaded, offered in the header and put in place
     const header = win.getByRole('button', { name: '새 버전 99.0.0 적용' });
     await expect(header).toBeVisible();
     expect(
-      fs.readFileSync(
-        path.join(dir, 'update', 'v99.0.0', `archive-win32-${process.arch}`, 'archive.exe'),
-        'utf8',
-      ),
+      fs.readFileSync(path.join(dir, 'update', 'v99.0.0', `${PACKED}${process.arch}`, EXE), 'utf8'),
     ).toBe('exe 99.0.0');
     await settings.scrollIntoViewIfNeeded();
     await win.screenshot({ path: 'test-results/archive-update-settings.png' });
@@ -2644,7 +2666,11 @@ test('the calendar shows the month for planning and the settings window scrolls 
     );
     await settings.evaluate((element) => element.scrollTo(0, element.scrollHeight));
     await expect(settings.locator('.version')).toBeInViewport();
-    await expect(settings.locator('.version')).toHaveText(/^archive v\d+ · \d+\.\d+\.\d+$/);
+    await expect(settings.locator('.version')).toHaveText(
+      new RegExp(
+        `^${brand.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} v\\d+ · \\d+\\.\\d+\\.\\d+$`,
+      ),
+    );
     expect(Math.round((await settings.boundingBox()).height)).toBe(Math.round(box.height));
     expect(errors).toEqual([]);
   } finally {
@@ -2716,7 +2742,7 @@ test("the accent colour is chosen from a row of colours, changes the window at o
     await win.getByRole('button', { name: settingsName, exact: true }).click();
     const settings = win.getByRole('dialog', { name: settingsName });
     const row = settings.getByRole('group', { name: '강조색', exact: true });
-    await expect(row.getByRole('button')).toHaveCount(7);
+    await expect(row.getByRole('button')).toHaveCount(8); // seven, and the way to any other
     await expect(row.getByRole('button', { name: '라임', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -2730,9 +2756,51 @@ test("the accent colour is chosen from a row of colours, changes the window at o
     );
     expect((await look(win))[1]).not.toBe(lime);
     expect((await state(win)).settings.pointColor).toBe('pink');
-    // Only one of the app's own colours is taken.
+    // Behind the + is any other colour, by dragging or by its code. What is written on it turns
+    // white on a deep one and ink on a light one, and on the dark bar a deep one is lifted.
+    const ink = (selector) =>
+      win.evaluate((at) => {
+        const style = getComputedStyle(document.querySelector(at));
+        return ['--point', '--point-ink'].map((name) => {
+          const probe = document.querySelector(at).appendChild(document.createElement('i'));
+          probe.style.color = `oklch(from ${style.getPropertyValue(name)} l 0 0)`;
+          const light = Number(/oklch\(([\d.]+)/.exec(getComputedStyle(probe).color)[1]);
+          probe.remove();
+          return light;
+        });
+      }, selector);
+    await row.getByRole('button', { name: '직접 고르기', exact: true }).click();
+    const code = settings.getByLabel('색 코드');
+    await expect(code).toHaveValue('#ffa9d1');
+    // Dragged, the app shows it at once and saves it when it is let go.
+    const field = await settings.getByRole('slider', { name: '진하기와 밝기' }).boundingBox();
+    await win.mouse.move(field.x + field.width * 0.9, field.y + 20);
+    await win.mouse.down();
+    await win.mouse.move(field.x + field.width * 0.8, field.y + 40, { steps: 3 });
+    await expect.poll(async () => (await look(win))[0]).toBe('own');
+    expect((await state(win)).settings.pointColor).toBe('pink');
+    const dragged = await code.inputValue();
+    expect(dragged).not.toBe('#ffa9d1');
+    await win.mouse.up();
+    await expect.poll(async () => (await state(win)).settings.pointColor).toBe(dragged);
+    await expect(code).toHaveValue(dragged);
+    await code.fill('#1b2a5b');
+    await expect.poll(async () => (await state(win)).settings.pointColor).toBe('#1b2a5b');
+    await expect(row.getByRole('button', { name: '#1b2a5b', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    const [page, onPage] = await ink('.goal-button, .day-main'),
+      [bar, onBar] = await ink('.timer-bar');
+    expect([page < 0.4, onPage, bar >= 0.58, onBar]).toEqual([true, 1, true, 1]);
+    await code.fill('#fff6c2');
+    await expect.poll(async () => (await ink('.timer-bar'))[1]).toBeLessThan(0.3);
+    // The code of one of the seven is that one.
+    await code.fill('#ffa9d1');
+    await expect.poll(async () => (await state(win)).settings.pointColor).toBe('pink');
+    // Nothing that is not a colour is taken.
     await expect(
-      win.evaluate(() => window.focusdesk.command('settings:update', { pointColor: '#ff0000' })),
+      win.evaluate(() => window.focusdesk.command('settings:update', { pointColor: 'red' })),
     ).rejects.toThrow(/설정 값/);
     await win.keyboard.press('Escape');
     // A new workspace is given its own: pressing one shows it behind the dialog at once, and
@@ -2754,11 +2822,13 @@ test("the accent colour is chosen from a row of colours, changes the window at o
     await expect.poll(async () => (await look(win))[0]).toBe('pink');
     made = await open();
     await made.getByLabel('워크스페이스 이름').fill('겨울방학');
-    await made.getByRole('button', { name: '하늘', exact: true }).click();
+    await made.getByRole('button', { name: '직접 고르기', exact: true }).click();
+    await made.getByLabel('색 코드').fill('#189d99');
+    await expect.poll(async () => (await look(win))[0]).toBe('own');
     await made.getByRole('button', { name: '만들기', exact: true }).click();
     await expect(space).toHaveText('겨울방학');
-    await expect.poll(async () => (await look(win))[0]).toBe('sky');
-    expect((await state(win)).settings.pointColor).toBe('sky');
+    await expect.poll(async () => (await state(win)).settings.pointColor).toBe('#189d99');
+    expect((await look(win))[0]).toBe('own');
     // One made without choosing is lime, whatever the one it was made from is marked in.
     made = await open();
     await made.getByLabel('워크스페이스 이름').fill('토익');
@@ -3337,23 +3407,89 @@ test('Windows build hides Apple features, keeps header actions clear of the capt
   }
 });
 
+test('started under its new name for the first time, the app opens the records it had under the old one', async () => {
+  const earlier = brand.before.data[0];
+  test.skip(!earlier, 'The app has had one name only');
+  // The system's folder for app data, with what the app left there under its earlier name.
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-rename-')),
+    before = path.join(root, earlier),
+    after = path.join(root, brand.data);
+  testWorkspace(before);
+  const base = { ...process.env, FOCUSDESK_TEST: '1' };
+  delete base.FOCUSDESK_DATA_DIR;
+  const launch = (env) => electron.launch({ args: [path.resolve('.')], env: { ...base, ...env } });
+  // Under the earlier name: something kept by the interface, and something the system encrypted
+  // for the app, as the Google sign-in is. Its key is in the folder too.
+  let run = await launch({ FOCUSDESK_DATA_DIR: before }),
+    secret = null;
+  try {
+    const win = await run.firstWindow();
+    await expect(win.getByText('Project Alpha').first()).toBeVisible();
+    await win.evaluate(() => localStorage.setItem('archive:rename-test', 'kept'));
+    secret = await run.evaluate(({ safeStorage }) =>
+      safeStorage.isEncryptionAvailable()
+        ? safeStorage.encryptString('a sign-in').toString('base64')
+        : null,
+    );
+  } finally {
+    await run.close();
+  }
+  // The system can encrypt on Windows; a hosted Linux machine has no keyring to do it with.
+  if (process.platform === 'win32') expect(secret).toBeTruthy();
+  const untouched = fs.readFileSync(path.join(before, 'focusdesk.sqlite'));
+  // The new name, on the same system folder.
+  run = await launch({ ARCHIVE_APP_DATA: root });
+  try {
+    const win = await run.firstWindow();
+    await expect(win.getByText('Project Alpha').first()).toBeVisible();
+    expect(path.resolve(await run.evaluate(({ app }) => app.getPath('userData')))).toBe(
+      path.resolve(after),
+    );
+    expect(await win.evaluate(() => localStorage.getItem('archive:rename-test'))).toBe('kept');
+    if (secret)
+      expect(
+        await run.evaluate(
+          ({ safeStorage }, text) => safeStorage.decryptString(Buffer.from(text, 'base64')),
+          secret,
+        ),
+      ).toBe('a sign-in');
+    // What is done from here on is kept in the new folder.
+    await win.evaluate(() =>
+      window.focusdesk.command('project:add', { name: 'Project Delta', color: '#8a74cb' }),
+    );
+    await expect(win.getByText('Project Delta').first()).toBeVisible();
+  } finally {
+    await run.close();
+  }
+  expect(fs.readFileSync(path.join(before, 'focusdesk.sqlite')).equals(untouched)).toBe(true);
+  // Started again, it opens its own records and does not take the old ones a second time.
+  run = await launch({ ARCHIVE_APP_DATA: root });
+  try {
+    const win = await run.firstWindow();
+    await expect(win.getByText('Project Delta').first()).toBeVisible();
+  } finally {
+    await run.close();
+  }
+});
+
 test('packaged Windows app contains only runtime files and starts with an empty workspace', async () => {
   const folder = fs.existsSync('release')
-    ? fs.readdirSync('release').find((name) => /^archive-win32-/.test(name))
+    ? fs.readdirSync('release').find((name) => name.startsWith(PACKED))
     : null;
   test.skip(!folder, 'Package first (npm run package or npm run package:win)');
   const app = path.resolve('release', folder),
     runtime = path.join(app, 'resources/app');
-  expect(fs.existsSync(path.join(app, 'archive.exe'))).toBe(true);
+  expect(fs.existsSync(path.join(app, EXE))).toBe(true);
   expect(fs.readdirSync(runtime).sort()).toEqual(['assets', 'dist', 'electron', 'package.json']);
   expect(fs.readdirSync(path.join(runtime, 'assets'))).toEqual(['archive.ico']);
   expect(fs.existsSync(path.join(runtime, 'electron/store.cjs'))).toBe(true);
-  expect(JSON.parse(fs.readFileSync(path.join(runtime, 'package.json'), 'utf8')).version).toBe(
-    require('../package.json').version,
-  );
+  const described = JSON.parse(fs.readFileSync(path.join(runtime, 'package.json'), 'utf8'));
+  expect(described.version).toBe(require('../package.json').version);
+  // An earlier version's updater reads the program's name here when it has been renamed.
+  expect(described.program).toBe(brand.program);
   if (process.platform !== 'win32') return; // A cross-built app can only be launched on Windows.
   const packed = await electron.launch({
-    executablePath: path.join(app, 'archive.exe'),
+    executablePath: path.join(app, EXE),
     args: [],
     env: {
       ...process.env,
@@ -3362,7 +3498,7 @@ test('packaged Windows app contains only runtime files and starts with an empty 
     },
   });
   try {
-    expect(await packed.evaluate(({ app }) => app.getName())).toBe('archive');
+    expect(await packed.evaluate(({ app }) => app.getName())).toBe(brand.name);
     const win = await packed.firstWindow();
     await win.waitForLoadState('domcontentloaded');
     await expect(win.getByRole('heading', { name: '사용자 명을 입력해주세요' })).toBeVisible();
@@ -3404,28 +3540,30 @@ const consoleHosts = /^(conhost|openconsole|windowsterminal|cmd|powershell|pwsh)
 test('on Windows the packaged app replaces itself with a new version and comes back, opening no console', async () => {
   test.skip(process.platform !== 'win32', 'The app replaces itself on Windows only');
   const folder = fs.existsSync('release')
-    ? fs.readdirSync('release').find((name) => /^archive-win32-/.test(name))
+    ? fs.readdirSync('release').find((name) => name.startsWith(PACKED))
     : null;
   test.skip(!folder, 'Package first (npm run package:win)');
   test.setTimeout(300000);
   const version = require('../package.json').version,
-    arch = folder.replace('archive-win32-', ''),
+    arch = folder.replace(PACKED, ''),
     packaged = path.resolve('release', folder);
   // The release as GitHub would serve it: the very ZIP the build made.
-  const zip = fs.readFileSync(path.resolve('release', `archive-v${version}-windows-${arch}.zip`));
+  const zip = fs.readFileSync(
+    path.resolve('release', `${brand.program}-v${version}-windows-${arch}.zip`),
+  );
   const github = await fakeGitHub({ version, zip, arch });
   // Folders with a space in their names, as a user's often have.
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'archive update data ')),
     target = fs.mkdtempSync(path.join(os.tmpdir(), 'archive installed '));
   // The installed app is an older version that is running: a real program started from its
   // folder, which quits after a few seconds.
-  fs.copyFileSync(process.execPath, path.join(target, 'archive.exe'));
+  fs.copyFileSync(process.execPath, path.join(target, EXE));
   fs.mkdirSync(path.join(target, 'resources', 'app'), { recursive: true });
   fs.writeFileSync(
     path.join(target, 'resources', 'app', 'package.json'),
     JSON.stringify({ version: '0.0.1' }),
   );
-  const old = spawn(path.join(target, 'archive.exe'), ['-e', 'setTimeout(() => {}, 5000)'], {
+  const old = spawn(path.join(target, EXE), ['-e', 'setTimeout(() => {}, 5000)'], {
     stdio: 'ignore',
   });
   const quit = new Promise((resolve) => old.once('exit', () => resolve(Date.now())));
@@ -3449,7 +3587,7 @@ test('on Windows the packaged app replaces itself with a new version and comes b
   };
   const app = () =>
     [...family.values()].filter(
-      (item) => item.exe.toLowerCase() === path.join(target, 'archive.exe').toLowerCase(),
+      (item) => item.exe.toLowerCase() === path.join(target, EXE).toLowerCase(),
     );
   try {
     const updater = new Updater({
@@ -3470,9 +3608,7 @@ test('on Windows the packaged app replaces itself with a new version and comes b
     await updater.check({ manual: true });
     expect(updater.state).toMatchObject({ status: 'ready', latest: version });
     const plan = updater.apply({ relaunch: true });
-    expect(plan.command).toBe(
-      path.join(data, 'update', `v${version}`, `archive-win32-${arch}`, 'archive.exe'),
-    );
+    expect(plan.command).toBe(path.join(data, 'update', `v${version}`, `${PACKED}${arch}`, EXE));
     expect(helper.pid).toBeGreaterThan(0);
     const done = new Promise((resolve) => helper.once('exit', () => resolve(Date.now())));
     // Watch every process that comes from the two folders until the new version is up.
@@ -3496,8 +3632,8 @@ test('on Windows the packaged app replaces itself with a new version and comes b
       .toBe(true);
     // It waited for the old version to quit before touching its folder.
     expect(await done).toBeGreaterThanOrEqual(await quit);
-    expect(fs.statSync(path.join(target, 'archive.exe')).size).toBe(
-      fs.statSync(path.join(packaged, 'archive.exe')).size,
+    expect(fs.statSync(path.join(target, EXE)).size).toBe(
+      fs.statSync(path.join(packaged, EXE)).size,
     );
     expect(fs.existsSync(path.join(target, 'resources', 'app', 'electron', 'main.cjs'))).toBe(true);
     // The new version runs as the app itself: it opens its own records, and once it is up the

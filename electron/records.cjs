@@ -1,11 +1,14 @@
 // Portable completed sessions. Apple identifiers, preferences and active timers
 // are deliberately excluded: they belong to the Mac where they were created.
 const { renewed } = require('./colours.cjs');
+const brand = require('./brand.cjs');
 const FORMAT = 'archive-focus-records';
 const ACCEPTED_FORMATS = new Set([FORMAT, 'hjxarchive-focus-records']);
 const MAX_BYTES = 20 * 1024 * 1024;
 const fail = () => {
-  throw new Error('올바른 archive 집중 기록 파일이 아니에요. 원래 앱에서 다시 내보내 주세요.');
+  throw new Error(
+    `올바른 ${brand.name} 집중 기록 파일이 아니에요. 원래 앱에서 다시 내보내 주세요.`,
+  );
 };
 const object = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const string = (v, max, empty = false) =>

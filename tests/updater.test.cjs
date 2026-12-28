@@ -8,12 +8,20 @@ const { unzip, entries } = require('../electron/unzip.cjs');
 const { Updater, compare } = require('../electron/updater.cjs');
 const { makeZip, fakeRelease } = require('./make-zip.cjs');
 const { fakeGitHub } = require('./fake-github.cjs');
+const brand = require('../electron/brand.cjs');
+
+// The program as this app names it, and the folder a release keeps it in.
+const EXE = `${brand.program}.exe`,
+  folderFor = (arch, program = brand.program) => `${program}-win32-${arch}`,
+  RELEASES = `https://github.com/${brand.repo}/releases`,
+  // Another name for the program, as a renamed release would carry: never this app's own.
+  OTHER = `Next ${brand.program}`.slice(0, 40).trim();
 
 const temp = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `archive-${name}-`));
-/** A pretend installed app: archive.exe next to resources/app. */
+/** A pretend installed app: the program next to resources/app. */
 function installed(version) {
   const dir = temp('app');
-  fs.writeFileSync(path.join(dir, 'archive.exe'), `exe ${version}`);
+  fs.writeFileSync(path.join(dir, EXE), `exe ${version}`);
   fs.mkdirSync(path.join(dir, 'resources', 'app'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'resources', 'app', 'package.json'), JSON.stringify({ version }));
   return dir;
@@ -127,8 +135,8 @@ test('a newer release is downloaded, checked against its SHA-256, unpacked and k
     assert.equal(state.latest, '0.13.0');
     assert.equal(state.progress, 1);
     assert.ok(seen.includes('checking') && seen.includes('downloading'));
-    const folder = path.join(userData, 'update', 'v0.13.0', `archive-win32-${process.arch}`);
-    assert.equal(fs.readFileSync(path.join(folder, 'archive.exe'), 'utf8'), 'exe 0.13.0');
+    const folder = path.join(userData, 'update', 'v0.13.0', folderFor(process.arch));
+    assert.equal(fs.readFileSync(path.join(folder, EXE), 'utf8'), 'exe 0.13.0');
     // Only the unpacked app is kept, not the ZIP.
     assert.deepEqual(fs.readdirSync(path.join(userData, 'update')).sort(), [
       'ready.json',
@@ -158,8 +166,8 @@ test('a newer release is downloaded, checked against its SHA-256, unpacked and k
       },
     });
     const plan = applying.apply({ relaunch: true });
-    assert.equal(plan.command, path.join(folder, 'archive.exe'));
-    assert.deepEqual(plan.args, [plan.script, folder, target, '1']);
+    assert.equal(plan.command, path.join(folder, EXE));
+    assert.deepEqual(plan.args, [plan.script, folder, target, '1', EXE, EXE]);
     assert.equal(started.length, 1);
     assert.deepEqual([started[0].command, started[0].args], [plan.command, plan.args]);
     assert.equal(started[0].options.detached, true);
@@ -226,7 +234,7 @@ test('nothing newer, no file, no hash, a wrong hash or a folder it cannot write:
     // On a Mac it only tells; in development it never asks.
     state = await make({ mode: 'manual' }).check();
     assert.equal(state.status, 'available');
-    assert.equal(state.url, 'https://github.com/hare-sota0819/hjx_timer/releases/tag/v0.13.0');
+    assert.equal(state.url, `${RELEASES}/tag/v0.13.0`);
     const asked = github.requests.length;
     state = await make({ mode: 'none' }).check({ manual: true });
     assert.equal(state.status, 'error');
@@ -266,8 +274,8 @@ test(
       fs.writeFileSync(path.join(target, 'keep.txt'), 'left alone');
       // The app that has to quit first: a real program running from the app's folder, which ends
       // after a second and a half. Its process id is of no use to the helper (ids are reused).
-      fs.copyFileSync(process.execPath, path.join(target, 'archive.exe'));
-      const app = spawn(path.join(target, 'archive.exe'), ['-e', 'setTimeout(() => {}, 1500)'], {
+      fs.copyFileSync(process.execPath, path.join(target, EXE));
+      const app = spawn(path.join(target, EXE), ['-e', 'setTimeout(() => {}, 1500)'], {
         stdio: 'ignore',
       });
       const updater = new Updater({
@@ -285,7 +293,7 @@ test(
       assert.equal(run.status, 0, String(run.stdout) + String(run.stderr));
       assert.ok(Date.now() - started >= 1000, 'it waited for the app to quit');
       assert.ok(await until(() => app.exitCode !== null), 'the app had quit before the copy');
-      assert.equal(fs.readFileSync(path.join(target, 'archive.exe'), 'utf8'), 'exe 0.13.0');
+      assert.equal(fs.readFileSync(path.join(target, EXE), 'utf8'), 'exe 0.13.0');
       assert.equal(
         JSON.parse(fs.readFileSync(path.join(target, 'resources', 'app', 'package.json'), 'utf8'))
           .version,
@@ -320,8 +328,8 @@ test('a program that cannot be replaced leaves the app as it was, and the update
     const updater = make();
     await updater.check();
     // Something that can never be written over stands where the program is.
-    fs.rmSync(path.join(target, 'archive.exe'));
-    fs.mkdirSync(path.join(target, 'archive.exe'));
+    fs.rmSync(path.join(target, EXE));
+    fs.mkdirSync(path.join(target, EXE));
     const run = runHelper(updater.apply({ relaunch: false }), '1');
     assert.equal(run.status, 0, String(run.stdout) + String(run.stderr));
     // The program goes first, so nothing else was touched: it is still the old version whole.
@@ -352,10 +360,10 @@ test(
       program =
         '#!/bin/sh\nprintf \'%s|%s\' "${ELECTRON_RUN_AS_NODE-unset}" "$PWD" > "$0.started"\n';
     const zip = makeZip([
-      { name: `archive-win32-${arch}/` },
-      { name: `archive-win32-${arch}/archive.exe`, data: program },
+      { name: `${folderFor(arch)}/` },
+      { name: `${folderFor(arch)}/${EXE}`, data: program },
       {
-        name: `archive-win32-${arch}/resources/app/package.json`,
+        name: `${folderFor(arch)}/resources/app/package.json`,
         data: JSON.stringify({ name: 'archive', version: '0.13.0' }),
       },
     ]);
@@ -374,11 +382,238 @@ test(
       const plan = updater.apply({ relaunch: true });
       fs.chmodSync(plan.command, 0o755);
       assert.equal(runHelper(plan).status, 0);
-      const mark = path.join(target, 'archive.exe.started');
+      const mark = path.join(target, `${EXE}.started`);
       assert.ok(await until(() => fs.existsSync(mark) && fs.readFileSync(mark, 'utf8')));
       // Not as plain Node like the helper, and with the app's folder as where it runs.
       assert.equal(fs.readFileSync(mark, 'utf8'), `unset|${target}`);
     } finally {
+      github.close();
+    }
+  },
+);
+
+// ---- The app under another name, and its updates in another repository ----
+
+test('the updater asks the repository it is given, and links to that one', async () => {
+  const release = { version: '0.13.0', zip: fakeRelease('0.13.0'), repo: 'someone/elsewhere' };
+  const github = await fakeGitHub(release);
+  try {
+    const make = (options) =>
+      new Updater({
+        version: '0.12.0',
+        userData: temp('repo data'),
+        target: installed('0.12.0'),
+        mode: 'manual',
+        base: github.base,
+        ...options,
+      });
+    // This app's own repository has nothing there: the release lives elsewhere.
+    assert.match((await make().check()).error, /아직 올라온 버전이 없어요/);
+    const moved = make({ repo: 'someone/elsewhere' });
+    assert.equal(moved.state.url, 'https://github.com/someone/elsewhere/releases');
+    const state = await moved.check();
+    assert.equal(state.status, 'available');
+    assert.equal(state.url, 'https://github.com/someone/elsewhere/releases/tag/v0.13.0');
+    assert.equal(github.requests.at(-1), '/repos/someone/elsewhere/releases/latest');
+  } finally {
+    github.close();
+  }
+});
+
+test('a release whose program has another name is taken, and kept under that name until applied', async () => {
+  const arch = process.arch,
+    release = {
+      version: '0.13.0',
+      zip: fakeRelease('0.13.0', arch, { program: OTHER }),
+      program: OTHER,
+      // A release carries Mac files too; they are not Windows files for this machine.
+      others: [`${OTHER}-v0.13.0-mac-arm64.zip`, `${OTHER}-v0.13.0-windows-not${arch}.zip`],
+    };
+  const github = await fakeGitHub(release);
+  try {
+    const userData = temp('renamed data'),
+      target = installed('0.12.0');
+    const make = () =>
+      new Updater({ version: '0.12.0', userData, target, mode: 'auto', base: github.base });
+    const updater = make();
+    assert.equal((await updater.check()).status, 'ready');
+    const folder = path.join(userData, 'update', 'v0.13.0', folderFor(arch, OTHER));
+    assert.equal(fs.readFileSync(path.join(folder, `${OTHER}.exe`), 'utf8'), 'exe 0.13.0');
+    assert.equal(
+      JSON.parse(fs.readFileSync(path.join(userData, 'update', 'ready.json'), 'utf8')).program,
+      OTHER,
+    );
+    // Started again before applying, it still knows the download and the name inside it. The
+    // helper runs inside the new program, puts that one in place, and is told which one to
+    // wait for and remove.
+    const again = make();
+    assert.equal(again.state.status, 'ready');
+    const plan = again.apply({ relaunch: true });
+    assert.equal(plan.command, path.join(folder, `${OTHER}.exe`));
+    assert.deepEqual(plan.args, [plan.script, folder, target, '1', `${OTHER}.exe`, EXE]);
+
+    // Releases from before the program's name was written into the package: the folder says it.
+    release.zip = fakeRelease('0.13.0', arch, { program: OTHER, described: false });
+    const bare = new Updater({
+      version: '0.12.0',
+      userData: temp('bare data'),
+      target,
+      mode: 'auto',
+      base: github.base,
+    });
+    assert.equal((await bare.check()).status, 'ready');
+    assert.equal(path.basename(bare.apply({ relaunch: false }).command), `${OTHER}.exe`);
+
+    // A name that is a path is no program's name; nothing is taken from such a package.
+    release.zip = makeZip([
+      { name: `${folderFor(arch, OTHER)}/` },
+      { name: `${folderFor(arch, OTHER)}/${OTHER}.exe`, data: 'exe' },
+      {
+        name: `${folderFor(arch, OTHER)}/resources/app/package.json`,
+        data: JSON.stringify({ version: '0.13.0', program: '..\\..\\elsewhere' }),
+      },
+    ]);
+    const odd = new Updater({
+      version: '0.12.0',
+      userData: temp('odd data'),
+      target,
+      mode: 'auto',
+      base: github.base,
+    });
+    // It falls back to the folder's name, which is a plain one.
+    assert.equal((await odd.check()).status, 'ready');
+    assert.equal(path.basename(odd.apply({ relaunch: false }).command), `${OTHER}.exe`);
+
+    // Two Windows files for this machine under other names: there is no telling which is the app.
+    release.zip = fakeRelease('0.13.0', arch, { program: OTHER });
+    release.others = [`Another-v0.13.0-windows-${arch}.zip`];
+    const unsure = await new Updater({
+      version: '0.12.0',
+      userData: temp('unsure data'),
+      target,
+      mode: 'auto',
+      base: github.base,
+    }).check();
+    assert.equal(unsure.status, 'available');
+    assert.match(unsure.error, /이 PC용 파일/);
+    // The file named after the installed program always wins.
+    Object.assign(release, { program: '', zip: fakeRelease('0.13.0') });
+    const own = new Updater({
+      version: '0.12.0',
+      userData: temp('own data'),
+      target,
+      mode: 'auto',
+      base: github.base,
+    });
+    assert.equal((await own.check()).status, 'ready');
+    assert.equal(path.basename(own.apply({ relaunch: false }).command), EXE);
+  } finally {
+    github.close();
+  }
+});
+
+test(
+  'the helper puts a renamed program in place, removes the old one and starts the new one',
+  { skip: process.platform !== 'linux' },
+  async () => {
+    const arch = process.arch,
+      program =
+        '#!/bin/sh\nprintf \'%s|%s\' "${ELECTRON_RUN_AS_NODE-unset}" "$PWD" > "$0.started"\n';
+    const github = await fakeGitHub({
+      version: '0.13.0',
+      zip: fakeRelease('0.13.0', arch, { program: OTHER, exe: program, stored: false }),
+      program: OTHER,
+    });
+    try {
+      const userData = temp('rename data'),
+        target = fs.realpathSync(installed('0.12.0'));
+      fs.writeFileSync(path.join(target, 'keep.txt'), 'left alone');
+      const updater = new Updater({
+        version: '0.12.0',
+        userData,
+        target,
+        mode: 'auto',
+        base: github.base,
+      });
+      await updater.check();
+      const plan = updater.apply({ relaunch: true });
+      fs.chmodSync(plan.command, 0o755);
+      const run = runHelper(plan);
+      assert.equal(run.status, 0, String(run.stdout) + String(run.stderr));
+      // The new program is in, the old one is gone, and nothing else of the person's was touched.
+      assert.equal(fs.readFileSync(path.join(target, `${OTHER}.exe`), 'utf8'), program);
+      assert.equal(fs.existsSync(path.join(target, EXE)), false);
+      assert.equal(fs.readFileSync(path.join(target, 'keep.txt'), 'utf8'), 'left alone');
+      assert.equal(
+        JSON.parse(fs.readFileSync(path.join(target, 'resources', 'app', 'package.json'), 'utf8'))
+          .version,
+        '0.13.0',
+      );
+      assert.equal(fs.existsSync(path.join(userData, 'update', 'apply-failed.txt')), false);
+      // It was the new program that was started, as the app itself and from the app's folder.
+      const mark = path.join(target, `${OTHER}.exe.started`);
+      assert.ok(await until(() => fs.existsSync(mark) && fs.readFileSync(mark, 'utf8')));
+      assert.equal(fs.readFileSync(mark, 'utf8'), `unset|${target}`);
+      // Started as the new version under its new name, nothing is waiting any more.
+      const next = new Updater({
+        version: '0.13.0',
+        userData,
+        target,
+        mode: 'auto',
+        program: OTHER,
+      });
+      assert.equal(next.state.status, 'idle');
+      assert.equal(next.writable(), true);
+    } finally {
+      github.close();
+    }
+  },
+);
+
+test(
+  'while the app is still running under its old name, a renamed version touches nothing',
+  replaces,
+  async () => {
+    const arch = process.arch;
+    const github = await fakeGitHub({
+      version: '0.13.0',
+      zip: fakeRelease('0.13.0', arch, { program: OTHER }),
+      program: OTHER,
+    });
+    let app;
+    try {
+      const userData = temp('running data'),
+        target = installed('0.12.0');
+      // The app never quits in the time the helper is willing to wait (here: three seconds).
+      fs.copyFileSync(process.execPath, path.join(target, EXE));
+      app = spawn(path.join(target, EXE), ['-e', 'setTimeout(() => {}, 60000)'], {
+        stdio: 'ignore',
+      });
+      const make = () =>
+        new Updater({ version: '0.12.0', userData, target, mode: 'auto', base: github.base });
+      const updater = make();
+      await updater.check();
+      const run = runHelper(updater.apply({ relaunch: false }), '1');
+      assert.equal(run.status, 0, String(run.stdout) + String(run.stderr));
+      // A new file could have been written next to the running program; it was not.
+      assert.equal(fs.existsSync(path.join(target, `${OTHER}.exe`)), false);
+      assert.equal(fs.existsSync(path.join(target, EXE)), true);
+      assert.equal(
+        JSON.parse(fs.readFileSync(path.join(target, 'resources', 'app', 'package.json'), 'utf8'))
+          .version,
+        '0.12.0',
+      );
+      assert.equal(fs.existsSync(path.join(target, 'resources', 'app', 'dist')), false);
+      assert.match(
+        fs.readFileSync(path.join(userData, 'update', 'apply-failed.txt'), 'utf8'),
+        /still running/,
+      );
+      // The download is kept and offered again.
+      const again = make();
+      assert.equal(again.state.status, 'ready');
+      assert.match(again.state.error, /바꾸지 못했어요/);
+    } finally {
+      app?.kill();
       github.close();
     }
   },
