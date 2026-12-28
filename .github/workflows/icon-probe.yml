@@ -13,6 +13,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v7
       - name: Old and new version
         shell: pwsh
         run: |
@@ -55,8 +56,11 @@ jobs:
           Start-Sleep 10; Shot 2-replaced
           $env:FOCUSDESK_DATA_DIR='C:\data'; Start-Process C:\app\archive.exe -WorkingDirectory C:\app; Start-Sleep 12; Shot 3-running
           Stop-Process -Name archive -Force; Shot 4-closed
-          $t=Measure-Command { Start-Process ie4uinit.exe '-show' -Wait }; "ie4uinit $($t.TotalMilliseconds) ms"; Start-Sleep 6; Shot 5-ie4uinit
-          [Sh]::SHChangeNotify(0x2000, 0x1005, 'C:\app\archive.exe', [IntPtr]::Zero); Get-ChildItem $pin,([Environment]::GetFolderPath('Desktop')) -Filter *.lnk | % { [Sh]::SHChangeNotify(0x2000, 0x1005, $_.FullName, [IntPtr]::Zero) }; Start-Sleep 6; Shot 6-updateitem
-          [Sh]::SHChangeNotify(0x08000000, 0x1000, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 6; Shot 7-assocchanged
-          Get-ChildItem $pin -Filter *.lnk | % { $l=$ws.CreateShortcut($_.FullName); "$($_.Name) -> $($l.TargetPath) icon $($l.IconLocation)"; $l.IconLocation='C:\app\resources\app\assets\archive.ico,0'; $l.Save() }; Start-Sleep 6; Shot 8-lnk-icon
-          [Sh]::SHChangeNotify(0x08000000, 0x1000, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 6; Shot 9-lnk-assoc
+          New-Item -ItemType Directory C:\probe | Out-Null; Copy-Item electron\icon-refresh.cjs C:\probe
+          '{"name":"probe","main":"main.cjs"}' | Set-Content C:\probe\package.json -Encoding ASCII
+          "const {app,shell}=require('electron');const r=require('./icon-refresh.cjs');app.whenReady().then(()=>{const s=r.refreshIcons('C:\\\\app\\\\archive.exe',r.shortcutFolders(app.getPath('appData'),app.getPath('desktop')),shell);require('fs').writeFileSync('C:/probe/out.txt',s.join('\\n'));app.quit()})" | Set-Content C:\probe\main.cjs -Encoding ASCII
+          Push-Location C:\probe; cmd /c "npx --yes electron@45.2.1 . 2>&1" | Select-Object -Last 3; Pop-Location
+          "SAVED $((Get-Content C:\probe\out.txt) -join ' | ')"
+          Start-Sleep 6; Shot 5-refreshed
+          Get-ChildItem $pin -Filter *.lnk | % { $l=$ws.CreateShortcut($_.FullName); "LINK $($_.Name) -> $($l.TargetPath) dir $($l.WorkingDirectory) args [$($l.Arguments)] icon $($l.IconLocation)" }
+          $env:FOCUSDESK_DATA_DIR='C:\data'; Start-Process C:\app\archive.exe -WorkingDirectory C:\app; Start-Sleep 12; Shot 6-running-again
