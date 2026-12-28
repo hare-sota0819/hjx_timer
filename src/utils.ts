@@ -254,3 +254,28 @@ export function colourCode(text: string) {
   if (!digits) return '';
   return `#${digits.length === 3 ? [...digits].map((d) => d + d).join('') : digits}`;
 }
+/** A colour as its hue in degrees, and its strength and light from 0 to 1. */
+export type Hsv = { h: number; s: number; v: number };
+export function toHsv(code: string): Hsv {
+  const [r, g, b] = [1, 3, 5].map((at) => parseInt(code.slice(at, at + 2), 16) / 255),
+    v = Math.max(r, g, b),
+    range = v - Math.min(r, g, b);
+  const turn = !range
+    ? 0
+    : v === r
+      ? (g - b) / range + 6
+      : v === g
+        ? (b - r) / range + 2
+        : (r - g) / range + 4;
+  return { h: (turn * 60) % 360, s: v ? range / v : 0, v };
+}
+export function fromHsv({ h, s, v }: Hsv) {
+  return `#${[5, 3, 1]
+    .map((from) => {
+      const turn = (from + h / 60) % 6;
+      return Math.round((v - v * s * Math.max(0, Math.min(turn, 4 - turn, 1))) * 255)
+        .toString(16)
+        .padStart(2, '0');
+    })
+    .join('')}`;
+}

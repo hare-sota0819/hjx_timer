@@ -14,15 +14,6 @@ export const POINT_COLOURS: [PointColour, string][] = [
   ['mint', '민트'],
 ];
 
-/** Any other marker, from pale to deep. Made as the projects' grid is, but brighter: a marker is
-    an area with a word on it, and is told from the projects' colours by its light. */
-export const POINT_GRID = [
-  '#fed1d2 #fed3c3 #fed6ad #fef19f #dafe99 #b4eec7 #9eefec #b9e6fe #cddffe #e1d7fe #fecee8 #d9dee6',
-  '#fdb0b1 #fdb397 #fdb769 #fadf28 #c3f260 #7ce0a2 #3de2dd #81d3fd #abc8fd #cdbbfd #fda9d8 #c3c8cf',
-  '#fc7f86 #fc8554 #f79d1e #ddc522 #abd64d #2ec97a #21c3bf #20b9f6 #7eaafc #b595fc #f47ac3 #a6abb3',
-  '#e54a5c #df5814 #d18517 #b6a31a #8bb22e #18a35f #189d99 #1795c6 #4582fa #9769ec #d44ea3 #858991',
-  '#ab2f3f #a43f0b #955d0d #84750f #638119 #0f7644 #0f726f #0e6c91 #2c5dbd #6f49b1 #9e3378 #5f636a',
-].map((row) => row.split(' '));
 // The seven as codes, for the field that shows the chosen one's.
 const CODES: Record<string, string> = {
   lime: '#cbfe42',
@@ -49,6 +40,8 @@ function paint() {
 /** Marks the whole window in a workspace's colour; point.css holds what each one is. */
 export function applyPoint(colour: PointColour | undefined) {
   saved = colour || 'lime';
+  // The one that was being tried has been saved: there is nothing left to try.
+  if (tried === saved) tried = null;
   paint();
 }
 /** Shows a colour while it is being chosen; `null` goes back to the workspace's own. */
@@ -57,7 +50,8 @@ export function tryPoint(colour: PointColour | null) {
   paint();
 }
 
-/** A row of the colours to press, the chosen one ringed, and behind the + any other. */
+/** A row of the colours to press, the chosen one ringed, and behind the + any other. A colour shows
+    on the app at once, also while it is dragged; `onChange` is told once it is let go. */
 export function PointPicker({
   value,
   onChange,
@@ -66,9 +60,21 @@ export function PointPicker({
   onChange: (colour: PointColour) => void;
 }) {
   const [open, setOpen] = useState(false),
+    [shown, setShown] = useState(value),
+    [seen, setSeen] = useState(value),
     // The last colour from outside the seven stays in the row while the dialog is open.
     [own, setOwn] = useState<PointColour | ''>(value.startsWith('#') ? value : '');
-  const extra = value.startsWith('#') ? value : own;
+  if (value !== seen) {
+    setSeen(value);
+    setShown(value);
+  }
+  const extra = shown.startsWith('#') ? shown : own;
+  const pick = (colour: PointColour, settled: boolean) => {
+    if (colour.startsWith('#')) setOwn(colour);
+    setShown(colour);
+    tryPoint(colour);
+    if (settled) onChange(colour);
+  };
   const swatch = (colour: PointColour, name: string) => (
     <button
       key={name}
@@ -76,9 +82,9 @@ export function PointPicker({
       data-colour={colour.startsWith('#') ? undefined : colour}
       style={colour.startsWith('#') ? ({ '--swatch': colour } as CSSProperties) : undefined}
       aria-label={name}
-      aria-pressed={value === colour}
+      aria-pressed={shown === colour}
       title={name}
-      onClick={() => onChange(colour)}
+      onClick={() => pick(colour, true)}
     />
   );
   return (
@@ -99,13 +105,14 @@ export function PointPicker({
       </div>
       {open && (
         <ColourPanel
-          rows={POINT_GRID}
-          value={CODES[value] ?? value}
-          onChange={(colour) => {
-            const named = Object.keys(CODES).find((name) => CODES[name] === colour);
-            if (!named) setOwn(colour as PointColour);
-            onChange((named ?? colour) as PointColour);
-          }}
+          value={CODES[shown] ?? shown}
+          onChange={(colour, settled) =>
+            // The code of one of the seven is that one.
+            pick(
+              (Object.keys(CODES).find((name) => CODES[name] === colour) ?? colour) as PointColour,
+              settled,
+            )
+          }
           look={
             // As it marks a word on the page, and the time on the timer's dark bar.
             <span className="point-look num" aria-hidden="true">
