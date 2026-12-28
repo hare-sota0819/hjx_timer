@@ -56,11 +56,19 @@ jobs:
           Start-Sleep 10; Shot 2-replaced
           $env:FOCUSDESK_DATA_DIR='C:\data'; Start-Process C:\app\archive.exe -WorkingDirectory C:\app; Start-Sleep 12; Shot 3-running
           Stop-Process -Name archive -Force; Shot 4-closed
-          New-Item -ItemType Directory C:\probe | Out-Null; Copy-Item electron\icon-refresh.cjs C:\probe
+          New-Item -ItemType Directory C:\probe | Out-Null
           '{"name":"probe","main":"main.cjs"}' | Set-Content C:\probe\package.json -Encoding ASCII
-          "const {app,shell}=require('electron');const r=require('./icon-refresh.cjs');app.whenReady().then(()=>{const s=r.refreshIcons('C:\\\\app\\\\archive.exe',r.shortcutFolders(app.getPath('appData'),app.getPath('desktop')),shell);require('fs').writeFileSync('C:/probe/out.txt',s.join('\\n'));app.quit()})" | Set-Content C:\probe\main.cjs -Encoding ASCII
-          Push-Location C:\probe; cmd /c "npx --yes electron@45.2.1 . 2>&1" | Select-Object -Last 3; Pop-Location
-          "SAVED $((Get-Content C:\probe\out.txt) -join ' | ')"
-          Start-Sleep 6; Shot 5-refreshed
-          Get-ChildItem $pin -Filter *.lnk | % { $l=$ws.CreateShortcut($_.FullName); "LINK $($_.Name) -> $($l.TargetPath) dir $($l.WorkingDirectory) args [$($l.Arguments)] icon $($l.IconLocation)" }
+          @'
+          const { app, shell } = require('electron'), fs = require('fs'), path = require('path');
+          app.whenReady().then(() => {
+            const f = path.join(app.getPath('appData'), 'Microsoft/Internet Explorer/Quick Launch/User Pinned/TaskBar/archive.lnk');
+            const before = shell.readShortcutLink(f);
+            const icon = process.env.HOW === 'exe' ? 'C:\\app\\archive.exe' : 'C:\\app\\resources\\app\\assets\\archive.ico';
+            const ok = shell.writeShortcutLink(f, 'update', { target: before.target, icon, iconIndex: 0 });
+            fs.writeFileSync('C:/probe/out.txt', ok + ' ' + JSON.stringify(shell.readShortcutLink(f)));
+            app.quit();
+          });
+          '@ | Set-Content C:\probe\main.cjs -Encoding ASCII
+          foreach ($how in 'exe','ico') { $env:HOW=$how; Push-Location C:\probe; cmd /c "npx --yes electron@45.2.1 . 2>&1" | Out-Null; Pop-Location; "SAVED $how $(Get-Content C:\probe\out.txt)"; Start-Sleep 6; Shot "5-$how" }
           $env:FOCUSDESK_DATA_DIR='C:\data'; Start-Process C:\app\archive.exe -WorkingDirectory C:\app; Start-Sleep 12; Shot 6-running-again
+          Stop-Process -Name archive -Force; Shot 7-closed
